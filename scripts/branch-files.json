@@ -4,7 +4,7 @@
     ".env.example", "env.example", ".gitignore", "AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md", "CopyFrost.code-workspace", "CopyNest.code-workspace",
     "LICENSE", "LICENSE-APPSTORE.md", "Makefile", "NOTICE", "PRIVACY.md",
     "Package.resolved", "Package.swift", "README.md", "SUPPORT.md", "TODO.md", "project.yml",
-    "Sources/", "Tests/", "UITestHost/", "UITests/", "scripts/",
+    "Sources/", "Tests/", "UITestHost/", "UITests/", "scripts/", "website/",
     "docs/archive/", "docs/components/", "docs/engineering/", "docs/plan/", "docs/prompts/", "docs/release/", "docs/specs/", "docs/ui/",
     "docs/README.md", "docs/design.md", "docs/features-copyfrost.md", "docs/feature-implementation.md", "docs/findings.md", "docs/fixes.md", "docs/ui-design.md"
   ],
@@ -17,8 +17,8 @@
   ],
   "site": [
     ".nojekyll", "404.html", "CNAME", "LICENSE", "README.md", "faq.html", "index.html", "privacy.html", "tutorial.html",
-    "below.css", "below.js", "flow.js", "help.css", "help.js", "ice-things.js", "ice.js", "menu.css", "menu.js", "night.js", "playing.js",
-    "pup-looks.js", "pup.css", "pup.js", "rime.js", "sky.js", "stairs.js", "take.css", "take.js", "top.js", "trail.js", "window.css", "window.js",
+    "below.css", "below.js", "flow.js", "help.css", "help.js", "ice-things.js", "ice.js", "later.js", "menu.css", "menu.js", "night.js", "opening.js", "playing.js",
+    "pup-looks.js", "pup.css", "pup.js", "rime.js", "sky.js", "stairs.js", "swipe.js", "take.css", "take.js", "top.js", "trail.js", "window.css", "window.js",
     "fonts/albert-sans-LICENSE.txt", "fonts/albert-sans-latin-wght-normal.woff2", "fonts/red-hat-display-LICENSE.txt", "fonts/red-hat-display-latin-wght-normal.woff2",
     "img/", "media/"
   ]

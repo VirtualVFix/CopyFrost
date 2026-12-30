@@ -15,8 +15,8 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 # Pages that are made on this Mac and never committed.
 LOCAL = re.compile(r"docs/ui/(?:activities|compare)[\w-]*\.html")
-# docs/archive keeps old documents as they were.
-SKIPPED = ("docs/archive/", "docs/release/")
+# docs/archive keeps old documents as they were. The readme of the branch site is written for its place there.
+SKIPPED = ("docs/archive/", "docs/release/", "website/page/README.template.md")
 
 
 def git(*args):

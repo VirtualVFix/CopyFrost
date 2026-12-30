@@ -66,7 +66,7 @@ Each file in [.claude/agents](../../.claude/agents) is one role. Codex has the s
 | `copyfrost-docs-writer` | Writes the pages for users and for developers, and looks up every fact in the code |
 | `copyfrost-translator`, `copyfrost-language-reviewer` | Translate and check wording |
 | `copyfrost-site-curator`, `copyfrost-site-reviewer` | Build and check the pages of the [website](site.md) |
-| `copyfrost-site-film` | Makes the opening, the [film](site-film.md) and their sound |
+| `copyfrost-site-film` | Makes the opening, the [films](site-film.md) or their songs |
 
 ## Skills
 A skill is a short guide that an AI tool loads for one kind of task. The text of the shared ones is in [.agents/skills](../../.agents/skills), and [.claude/skills](../../.claude/skills) points to it. The others are for Claude Code only.
@@ -79,7 +79,8 @@ A skill is a short guide that an AI tool loads for one kind of task. The text of
 | `copyfrost-spec-review`, `copyfrost-native-review` | Checking the specifications, or the app against the design | Yes |
 | `copyfrost-localize` | New or changed texts and translations | Yes |
 | `copyfrost-site` | The public website, its texts and pictures | Yes |
-| `copyfrost-site-film` | The opening, the film, music and sounds | Yes |
+| `copyfrost-site-film` | The opening and the films of the tour | Yes |
+| `copyfrost-site-music` | The songs for the films | Yes |
 | `copyfrost-tdd`, `copyfrost-writing-tests` | Writing the test first, and writing good ones | No |
 | `copyfrost-review-changes` | Reviewing a change with privacy first | No |
 | `copyfrost-docs` | Keeping these documents true, on both branches | No |

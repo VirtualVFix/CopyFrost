@@ -116,7 +116,8 @@ extension FixtureHistory {
         Three bullets.
         """, "Notes", 9, size: 142)
         // A link to the original, as the design shows it. The proxy menu brings its own originals, the movie among them.
-        let linked = options.scene != .proxies && (options.comparison == nil || options.comparison?.activity != nil)
+        let linked = options.scene != .proxies &&
+            (options.comparison == nil || options.comparison == .photo || options.comparison?.activity != nil)
         let movie = try linked ? makeOriginal(media[1], named: "Harbor cut.mp4") : media[1]
         samples[5] = Example(.video, "Harbor cut.mp4", "Finder", 11, media: movie, size: 126_000_000)
         samples[6] = Example(.credential, "sample-access-token-000456", "Unknown app", 19)
@@ -238,6 +239,19 @@ extension FixtureHistory {
             samples[12] = Example(.data, "title: Coastlines\nfields:\n  - paper\n  - print", "Notes", 600)
             samples[13] = Example(.data, "<collection><title>Coastlines</title></collection>", "TextEdit", 660)
             samples[14] = Example(.code, "def titles(items):\n    return [item.title() for item in items]", "Zed", 720)
+        }
+        if options.tidy {
+            samples[2] = Example(.data, """
+            {
+              "enabled": true,
+              "region": "west",
+              "retry": {
+                "delay": 2,
+                "limit": 5
+              },
+              "timeout": 30
+            }
+            """, "Xcode", 7)
         }
         if longStrip {
             samples[9] = Example(.link, "https://example.org/notes/Work%20in%20progress", "Safari", 38)

@@ -6,25 +6,27 @@
 > [Style of the page](site-style.md): the look that the films share  
 > [Prompts for the site](../prompts/site.md): briefs for picture, sound and review
 
-There are three kinds of films. The **opening** runs without sound behind the first words of the page. The **tour film** is the tour of the page itself, filmed: 30 s for the App Store and the whole of it for sharing. The **film** came before it and tells the same story with scenes of its own. All look like the page: one night, one window, one shot. This guide says how they look and sound, and how to change one second without a new film.
+There are two kinds. The **opening** runs without sound behind the first words of the webpage. The **tour films** are the tour of the webpage itself, filmed and set to music: 30 s for the App Store, and all of it for sharing. All look like the page: one night, one window, one shot. This guide says how they have to look and sound. The commands are beside the sources.
 
 ## Links
 **Internal**:
 
-- `media-src/` in the site worktree: scenes, scores and tools, with a README that has every command
+- [website/film/README.md](../../website/film/README.md): the sources of the opening and the films, every command, and the mistakes that were made
+- [website/music/README.md](../../website/music/README.md): the songs, the instruments and their licenses, every command
+- [website/README.md](../../website/README.md): how to set up a new clone, and what else moves with a change
 - [scripts/site_pictures.py](../../scripts/site_pictures.py): takes the app pictures that the films use
 - [site-pictures.csv](site-pictures.csv): the list of these pictures
 
 ## Files
-| File in `shared/video/` | Size | Length | Limit | Sound |
+| File | Size | Length | Limit | Sound |
 |---|---|---|---|---|
 | `opening.mp4` | 2560x1600, 60 fps | 40 to 54 s | 8,000 KB | None |
 | `opening-small.mp4` | 1280x800, 60 fps | The same | 2,500 KB | None |
 | `opening-tall.mp4` | 1280x960, 60 fps | The same | 3,500 KB | None |
 | `tour-short.mp4` | 1920x1080, 30 fps | 29.5 to 29.97 s | 8,000 KB | Yes, after the owner's choice |
-| `tour.mp4`, `tour.webm`, `tour.vtt` | 1920x1080, 30 fps | 80 to 88 s | 15,000 KB each | Yes, after the owner's choice |
+| `tour.mp4`, `tour.vtt` | 1920x1080, 30 fps | 96 s | 15,000 KB on a webpage, no limit elsewhere | Yes, after the owner's choice |
 
-The opening and the long film have a poster that shows the app and works on its own. 1 KB is 1000 bytes. The short film in the form that Apple asks for has about 33 MB and stays out of the repository.
+The three cuts of the opening are in `website/shared/video/`, and the webpage plays them. No film is on the webpage (owner, 2026-12-28), so the tour films are in no folder of the repository: they're made again from their sources. The opening and the long film have a poster that shows the app and works on its own. 1 KB is 1000 bytes. The short film in the form that Apple asks for has about 33 MB and stays out of the repository.
 
 ## The look
 - **One shot.** Nothing is cut. A thing changes into the next one: a row opens, a window turns, frost grows over it.
@@ -32,7 +34,7 @@ The opening and the long film have a poster that shows the app and works on its 
 - **Words.** Red Hat Display 600, white, two short lines, the small ice blue bar above them. One thought at a time. They stand for at least 1.5 s. The opening has no words, because the headline of the page lies over it.
 - **Camera.** Slow, with few moves. It never stops hard. It never comes so close that a picture is larger than its own pixels.
 - **Keys.** A pressed key is a white cap with dark letters, the same in the opening, the tour and the films. It stands above the app, or beside it with free space around it. Dark caps close to the window looked like a part of it. (Owner, 2026-12-29.)
-- **A click is a pointer and a pressed control.** The pointer of the tour glides to the button, the button lights up under it and goes down with the press. No rings around the pointer. Nothing in the list selects itself: the pointer or a key does it. (Owner, 2026-12-29.)
+- **A click is a pointer and a pressed control.** The pointer of the tour glides to the button, the button lights up under it and goes down with the press. The press takes 0.2 s and ends before the click does something, so nothing covers it. No rings around the pointer. Nothing in the list selects itself: the pointer or a key does it. (Owner, 2026-12-29.)
 - **Upright screens have their own cut.** The scene draws the same story with `?tall=1`, with the window in the middle and larger. A crop of the wide film left an empty half on a small phone. (Owner, 2026-12-29.)
 - **What plays, moves.** A video in a preview shows its real clip, not a still with a knob that moves. The clip is the one of the test app.
 - **Rest.** After each change the picture rests for at least 1.2 s. When a film gets too full, take a moment out. Don't make it faster.
@@ -47,16 +49,25 @@ Loss, relief, use, calm. A copy is pushed out and falls. Frost holds it, and it 
 A new feature of the app gets a place in the middle part only when it can be seen in three seconds without words. Everything else belongs to the page or the tutorial.
 
 ## The tour film
-`media-src/tour-film/` opens the real page with a clock that stands still between two pictures, puts a film look over it and takes one picture for each frame. So the film shows exactly what the page shows, and a change of the page needs a new take, not a new scene.
+`website/film/tour-film/` opens the real page with a clock that stands still between two pictures, puts a film look over it and takes one picture for each frame. So the film shows exactly what the page shows, and a change of the page needs a new take, not a new scene.
 
-- **Times.** `timeline.cjs` says which scene comes when and how fast it runs. The short one leaves scenes out before it makes them too fast to read: it has no **Transform**. Nothing in it runs faster than 1.75 times the page.
+- **Times.** `timeline.cjs` says which scene comes when and how fast it runs. It doesn't read the times of the page, it repeats them (`PAGE`), so somebody has to carry a change over. `follow.cjs` says when that wasn't done. The short one leaves scenes out before it makes them too fast to read: it has no **Transform**. Nothing in it runs faster than 1.75 times the page.
 - **Film look.** The bar, the line with its fox, the Play button, Top, Down and the pause button are gone. Each scene has one line of two rows, and it stands for at least 1.7 s.
 - **Words beside the window.** On the left they begin at the edge of the picture. On the right they stand in the middle of the free space, under the large keys, with about 150 px to the window and to the edge. Right at the window they looked squeezed, with a hole beside them. (Owner, 2026-12-29.)
 - **Light or Dark** is a scene that only the films have, because the page shows the two looks below the tour. A line of light sweeps over the window, it stands in Light for a second or two, and a second line turns it Dark again. Both films need it. (Owner, 2026-12-29.)
 - **The eye** turns green once, in the scene of the screenshot. The page also does it in **Edit** and **Key and pin**, and the film look holds it down there.
 - **The end** is the end of the tour: **Finish setup**, the window, "Enjoy!", then the icon and the name.
 
-A change of `TIME`, `PACE`, `HANDS`, `FINISH` or `OPEN` in `take.js` moves the film, and with it the music. Say so before you change one.
+**What a change of the webpage does to the films:**
+
+| Changed in `take.js` | Films and songs |
+|---|---|
+| The rest at the end of a scene, the second number in `TIME` | Nothing. A film holds a scene as long as the music wants. Only `website/tools/test.cjs` repeats some of the numbers. |
+| When something happens in a scene, or how long it plays | `PAGE` and `FILMS` in `timeline.cjs`, then film both again. The song only changes when an action lands on another beat. |
+| A headline | `WORDS` in `timeline.cjs`, then film both again |
+| The look | Film both again |
+
+The App Store film has 899 frames, and Apple allows 30 s. More time for one scene has to come from another one, in whole beats (0.5 s), and the bar lines stay where they are. Tell the owner before you film again, because it's their film that changes.
 
 ## Sound
 The owner turned down three rounds in December 2026. The first sound had a bell or a click for each small event and no line to follow. The second was calm music that ignored the picture, and it sounded muffled. The third followed the picture so closely that the harmony was lost: chords changed after 3.5, 2, 1.5 or 7 beats, the tempo bent, and echoes rang on over the next chord. So the order is turned around:
@@ -69,7 +80,7 @@ The owner turned down three rounds in December 2026. The first sound had a bell 
 - **Where it comes from.** Music written in code, with recorded instruments that are CC0 or public domain. A finished track by another musician is fine when it has the pace of the film, it's CC0 and the license was read at its source. Whole bars may be left out where the chords go on. The source is noted beside the score. No known tunes, and nothing from a model that makes music.
 - **Level.** -17 to -16 LUFS, true peak under -1.5 dBTP.
 
-Nobody here can listen. The kit measures instead, and the owner listens before a film is published. The owner chooses among several songs on a local page that plays each one with the silent film.
+A program can't listen. The kit in `website/music/kit/` measures instead, and the owner listens before a film is published. The owner chooses among several songs on a local page, `website/music/listen.html`, that plays each one with the silent film.
 
 | Check | Wanted | Why |
 |-------|--------|-----|
@@ -79,24 +90,24 @@ Nobody here can listen. The kit measures instead, and the owner listens before a
 | Tuning of each recorded note | Within 10 cents | Four of the recordings were 12 to 29 cents off |
 | Low and high range against a professional piece (`bright.sh`) | Below 250 Hz within 6 dB | A piano with thin basses sounds small |
 
-The songs of the first film stay as they are, so the owner can always compare.
+The songs of the first film stay as they are on the owner's Mac, outside the repository, so the owner can always compare.
 
 ## Change something
-1. Find the time in `timeline.cjs` of the scene. Change the number, the text or the picture there.
+1. Find the time. For the opening it's the list `STEPS` in `website/film/opening/index.html`, for the tour films `FILMS` in `website/film/tour-film/timeline.cjs`. Change the number, the text or the picture there.
 2. Render single frames around the change first and look at them. Then render only the part that changed, from one still moment to the next.
 3. Look at a sheet with two frames for each second, and at the seam of the opening: last frame beside the first one.
-4. Encode, check size and quality, write the poster and the captions again. A change of the opening needs both cuts, the wide and the upright one.
-5. Write the score again and compare the events, when the film has sound.
-6. Update the description of the opening in the page (`#loop-text`) and the captions file. People who can't see or hear the film get the same story.
+4. Encode, check size and quality, write the poster and the captions again. A change of the opening needs both cuts, the wide and the upright one, and the slides of both (`slides.sh`), which visitors on a slow line see instead of the film.
+5. Render the songs again when a beat moved. They read the times of the film themselves.
+6. For the opening, update its description on the webpage (`#loop-text`), the places and seconds of the window and the eye (`data-window`, `data-eye`, `data-back`, measured with `rect.mjs`), and `LOOP` in `timeline.cjs`. For a tour film, write the captions file again. People who can't see or hear the film get the same story.
 7. Run `site.py check`, and play the page once at each of the three sizes.
 
-The README in `media-src/` has the command for each step, and a table of the mistakes that were made with the check that finds each of them.
+[website/film/README.md](../../website/film/README.md) has the command for each step, and a table of the mistakes that were made with the check that finds each of them.
 
 Three things that cost the most time so far:
 
 - All pictures of one scene come from the same build. A window made from old and new pictures says Copy in one second and Paste in the next.
 - A sheen, a flare or a caption that runs on into the rest makes the film restless. Whatever belongs to a change ends with the change.
-- The names and the order of the events stay as they are, because the scores find their moments by them.
+- The names of the moments in `timeline.cjs` stay as they are, because the songs find them by their names.
 
 ## Check before you hand over
 - The lines between the rows are there in every frame.

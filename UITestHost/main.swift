@@ -304,6 +304,10 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
             fixture.showPanelSettings(route, in: panel, model: model)
         }
         model.onStripSettings = { showPanelSettings(.stripOptions) }
+        if options.design {
+            model.onManageFilters = { [weak self] in self?.panel?.setAccessibilityIdentifier("fixture.filters") }
+            model.onManageTransforms = { [weak self] in self?.panel?.setAccessibilityIdentifier("fixture.transforms") }
+        }
         model.onDeferSetup = { [weak model] in model?.showSetupReminder = false }
         model.onNoticeAction = { [weak model] _, notice in
             model?.listedNotices.removeAll { $0.id == notice.id }

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Questions and answers - CopyFrost</title>
+<meta name="description" content="Short answers to common questions about CopyFrost.">
+<meta name="theme-color" content="#010a20">
+<link rel="icon" href="img/icon.webp" type="image/webp">
+<link rel="stylesheet" href="take.css">
+<link rel="stylesheet" href="below.css">
+<link rel="stylesheet" href="help.css">
+</head>
+<body class="paper" data-page="faq">
+<a class="skip" href="#text">Skip to the text</a>
+<header class="bar">
+  <a class="brand" href="index.html"><img src="img/icon.webp" alt="" width="34" height="34">CopyFrost</a>
+  <nav aria-label="Pages">
+    <a class="to-tutorial" href="tutorial.html">Tutorial</a>
+    <a class="to-faq" href="faq.html">Answers</a>
+    <a class="to-privacy" href="privacy.html">Privacy</a>
+    <a class="to-support" href="index.html#support">Support</a>
+  </nav>
+</header>
+<main>
+  <div class="title">
+    <h1>Questions and answers</h1>
+    <p class="lead">Short answers to common questions about CopyFrost.</p>
+  </div>
+  <div class="read">
+    <nav class="contents" aria-label="On this page"><ul><li class="level-2"><a href="#getting-started">Getting started</a></li><li class="level-2"><a href="#copying-and-pasting">Copying and pasting</a></li><li class="level-2"><a href="#items-that-disappear">Items that disappear</a></li><li class="level-2"><a href="#passwords-and-privacy">Passwords and privacy</a></li><li class="level-2"><a href="#when-something-goes-wrong">When something goes wrong</a></li></ul></nav>
+    <article id="text">
+<h2 id="getting-started">Getting started</h2>
+<h3 id="where-can-i-download-copyfrost">Where can I download CopyFrost?</h3>
+<p>There is no download yet. The app is planned for the App Store. Until then you can <a href="https://github.com/VirtualVFix/CopyFrost/blob/main/docs/building.md">build it yourself</a>.</p>
+<h3 id="which-mac-do-i-need">Which Mac do I need?</h3>
+<p>Any Mac with macOS 15 Sequoia or later, with Apple silicon or Intel.</p>
+<h3 id="which-languages-does-it-have">Which languages does it have?</h3>
+<p>English, German, Japanese, French, Spanish, Simplified and Traditional Chinese, Korean, Russian, Italian, Portuguese (Brazil) and Dutch. CopyFrost uses the language of your Mac. To pick another one for CopyFrost alone, open <strong>Settings → General → Setup &amp; files</strong>, choose it under <strong>Language</strong> and click <strong>Restart Now</strong>.</p>
+<h3 id="how-do-i-open-the-history-without-the-menu">How do I open the history without the menu?</h3>
+<p>Press <kbd>⌥⌘V</kbd> in any app. You can choose another shortcut in <strong>Settings → Keyboard</strong>.</p>
+<h2 id="copying-and-pasting">Copying and pasting</h2>
+<h3 id="copyfrost-copies-the-item-but-doesnt-paste-it-why">CopyFrost copies the item but doesn't paste it. Why?</h3>
+<p>This is the default. Press <kbd>⌘V</kbd> in the app where you want it. To let CopyFrost press <kbd>⌘V</kbd> for you, open <strong>Settings → General → Menu &amp; paste</strong> and choose <strong>Paste into active app</strong> under <strong>When I pick an item</strong>. Then allow CopyFrost in System Settings → Privacy &amp; Security → Accessibility.</p>
+<h3 id="i-turned-that-on-and-it-still-only-copies">I turned that on and it still only copies.</h3>
+<p>macOS hasn't allowed it yet. Open <strong>Settings → Permissions</strong> and check Accessibility. Until it's allowed, History shows an accessibility sign at the bottom. Point at it to read "Allow Accessibility to paste". A wide window shows the words themselves.</p>
+<h3 id="how-do-i-paste-without-the-formatting">How do I paste without the formatting?</h3>
+<p>Press <kbd>⌥Return</kbd> instead of Return, or use <strong>Copy as text</strong> in the preview.</p>
+<h3 id="new-copies-dont-appear-in-history-what-can-i-check">New copies don't appear in History. What can I check?</h3>
+<ol><li>Setup has to be finished or skipped.</li><li>The menu must not say <strong>Paused</strong> or <strong>Locked</strong>.</li><li>The app you copy from must not be in <strong>Settings → Capture → Never capture from these apps</strong>.</li><li>CopyFrost needs permission to read the clipboard. <strong>Settings → Permissions</strong> shows if it has it, under <strong>Clipboard</strong>.</li><li>The copy can be too large. The limits are in <strong>Settings → Capture</strong>.</li></ol>
+<p>Copies made while CopyFrost was paused or locked are not added later.</p>
+<h3 id="why-are-several-files-copied-at-once-missing">Why are several files copied at once missing?</h3>
+<p>CopyFrost skips a copy that holds several items. It would have to merge them into one, and that could lose something without telling you.</p>
+<h2 id="items-that-disappear">Items that disappear</h2>
+<h3 id="an-item-is-gone-what-happened">An item is gone. What happened?</h3>
+<p>Items that aren't pinned expire, except colors, and when History is full the oldest one makes room for a new one. Pin an item to keep it, or change the times in <strong>Settings → Security</strong> and the number of items in <strong>Settings → Capture</strong>.</p>
+<h3 id="a-picture-or-video-says-original-unavailable">A picture or video says "Original unavailable".</h3>
+<p>CopyFrost keeps a link to large files and to media files, not a second copy. If the original was moved to another disk, deleted or replaced, the item can't be used. Choose <strong>Locate original…</strong> to look for it. To keep copies of small media files instead, change <strong>Settings → Capture → Proxy copy</strong>.</p>
+<h3 id="how-do-i-delete-everything">How do I delete everything?</h3>
+<p><strong>Settings → Clean Up History</strong> removes the items you choose, or all that aren't pinned. The <a href="privacy.html">privacy policy</a> explains how to remove all data of the app.</p>
+<h2 id="passwords-and-privacy">Passwords and privacy</h2>
+<h3 id="does-copyfrost-send-my-data-anywhere">Does CopyFrost send my data anywhere?</h3>
+<p>No. It has no account, no sync and no analytics, and it makes no network connections. When you put an ordinary item back on the clipboard, macOS can share it with your other Apple devices through Handoff. CopyFrost asks macOS to keep protected items on your Mac.</p>
+<h3 id="why-isnt-a-password-from-my-password-manager-in-history">Why isn't a password from my password manager in History?</h3>
+<p>Password managers mark such copies as confidential, and CopyFrost never saves them. The common password managers are also in the list of ignored apps.</p>
+<h3 id="something-is-hidden-but-it-isnt-a-secret">Something is hidden, but it isn't a secret.</h3>
+<p>CopyFrost recognizes secrets by their form, so a long link or code can look like one. Show it with <kbd>⌘R</kbd>, or choose <strong>Move out of Secrets…</strong> in its menu.</p>
+<h3 id="a-secret-was-saved-as-ordinary-text">A secret was saved as ordinary text.</h3>
+<p>Keys, card numbers and most random strings of 20 characters or more are hidden, and they leave the history after 10 minutes. Other passwords look like ordinary text, so CopyFrost can miss them. Click the shield (<strong>Move to Secrets</strong>) to protect one, or delete it. If it comes from an app that you don't want in your history, choose <strong>Never capture from</strong> in the menu of the item.</p>
+<h3 id="is-the-history-encrypted">Is the history encrypted?</h3>
+<p>The contents are, with AES-256-GCM and a key in the Keychain of your Mac. Some facts are not encrypted by CopyFrost: the type, time, size and source app of an item, the file name of some items, the settings and the app's log. FileVault protects them while your Mac is off.</p>
+<h3 id="can-other-people-see-my-history-during-a-screen-share">Can other people see my history during a screen share?</h3>
+<p>CopyFrost asks macOS to leave its windows out of recordings, but some recorders ignore that. Lock CopyFrost, or use the masking in <strong>Settings → Security → Screen recording</strong>.</p>
+<h2 id="when-something-goes-wrong">When something goes wrong</h2>
+<h3 id="the-menu-says-history-unavailable-capture-stopped">The menu says "History unavailable. Capture stopped."</h3>
+<p>Choose <strong>Retry</strong> first. Don't delete the app's files or its entries in the Keychain, because the history can't be read without them. If you built the app yourself, a different signing team can be the reason.</p>
+<h3 id="an-item-says-cant-read-this-item">An item says "Can't read this item".</h3>
+<p>Its data is damaged or belongs to another key. You can delete it. The other items are not affected.</p>
+<h3 id="my-question-isnt-here">My question isn't here.</h3>
+<p><a href="index.html#help">Support</a> explains where to ask. Please never send your own clipboard history.</p>
+    </article>
+  </div>
+</main>
+<footer class="small">
+  <nav aria-label="Footer">
+    <a href="index.html">CopyFrost</a><a href="tutorial.html">Tutorial</a><a href="faq.html">Answers</a><a href="privacy.html">Privacy</a>
+    <a href="index.html#help">Report a bug or send feedback</a>
+    <a href="https://github.com/VirtualVFix/CopyFrost">Source code on GitHub</a>
+    <a href="https://github.com/VirtualVFix/CopyFrost/blob/main/LICENSE">License: GPL v3 or later</a>
+  </nav>
+  <p>Mac and macOS are trademarks of Apple Inc.</p>
+</footer>
+<script src="top.js" defer></script>
+<script src="rime.js" defer></script>
+<script src="help.js" defer></script>
+</body>
+</html>

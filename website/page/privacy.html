@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Privacy policy - CopyFrost</title>
+<meta name="description" content="What CopyFrost keeps on your Mac, what it skips and for how long.">
+<meta name="theme-color" content="#010a20">
+<link rel="icon" href="img/icon.webp" type="image/webp">
+<link rel="stylesheet" href="take.css">
+<link rel="stylesheet" href="below.css">
+<link rel="stylesheet" href="help.css">
+</head>
+<body class="paper" data-page="privacy">
+<a class="skip" href="#text">Skip to the text</a>
+<header class="bar">
+  <a class="brand" href="index.html"><img src="img/icon.webp" alt="" width="34" height="34">CopyFrost</a>
+  <nav aria-label="Pages">
+    <a class="to-tutorial" href="tutorial.html">Tutorial</a>
+    <a class="to-faq" href="faq.html">Answers</a>
+    <a class="to-privacy" href="privacy.html">Privacy</a>
+    <a class="to-support" href="index.html#support">Support</a>
+  </nav>
+</header>
+<main>
+  <div class="title">
+    <h1>Privacy policy</h1>
+    <p class="lead">What CopyFrost keeps on your Mac, what it skips and for how long.</p>
+  </div>
+  <div class="read">
+    <nav class="contents" aria-label="On this page"><ul><li class="level-2"><a href="#what-copyfrost-keeps-on-your-mac">What CopyFrost keeps on your Mac</a></li><li class="level-2"><a href="#what-copyfrost-skips">What CopyFrost skips</a></li><li class="level-2"><a href="#permissions">Permissions</a></li><li class="level-2"><a href="#how-long-data-stays-and-how-to-delete-it">How long data stays and how to delete it</a></li><li class="level-2"><a href="#when-data-leaves-the-app">When data leaves the app</a></li><li class="level-2"><a href="#children">Children</a></li><li class="level-2"><a href="#changes-and-contact">Changes and contact</a></li></ul></nav>
+    <article id="text">
+<p>Effective 26 December 2026. This policy covers the CopyFrost app for Mac from the App Store and Release builds made from this repository.</p>
+<p><strong>CopyFrost collects no data.</strong> Your clipboard history stays on your Mac. The app has no account, no analytics, no ads and no sync, and it makes no network connections. The developer can't see what you copy, and nothing is shared with or sold to anyone.</p>
+<h2 id="what-copyfrost-keeps-on-your-mac">What CopyFrost keeps on your Mac</h2>
+<div class="table"><table><thead><tr><th scope="col">What</th><th scope="col">Details</th></tr></thead><tbody><tr><td>Copies</td><td>Text, links, images, videos, audio and files that you copy after setup, within the limits you choose. For large files and media the app can keep a link to the original instead of a copy.</td></tr><tr><td>Facts about a copy</td><td>Its type, time, size and expiration, the app it came from and, for some items, a file name.</td></tr><tr><td>Settings</td><td>Your choices, custom filters and transforms, shortcuts, ignored apps and permission to read folders you selected.</td></tr><tr><td>A local log</td><td>Times and types of app events, such as an error or a notice, without the contents of your copies.</td></tr></tbody></table></div>
+<ul><li>The contents of copies are encrypted with AES-256-GCM. The key is stored in the Keychain and doesn't leave your Mac.</li><li>The facts about a copy, the settings and the log aren't encrypted by CopyFrost. Other protections of your Mac, such as FileVault, still apply to them.</li><li>Search, detection of secrets and personal details, and reading text in images all run on your Mac.</li></ul>
+<h2 id="what-copyfrost-skips">What CopyFrost skips</h2>
+<ul><li>Nothing is saved before you finish or skip setup, while you pause saving, or while the app is locked.</li><li>Copies that an app marks as concealed, temporary or automatically generated are skipped. Password managers use these marks.</li><li>Copies from ignored apps are skipped. The list starts with common password managers, and you can change it.</li></ul>
+<p>Detection isn't perfect. An app can leave out the marks, and CopyFrost can miss a secret. Pause saving or add the app to the ignored apps when you need to be sure.</p>
+<h2 id="permissions">Permissions</h2>
+<div class="table"><table><thead><tr><th scope="col">Permission</th><th scope="col">Why</th><th scope="col">Required</th></tr></thead><tbody><tr><td>Clipboard</td><td>To save new copies. macOS can ask you about it.</td><td>Yes, for new copies</td></tr><tr><td>Accessibility</td><td>To press <kbd>⌘V</kbd> for you after you pick an item. <strong>Paste into active app</strong> is off until you turn it on, and CopyFrost doesn't read other apps' windows or your typing.</td><td>No</td></tr><tr><td>Screen Recording</td><td>To notice some screen recorders and hide your items. CopyFrost doesn't record the screen.</td><td>No</td></tr><tr><td>Files and folders</td><td>To save a file where you choose, or to watch a folder you selected for new images and videos.</td><td>No</td></tr></tbody></table></div>
+<p>You can take back a permission at any time in System Settings → Privacy &amp; Security.</p>
+<h2 id="how-long-data-stays-and-how-to-delete-it">How long data stays and how to delete it</h2>
+<ul><li>Items that aren't pinned expire, except colors, which start at Never. Secrets start at 10 minutes, images, videos and audio at 24 hours, text at seven days, links and files at 30 days. You can change these times, also to Never. Pinned items stay until you delete or unpin them.</li><li>Delete a single item in History, or several in <strong>Settings → Clean Up History</strong>.</li><li>Deleting the app may leave its data on your Mac. To remove everything, quit CopyFrost and delete the folder <code>~/Library/Containers/ai.copyfrost.CopyFrost</code>. The encryption key stays in the Keychain and is of no use without that folder.</li><li>Time Machine and other backup tools can include the app's folder. Those copies follow the rules of your backup tool.</li></ul>
+<h2 id="when-data-leaves-the-app">When data leaves the app</h2>
+<p>Data leaves CopyFrost only when you or macOS move it:</p>
+<ul><li>When you copy or paste an item, macOS and the other app receive it. With Handoff turned on, macOS can offer an ordinary copy to your other Apple devices. CopyFrost asks macOS to keep protected items on your Mac.</li><li>When you save an item or the log as a file, that file is yours to manage.</li><li>When you open a link, such as Support, your browser opens the website and that website's privacy policy applies.</li><li>If you share analytics with app developers in macOS, Apple can send the developer crash reports. Apple's privacy policy covers this.</li></ul>
+<h2 id="children">Children</h2>
+<p>CopyFrost collects no data from anyone, including children.</p>
+<h2 id="changes-and-contact">Changes and contact</h2>
+<p>Changes to this policy appear on this page with a new date, and the history of the page shows every earlier version. If a later version of the app starts to collect data, this policy will say so before that version ships.</p>
+<p>Questions about privacy: see <a href="index.html#help">SUPPORT.md</a>.</p>
+    </article>
+  </div>
+</main>
+<footer class="small">
+  <nav aria-label="Footer">
+    <a href="index.html">CopyFrost</a><a href="tutorial.html">Tutorial</a><a href="faq.html">Answers</a><a href="privacy.html">Privacy</a>
+    <a href="index.html#help">Report a bug or send feedback</a>
+    <a href="https://github.com/VirtualVFix/CopyFrost">Source code on GitHub</a>
+    <a href="https://github.com/VirtualVFix/CopyFrost/blob/main/LICENSE">License: GPL v3 or later</a>
+  </nav>
+  <p>Mac and macOS are trademarks of Apple Inc.</p>
+</footer>
+<script src="top.js" defer></script>
+<script src="rime.js" defer></script>
+<script src="help.js" defer></script>
+</body>
+</html>

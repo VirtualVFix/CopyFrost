@@ -1,0 +1,19 @@
+// Copyright (C) 2026 CopyFrost.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// What the page can do without for a moment stands in it without being loaded: scripts of the type text/plain and pictures, with
+// their address in data-src. take.js decides when each of them comes. Script tags are used, because a page that is opened from
+// the disk may not ask for files in another way.
+window.CFLater = (() => {
+  'use strict';
+  const known = {};
+  const script = src => new Promise((done, failed) => document.body.append(Object.assign(document.createElement('script'), { src, async: false, onload: done, onerror: failed })));
+  return {
+    // The scripts of a group (data-for) load together and run in the order of the page.
+    scripts: group => known[group] ||= Promise.all([...document.querySelectorAll(`script[data-for=${group}]`)].map(({ dataset }) => script(dataset.src))),
+    // Ends when the picture can be shown, or when it's sure that it never comes.
+    picture(image, priority = 'auto') {
+      if (!image.getAttribute('src')) { image.fetchPriority = priority; image.src = image.dataset.src; }
+      return image.decode().catch(() => {}).then(() => { image.dataset.here = 'yes'; });
+    },
+  };
+})();

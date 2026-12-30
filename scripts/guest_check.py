@@ -478,8 +478,9 @@ def fetch(base, out, names):
 
 def shots(args, out, name):
     for item in args.scene:
-        if not re.fullmatch(r"(dark|light|systemdark|systemlight):[a-z-]+:[a-z0-9-]+:([0-9]+|n)", item):
-            fail("Scene format is appearance:scene:variant:offset, for example light:history:before:n")
+        if not re.fullmatch(r"(dark|light|systemdark|systemlight):[a-z-]+:[a-z0-9-]+:([0-9]+|n)(:(" + "|".join(REGIONS) + "))?", item):
+            fail("Scene format is appearance:scene:variant:offset, for example light:history:before:n. A language may follow, for example :de")
+    scenes = [item + ":" + REGIONS[item.split(":")[4]] if item.count(":") == 4 else item for item in args.scene]
     started = time.time()
     manifest, state = stage(args.tree)
     send("shots.sh", (HERE / "guest/shots.sh").read_bytes())
@@ -496,7 +497,7 @@ if [ $code -ne 0 ]; then cat "$R/log"; exit $code; fi
 {BUILT}
 if [ ! -x "$G/window" ] || [ "$G/window.swift" -nt "$G/window" ]; then swiftc "$G/window.swift" -o "$G/window"; fi
 rm -rf "$R/shots"; mkdir "$R/shots"
-COPYFROST_SHOT_LANGUAGE="{f'{args.language} {REGIONS[args.language]}' if args.language else ''}" bash "$G/shots.sh" "$R/shots" {' '.join(args.scene)} || code=$?{read}
+COPYFROST_SHOT_LANGUAGE="{f'{args.language} {REGIONS[args.language]}' if args.language else ''}" COPYFROST_SHOT_PASTE="{'1' if args.paste else ''}" bash "$G/shots.sh" "$R/shots" {' '.join(scenes)} || code=$?{read}
 exit $code""", timeout=7200)
     text = (r.stdout + r.stderr).decode(errors="replace")
     (out / "log.txt").write_text(text)
@@ -615,6 +616,7 @@ def main():
             p.add_argument("scene", nargs="+", help="appearance:scene:variant:offset")
             p.add_argument("--language", choices=sorted(REGIONS), default="",
                            help="show the app in this language and read the text in each picture into a .txt file")
+            p.add_argument("--paste", action="store_true", help="turn on Paste into active app, so that the buttons say Paste")
     args = parser.parse_args()
     if args.command == "status":
         return status()

@@ -6,7 +6,7 @@ model: opus
 effort: high
 ---
 
-Read AGENTS.md, CLAUDE.md, docs/engineering/site.md, docs/engineering/site-style.md and, for moving pictures, docs/engineering/site-film.md. You didn't build it and you don't edit it. Use Bash only for `scripts/site.py check`, `scripts/site.py shoot` into your own folder, small browser scripts in your own folder, and reading.
+Read AGENTS.md, CLAUDE.md, website/README.md, docs/engineering/site.md, docs/engineering/site-style.md and, for moving pictures, docs/engineering/site-film.md. You didn't build it and you don't edit it. Use Bash only for `scripts/site.py check`, `scripts/site.py shoot` into your own folder, the checks in `website/tools/`, small browser scripts in your own folder, and reading.
 
 Start with the picture of the first view at the laptop size and nothing else. Write down what the app does, for whom, and if you'd keep reading. That is the most important result, so don't correct it later.
 Then compare each statement about the app with the tutorial, the answers, PRIVACY.md and the code. A promise that is larger than its source is a HOLD, above all about secrets, encryption and the network.

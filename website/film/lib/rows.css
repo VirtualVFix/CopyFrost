@@ -1,0 +1,27 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Rows of the History list set again as text and shapes, after the real pictures in shared/app.
+   Sizes are the pixels of those pictures (two per point), so a drawn row can lie in a real window,
+   and it stays sharp when the camera comes closer than the picture allows. */
+.row { position: absolute; left: 0; top: 0; width: 648px; box-sizing: border-box; display: flex; padding: 22px 27px 0 0;
+  font: 500 26.800px/32px system-ui, -apple-system, sans-serif; letter-spacing: 0.45px; color: #f1f2f6; background: #1f222a;
+  border-bottom: 2px solid #36393f; -webkit-font-smoothing: antialiased; }
+.row.sel { background: #1c3656; }
+.row.sel::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; background: #0a84ff; }
+.row .num { flex: none; width: 74px; padding: 9px 0 0 8px; box-sizing: border-box; text-align: center; font-size: 23px; color: #a9acb6; }
+.row.sel .num { color: #48a6fa; font-weight: 500; }
+.row .tile { flex: none; width: 56px; height: 56px; margin-right: 18px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+  color: #fff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .10), 0 1px 2px rgba(0, 0, 0, .3); }
+.row .tile.text { background: linear-gradient(#9c9fa9, #84878f); }
+.row .tile.data { background: linear-gradient(#22a08d, #06917b); }
+.row .tile.image { width: 65px; margin-right: 18px; background: #2f2a55 center / cover no-repeat; box-shadow: 0 1px 2px rgba(0, 0, 0, .3); }
+.row .tile svg { display: block; }
+.row .body { flex: 1; min-width: 0; }
+.row .title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.row .title.one { display: block; white-space: nowrap; text-overflow: ellipsis; }
+.row .title.mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 26px; padding-top: 1px; letter-spacing: 0.42px; white-space: pre; }
+.row .title .k { color: #6cb8ff; } .row .title .s { color: #8fe0a8; } .row .title .p { color: #c9ccd6; }
+.row .meta { margin-top: 8px; font-size: 23.700px; line-height: 30px; font-weight: 400; letter-spacing: 0.4px; word-spacing: 2.600px; color: #a9acb6; white-space: nowrap; }
+.row .size { flex: none; padding: 1px 0 0 6px; font-size: 21px; line-height: 30px; color: #a9acb6; }
+.row .pin { flex: none; width: 44px; height: 46px; margin: 0 49px 0 10px; box-sizing: border-box; border: 2px solid #8a6220; border-radius: 10px;
+  background: #3c2f2a; color: #ffab33; display: flex; align-items: center; justify-content: center; }
+.row.h148 { height: 148px; } .row.h118 { height: 118px; }

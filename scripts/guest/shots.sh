@@ -20,9 +20,13 @@ test -x "$host"
 if pgrep -x CopyFrost >/dev/null || pgrep -x CopyFrostUITestHost >/dev/null; then echo 'Existing session, not starting'; exit 75; fi
 # A language and its region, such as "de de_DE", so that dates and numbers follow it too.
 spoken=()
-if [ -n "${COPYFROST_SHOT_LANGUAGE:-}" ]; then
-  spoken=(-AppleLanguages "(${COPYFROST_SHOT_LANGUAGE% *})" -AppleLocale "${COPYFROST_SHOT_LANGUAGE#* }")
-fi
+speak(){
+  spoken=()
+  [ -z "$1" ] || spoken=(-AppleLanguages "(${1% *})" -AppleLocale "${1#* }")
+}
+# "Paste into active app" is off in a new install. A paste round turns it on, so that every button says Paste.
+pasting=()
+[ -z "${COPYFROST_SHOT_PASTE:-}" ] || pasting=(--fixture-auto-paste)
 pid=
 finish_fixture(){
  if [ -n "$pid" ]; then
@@ -62,14 +66,20 @@ open_state(){
     do-details) steps='wait:1500;press:preview.info;wait:1500;see:preview.info.done' ;;
     do-showdetails) steps='details;wait:1000;see:preview.info.done' ;;
     do-showdetailspeek) before=(--fixture-list-only --fixture-space-peek); steps='details;wait:1000;see:preview.info.done' ;;
-    # The fifth row is the movie; its More button opens the menu with Save to File.
-    do-save) steps='key:down;key:down;key:down;key:down;menu:preview.more' ;;
+    # The fifth row is the movie; its More button opens the menu, and the fourth entry is Save to File.
+    # A key can get lost while the rows load, so the steps look for the movie before they go on.
+    do-save) steps='wait:1500;key:down;key:down;key:down;key:down;wait:2500;see:preview.video.poster;menu:preview.more/4' ;;
     # The system save panel with its format row, opened from the export fixture.
     do-savepanel) before=(--paper-flow export); steps='menu:Save to File…' ;;
     # The pictures of the user guide: Swift code beside the list, Markdown in Space peek, the code card in the strip.
     do-pickcode) steps='key:down;key:down;key:down;key:down;key:down;wait:1500' ;;
     do-peekmarkdown) before=(--fixture-list-only --fixture-space-peek); steps='key:down;key:down;key:down;key:space;wait:1500' ;;
     do-stripcode) before=(--fixture-strip-count 15); steps='key:right;key:right;key:right;key:right;key:right;wait:1500' ;;
+    # The open menus of the tutorial: the transforms of a text, and the activity sets.
+    do-transforms) steps='wait:1500;click:preview.transform' ;;
+    do-sets) steps='wait:1500;click:history.filterSet' ;;
+    # The question after Replace item… in a review.
+    do-replace) steps='wait:1000;press:transform.replace;wait:1000;see:transform.confirm' ;;
     do-delete) steps='press:history.row.delete' ;;
     do-protect) steps='press:Move to Secrets' ;;
     do-secretdelete) before=(--fixture-match secret); steps='press:history.row.delete' ;;
@@ -124,19 +134,21 @@ open_state(){
 }
 failed=0
 run_case(){
-  local appearance=$1 scene=$2 variant=$3 offset=$4
+  local appearance=$1 scene=$2 variant=$3 offset=$4 language=$5
   local flag=()
   local opt=()
   local delay="4.25"
   # A language round takes a hundred scenes. Two equal pictures in a row still prove that each one has settled.
   [ ${#spoken[@]} -eq 0 ] || delay=2.25
-  local name="$appearance-$scene-$variant"
+  local name="$appearance-$scene-$variant${language:+-$language}"
   case "$appearance" in
     systemdark) appearance=dark; opt=(--fixture-system-theme);;
     systemlight) appearance=light; opt=(--fixture-system-theme);;
     light|dark) ;;
     *) exit 64;;
   esac
+  # The same scene after Replace item… in JSON pretty-print
+  case "$variant" in tidy-*) variant=${variant#tidy-}; opt+=(--fixture-tidy) ;; esac
   case "$variant" in
     photo) flag=(--fixture-match photo) ;;
     copyonly) flag=(--fixture-match manualCopy) ;;
@@ -186,10 +198,16 @@ run_case(){
       ;;
     showsetup) flag=(--paper-flow setup) ;;
     setup[1-7]) flag=(--paper-flow setup --paper-guide-step "${variant#setup}") ;;
+    # The setup of somebody who picks Code and turns on Paste into active app in step 5.
+    setupcode[1-5]) flag=(--paper-flow setup --paper-guide-step "${variant#setupcode}" --paper-guide-activity code) ;;
+    setupcodepaste[5-7]) flag=(--paper-flow setup --paper-guide-step "${variant#setupcodepaste}" --paper-guide-activity code --paper-guide-paste --paper-guide-allowed) ;;
+    sample-*) flag=(--fixture-sample "${variant#sample-}") ;;
     setupstrip) flag=(--paper-flow setup --paper-guide-step 4 --paper-guide-layout strip --paper-guide-rows 1) ;;
     setuprows) flag=(--paper-flow setup --paper-guide-step 4 --paper-guide-layout strip --paper-guide-rows 4) ;;
     setupcustom) flag=(--paper-flow setup --paper-guide-step 2 --paper-guide-custom-rule) ;;
     setuppaste) flag=(--paper-flow setup --paper-guide-step 5 --paper-guide-paste) ;;
+    # The setup opened again by somebody who has Paste into active app on: its small preview says Paste, too.
+    setuppaste[1-7]) flag=(--paper-flow setup --paper-guide-step "${variant#setuppaste}" --paper-guide-paste --paper-guide-allowed) ;;
     setuphidden) flag=(--paper-flow setup --paper-guide-step 2 --paper-guide-custom-rule --paper-guide-names-hidden) ;;
     setuppaused) flag=(--paper-flow setup --paper-guide-step 5 --paper-guide-paused) ;;
     setupreview) flag=(--paper-flow setup --paper-guide-step 7 --paper-guide-custom-rule --paper-guide-paused) ;;
@@ -285,7 +303,7 @@ run_case(){
   fi
   for attempt in 1 2 3; do
     if /usr/bin/pgrep -x CopyFrost >/dev/null || /usr/bin/pgrep -x CopyFrostUITestHost >/dev/null;then exit 75;fi
-    COPYFROST_UI_GUEST="$TEST_RUNNER_COPYFROST_UI_GUEST" "$host" --debug-allow-screen-capture --fixture-gallery --fixture-design --fixture-scene "$scene" --fixture-appearance "$appearance" ${flag[@]+"${flag[@]}"} ${opt[@]+"${opt[@]}"} ${spoken[@]+"${spoken[@]}"} > "$evidence/$name.launch" 2>&1 &
+    COPYFROST_UI_GUEST="$TEST_RUNNER_COPYFROST_UI_GUEST" "$host" --debug-allow-screen-capture --fixture-gallery --fixture-design --fixture-scene "$scene" --fixture-appearance "$appearance" ${flag[@]+"${flag[@]}"} ${opt[@]+"${opt[@]}"} ${pasting[@]+"${pasting[@]}"} ${spoken[@]+"${spoken[@]}"} > "$evidence/$name.launch" 2>&1 &
     pid=$!
     for count in $(seq 1 84); do
       kill -0 "$pid" 2>/dev/null || break
@@ -380,10 +398,13 @@ run_case(){
   finish_fixture
 }
 for param in "$@"; do
- IFS=: read -r appearance scene variant offset <<< "$param"
+ # The last two parts are only there for a scene in a language of its own, such as "de:de_DE".
+ IFS=: read -r appearance scene variant offset language region <<< "$param"
  [[ "$scene" =~ ^[a-z-]+$ && "$variant" =~ ^[a-z0-9-]+$ && "$offset" =~ ^([0-9]+|n)$ ]]
  case "$variant" in motion-*) hide_dock ;; *) restore_dock ;; esac
- run_case "$appearance" "$scene" "$variant" "$offset"
+ speak "${language:+$language $region}"
+ [ -n "$language" ] || speak "${COPYFROST_SHOT_LANGUAGE:-}"
+ run_case "$appearance" "$scene" "$variant" "$offset" "$language"
 done
 test -z "$pid"
 if [ "$failed" -ne 0 ];then exit 74;fi

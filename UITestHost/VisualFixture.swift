@@ -71,6 +71,10 @@ final class VisualFixture {
                 existingNames: [], onSave: { _ in NSApp.terminate(nil) },
                 onCancel: { [weak self] in self?.window?.orderOut(nil) }
             ))
+        } else if let sample = options.sample {
+            var proposal = TransformOptions()
+            proposal.colorFormat = .rgb
+            showReview(input: sample.input, initial: .builtin(sample.transform), proposal: proposal)
         } else if [.jsonReview, .textReview, .invalidReview].contains(options.scene) {
             let quotes = options.scene == .textReview
             let input = quotes ? "  “Save   the   first draft.”   \n  We’ll meet at   three.  "
@@ -168,7 +172,7 @@ final class VisualFixture {
         let surface = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: false)
         let review = TransformReviewContainer(
             original: input, initial: initial, options: proposal,
-            transforms: TransformConfig.empty.availableTransforms(), canPaste: false,
+            transforms: TransformConfig.empty.availableTransforms(), canPaste: options.autoPaste,
             onUse: { _, _, _ in NSApp.terminate(nil) }, onReplace: { _, _ in NSApp.terminate(nil) },
             onCancel: { [weak surface] in surface?.orderOut(nil) },
             onResize: { [weak surface] size in

@@ -222,8 +222,12 @@ struct FixtureConfiguration {
     let expireOriginal: Bool
     let shiftPeek: Bool
     let pasteOnClick: Bool
+    /// Pictures only: Paste into active app is on, and the buttons say Paste.
+    let autoPaste: Bool
     let smallSettings: Bool
     let restrictedResult: Bool
+    /// Pictures only: the JSON item after Replace item… in JSON pretty-print.
+    let tidy: Bool
     let rowChoices: Bool
     let minimalMaskButtons: Bool
     let unversioned: Bool
@@ -237,6 +241,7 @@ struct FixtureConfiguration {
     /// Chosen in the popup already, so the row that asks for a restart shows.
     let language: String?
     let originalStatus: FileAvailability?
+    let sample: ReviewSample?
     var loadsMedia: Bool { scene.includesMedia || gallery }
 
     init(process: ProcessInfo = .processInfo) throws {
@@ -248,14 +253,14 @@ struct FixtureConfiguration {
             switch key {
             case "--fixture-appearance", "--fixture-scene", "--fixture-state", "--fixture-strip-rows", "--fixture-original",
                  "--fixture-strip-count", "--fixture-scroll", "--fixture-match", "--fixture-part", "--fixture-steps",
-                 "--fixture-language":
+                 "--fixture-sample", "--fixture-language":
                 guard arguments.indices.contains(index + 1) else { throw Failure.invalidLaunch }
                 values[key] = arguments[index + 1]
             case "--fixture-filtered", "--fixture-no-icons", "--fixture-recording", "--fixture-mask",
                  "--fixture-locked", "--fixture-menu-auth", "--fixture-space-peek", "--fixture-gallery", "--fixture-shift-peek",
-                 "--fixture-paste-click", "--fixture-small-settings", "--fixture-gate-only",
+                 "--fixture-paste-click", "--fixture-auto-paste", "--fixture-small-settings", "--fixture-gate-only",
                  "--fixture-restricted-result", "--fixture-row-buttons", "--fixture-no-thumbnails", "--fixture-mask-pair",
-                 "--fixture-unversioned", "--fixture-missing-notes", "--fixture-reveal-cycle",
+                 "--fixture-unversioned", "--fixture-missing-notes", "--fixture-reveal-cycle", "--fixture-tidy",
                  "--fixture-large-content", "--fixture-legacy-media",
                  "--fixture-manual-delivery", "--fixture-expire-original",
                  "--fixture-library", "--fixture-pane-fallback",
@@ -281,6 +286,12 @@ struct FixtureConfiguration {
             originalStatus = availability
         } else {
             originalStatus = nil
+        }
+        if let name = values["--fixture-sample"] {
+            guard scene == .textReview, let found = ReviewSample(rawValue: name) else { throw Failure.invalidLaunch }
+            sample = found
+        } else {
+            sample = nil
         }
         gallery = flags.contains("--fixture-gallery")
         if let key = values["--fixture-match"] {
@@ -380,9 +391,11 @@ struct FixtureConfiguration {
         locked = flags.contains("--fixture-locked") || gateOnly || menuOnlyLock
         shiftPeek = flags.contains("--fixture-shift-peek")
         spacePeek = flags.contains("--fixture-space-peek") || shiftPeek
+        autoPaste = flags.contains("--fixture-auto-paste")
         pasteOnClick = flags.contains("--fixture-paste-click")
         smallSettings = flags.contains("--fixture-small-settings")
         restrictedResult = flags.contains("--fixture-restricted-result")
+        tidy = flags.contains("--fixture-tidy")
         if restrictedResult && scene != .terminalReview { throw Failure.invalidLaunch }
         if filtered && (masked || locked || (scene != .history && scene != .resize)) {
             throw Failure.invalidLaunch
@@ -482,7 +495,7 @@ struct FixtureConfiguration {
         settings.wrapFilters = wrapFilters
         // A picture for the design comparison starts like a new install, which only copies. The
         // interaction tests check Paste unless they ask for Copy.
-        settings.autoPasteEnabled = design ? pasteOnClick || comparison == .manualCopy
+        settings.autoPasteEnabled = design ? pasteOnClick || autoPaste || comparison == .manualCopy
             : comparison != .manualCopy && !manualDelivery
         if fallbackPanes {
             settings.activitySelections.filters = "writing"

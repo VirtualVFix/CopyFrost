@@ -2,10 +2,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """python3 -B scripts/test_site.py tests the tool of the website."""
 
+import gzip
 import hashlib
 import importlib.util
 from pathlib import Path
 import re
+import subprocess
 import tempfile
 import threading
 import unittest
@@ -18,6 +20,7 @@ spec.loader.exec_module(site_tool)
 
 PARTS = "".join('<section data-part="%s" id="%s"></section>' % (part, part) for part in site_tool.PARTS)
 HEAD = '<html lang="en"><head><title>A</title><meta name="description" content="A"><meta name="viewport" content="width=device-width">%s</head>'
+PAGE = ROOT / "website/page"
 TEMPLATE = HEAD % "" + "<body><h1>{{title}}</h1>{{contents}}{{body}}</body></html>"
 
 
@@ -58,15 +61,17 @@ class SiteTests(unittest.TestCase):
 
     def test_pictures_and_films(self):
         (self.site / "a.webp").write_bytes(b"1" * 10)
-        for name, size in (("a-loop.mp4", 9_000_000), ("a.mp4", 5_000_000), ("b.mp4", 16_000_000)):
+        for name, size in (("opening.mp4", 9_000_000), ("opening-small.mp4", 2_600_000), ("opening-tall.mp4", 3_400_000), ("tour-short.mp4", 9_000_000),
+                           ("a.mp4", 14_000_000), ("b.mp4", 16_000_000)):
             (self.site / name).write_bytes(b"1" * size)
         self.finds("img without alt", '<img src="a.webp" width="1" height="1">')
         self.finds("without width", '<img src="a.webp" alt="">')
         self.finds("autoplay needs", '<video autoplay poster="a.webp" aria-label="A"></video>')
         video = '<video poster="a.webp" aria-label="A"><source src="%s"></video>'
-        self.finds("a-loop.mp4 has 9000 KB", video % "a-loop.mp4")
-        self.finds("b.mp4 has 16000 KB", video % "b.mp4")
-        self.write(video % "a.mp4")
+        for text in ("opening.mp4 has 9000 KB, the limit is 8000", "opening-small.mp4 has 2600 KB, the limit is 2500",
+                     "tour-short.mp4 has 9000 KB, the limit is 8000", "b.mp4 has 16000 KB, the limit is 15000"):
+            self.finds(text, video % text.split()[0])
+        self.write(video % "a.mp4" + video % "opening-tall.mp4")
         self.assertEqual(site_tool.check_site(self.site), [])
 
     def test_missing_parts_and_motion(self):
@@ -125,10 +130,11 @@ class SiteTests(unittest.TestCase):
         self.write('<p>Take the tour</p><img alt="" width="1" height="1" src="../shared/art/ice.webp"><script src="a.js"></script>', name="draft/index.html")
         (draft / "a.js").write_text("show('menu'); show('setup-' + 3); // ../shared/app/${name}-dark.webp")
         (draft / "help.template.html").write_text(TEMPLATE)
+        (draft / "README.template.md").write_text("# Published\n")
         (draft / "404.template.html").write_text(HEAD % "" + '<body><h1>A</h1><a href="{{address}}">b</a></body></html>')
         site_tool.publish(draft, out)
         names = lambda: {path.relative_to(out).as_posix() for path in out.rglob("*") if path.is_file()}
-        expected = {".nojekyll", "LICENSE", "index.html", "404.html", "a.js", "img/icon.webp", "fonts/a.txt", "media/app/menu-dark.webp", "media/app/setup-3-dark.webp", "media/art/ice.webp"}
+        expected = {".nojekyll", "LICENSE", "README.md", "index.html", "404.html", "a.js", "img/icon.webp", "fonts/a.txt", "media/app/menu-dark.webp", "media/app/setup-3-dark.webp", "media/art/ice.webp"}
         self.assertEqual(names(), expected)
         page = (out / "index.html").read_text("utf-8")
         self.assertIn('src="media/art/ice.webp"', page)
@@ -148,6 +154,27 @@ class SiteTests(unittest.TestCase):
         site_tool.publish(draft, out)
         self.assertIn('content="https://copyfrost.app/"', (out / "index.html").read_text("utf-8"))
 
+    def test_the_real_page(self):
+        """The page on dev is clean, and the pages from the documents are up to date."""
+        # A fresh clone has no fonts: python3 -B scripts/site.py fonts website/page
+        found = [text for text in site_tool.check_site(PAGE) if "leads nowhere: fonts/" not in text]
+        self.assertEqual(found, [])
+        (self.site / "help.template.html").write_bytes((PAGE / "help.template.html").read_bytes())
+        site_tool.write_pages(self.site)
+        for name in [*site_tool.PAGES, *(path.relative_to(self.site).as_posix() for path in (self.site / "img").rglob("*.webp"))]:
+            self.assertEqual((self.site / name).read_bytes(), (PAGE / name).read_bytes(), name + ": run python3 -B scripts/site.py pages website/page")
+
+    def test_the_fonts_come_from_the_branch_site(self):
+        branch = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "-q", "--verify", "origin/site"], capture_output=True)
+        if branch.returncode:
+            with self.assertRaisesRegex(SystemExit, "git fetch origin site"):
+                site_tool.fetch_fonts(self.site)
+            return
+        site_tool.fetch_fonts(self.site)
+        fonts = sorted((self.site / "fonts").iterdir())
+        self.assertEqual(len(fonts), 2)
+        self.assertTrue(all(font.read_bytes().startswith(b"wOF2") for font in fonts))
+
     def test_an_unknown_link_stops(self):
         with self.assertRaises(SystemExit):
             site_tool.convert("# A\n\nText\n\n## B\n\n[plan](plan.md)")
@@ -163,6 +190,25 @@ class SiteTests(unittest.TestCase):
         for ask, status, body in (("bytes=10-19", 206, bytes(range(10, 20))), ("bytes=-5", 206, bytes(range(95, 100))), (None, 200, bytes(range(100)))):
             with urllib.request.urlopen(urllib.request.Request(address, headers={"Range": ask} if ask else {})) as reply:
                 self.assertEqual((reply.status, reply.read()), (status, body))
+
+    def test_the_server_zips_text(self):
+        (self.site / "a.js").write_bytes(b"word " * 1000)
+        handler = lambda *arguments: site_tool.Handler(*arguments, directory=str(self.site))
+        server = site_tool.http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        ask = lambda **headers: urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:%d/a.js" % server.server_port, headers=headers))
+        with ask(**{"Accept-Encoding": "gzip"}) as reply:
+            data = reply.read()
+            self.assertEqual((reply.headers["Content-Encoding"], int(reply.headers["Content-Length"])), ("gzip", len(data)))
+            self.assertEqual(gzip.decompress(data), b"word " * 1000)
+        with ask() as reply:
+            self.assertEqual((reply.headers["Content-Encoding"], reply.read()), (None, b"word " * 1000))
+
+    def test_what_loads_later_is_checked_too(self):
+        self.finds("leads nowhere: gone.js", '<script type="text/plain" data-src="gone.js"></script>')
+        self.finds("leads nowhere: gone.webp", '<picture><source data-srcset="gone.webp"><img data-src="here.webp" alt="" width="1" height="1"></picture>')
 
 
 if __name__ == "__main__":

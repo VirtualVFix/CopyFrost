@@ -1,7 +1,7 @@
 ---
 name: copyfrost-site
 description: >-
-  Create, change, check, review or publish the CopyFrost website: the product page and its tour, its texts and app pictures, and the tutorial, answers and privacy pages. Use for "web page", "landing page", "site", "tour", "FAQ on the site" and GitHub Pages. For the opening, films and sounds use copyfrost-site-film.
+  Create, change, check, rebuild, review or publish the CopyFrost website: the product page and its tour, its texts and app pictures, and the tutorial, answers and privacy pages. Use for "webpage", "website", "landing page", "site", "tour", "FAQ on the site", "publish the site" and GitHub Pages. For the opening and films use copyfrost-site-film, for songs and sounds copyfrost-site-music.
 ---
 
 Read [the shared skill](../../../.agents/skills/copyfrost-site/SKILL.md) and follow it. It is the single source for both tools.

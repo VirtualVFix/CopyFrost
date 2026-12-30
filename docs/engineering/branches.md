@@ -16,7 +16,7 @@ The public repository has two branches for the app and one for the website. Ever
 ## What each branch holds
 | Branch | Holds | Who writes it |
 |---|---|---|
-| `dev` | The app, tests, design, specs and work notes | Accepted packages are merged into it |
+| `dev` | The app, tests, design, specs, work notes and the [source of the website](../../website/README.md) | Accepted packages are merged into it |
 | `main` | The app as a Release build ships it: no debug code, no code of features that Release leaves out, no notes about development or AI tools. Its pages are for people who use the app. | Only `build_main.py` |
 | `site` | The [website](site.md): its webpages, pictures and films. It shares no history with the other two. A push puts it online. | Only `site.py publish`, after the owner's word |
 
@@ -144,3 +144,5 @@ python3 -B scripts/test_check_commits.py
 python3 -B scripts/test_build_main.py
 python3 -B scripts/test_docs.py
 ```
+
+`test_check_commits.py` takes about five minutes, so run it in the background. The others are done in under a minute.
