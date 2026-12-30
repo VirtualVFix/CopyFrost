@@ -1,5 +1,7 @@
 # CopyFrost
 
+**Visit <https://virtualvfix.github.io/CopyFrost/>**
+
 [![Version](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fraw.githubusercontent.com%2FVirtualVFix%2FCopyFrost%2Fmain%2FSources%2FCopyFrostApp%2FResources%2FInfo.plist&query=%2F%2Fkey%5B.%3D%27CFBundleShortVersionString%27%5D%2Ffollowing-sibling%3A%3Astring%5B1%5D&label=version&color=blue)](Sources/CopyFrostCore/Resources/release-notes.json)
 [![macOS 15 or later](https://img.shields.io/badge/macOS-15%2B-black?logo=apple)](docs/building.md)
 [![Swift 6](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)](Package.swift)
@@ -9,7 +11,6 @@
 
 **Table of contents**:
 
-> [Web site](https://virtualvfix.github.io/CopyFrost/): a tour of the app in your browser  
 > [Tutorial](docs/tutorial.md): from the first start to your own shortcuts  
 > [Questions and answers](docs/faq.md): short answers to common questions  
 > [Privacy policy](PRIVACY.md): what the app keeps and for how long  

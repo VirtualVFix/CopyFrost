@@ -1,5 +1,7 @@
 # CopyFrost for developers
 
+**Visit <https://virtualvfix.github.io/CopyFrost/>**
+
 [![Branch: dev](https://img.shields.io/badge/branch-dev-8957e5?logo=git&logoColor=white)](docs/engineering/branches.md)
 [![Version](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fraw.githubusercontent.com%2FVirtualVFix%2FCopyFrost%2Fdev%2FSources%2FCopyFrostApp%2FResources%2FInfo.plist&query=%2F%2Fkey%5B.%3D%27CFBundleShortVersionString%27%5D%2Ffollowing-sibling%3A%3Astring%5B1%5D&label=version&color=blue)](Sources/CopyFrostCore/Resources/release-notes.json)
 [![Last commit](https://img.shields.io/github/last-commit/VirtualVFix/CopyFrost/dev)](https://github.com/VirtualVFix/CopyFrost/commits/dev)
@@ -21,7 +23,7 @@
 > [All documents](docs/README.md): every guide, sorted by topic  
 > [Open work](TODO.md): what is left before the first release, and later  
 > [README on main](https://github.com/VirtualVFix/CopyFrost/blob/main/README.md): the pages for people who use the app  
-> [Web site](https://virtualvfix.github.io/CopyFrost/): the public page with a tour of the app, and [how it is made](docs/engineering/site.md)
+> [Web site source and build](docs/engineering/site.md): how the page, its tour and its films are made, checked and published
 
 CopyFrost is a clipboard history for macOS 15 and later. It lives in the menu bar, encrypts the contents of what it saves and keeps them on the Mac. This branch holds the work: the app with its debug code, all tests, the design, the specifications and the notes.
 
