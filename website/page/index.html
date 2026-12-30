@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CopyFrost: a clipboard history for your Mac</title>
-<meta name="description" content="CopyFrost keeps what you copy on your Mac, finds it again with one shortcut, and never saves what your password manager marks as confidential.">
+<title>CopyFrost: private clipboard manager and history for Mac</title>
+<meta name="description" content="An open source clipboard manager for Mac. CopyFrost keeps a history of what you copy, finds it with one shortcut and makes no network connections.">
 <meta name="theme-color" content="#010a20">
 <link rel="icon" href="img/icon.webp" type="image/webp">
 <link rel="stylesheet" href="take.css">
@@ -109,7 +109,7 @@
         <source data-src="../shared/video/opening.mp4" data-weight="21 47 109 174 193 207 225 240 259 270 289 299 324 327 350 360 380 387 404 425 446 457 482 504 543 552 578 583 607 612 633 642 661 668 687 702 747 752 770 775 807 811 832 835 851 861 879 890 908 911 938 943 995 1000" type='video/mp4; codecs="avc1.640033"'>
       </video>
     </div>
-    <div class="live" aria-hidden="true">
+    <div class="live" aria-hidden="true" data-nosnippet>
       <div class="room">
         <div class="letter mail"><p class="tabs"><i></i><i></i><i></i>Letter to Alex</p><div><p>Hi Alex,</p><p>Here is what the team wrote this morning:</p><p><span class="put"></span><i class="caret"></i></p><p>See you at ten.<br>Nora</p></div></div>
         <div class="sheets"></div>
@@ -128,7 +128,7 @@
   <section class="scene hero here" id="top" data-part="hero">
     <div class="say">
       <h1><span>You copied over it.</span> <span>It’s still here.</span></h1>
-      <p class="lead">CopyFrost is a clipboard history for your Mac. It keeps what you copy and finds it again with one shortcut. Copies your password manager marks as confidential are never saved.</p>
+      <p class="lead">CopyFrost is a clipboard manager for your Mac. It keeps a history of what you copy and finds it again with one shortcut. Copies your password manager marks as confidential are never saved.</p>
       <p class="doors">
         <button class="store" type="button" data-store-link>Coming to the Mac App Store</button>
         <span class="play"><a class="quiet tour" href="#kept"><span class="with-moves">Play the tour</span><span class="without">See the app</span></a><kbd class="hint with-moves" aria-hidden="true">Space</kbd></span>
@@ -398,7 +398,7 @@
 <section class="part deep privacy" id="privacy" data-part="privacy">
   <div class="head">
     <h2><span>No account.</span> <span>No analytics.</span> <span>No ads.</span> <span>No sync.</span> <span>No network connections.</span></h2>
-    <p>You don’t have to believe it. <a href="https://github.com/VirtualVFix/CopyFrost">Read the code</a>, it’s public.</p>
+    <p>You don’t have to believe it. CopyFrost is open source, so you can <a href="https://github.com/VirtualVFix/CopyFrost">read the code</a>.</p>
     <p><a class="quiet" href="privacy.html">Read the privacy policy</a></p>
   </div>
   <div>
@@ -454,7 +454,7 @@
   </div>
   <div class="two">
     <div class="rows">
-      <details><summary>Why CopyFrost and not Spotlight?</summary><p>If you need the last few copies now and then, Spotlight on macOS 26 and later may be enough. CopyFrost adds pins that stay, previews, transforms, filters for your kind of work and a lock. It hides the secrets it recognizes, and removes them after 10 minutes.</p></details>
+      <details><summary>macOS has a clipboard history in Spotlight. Why CopyFrost?</summary><p>If you need the last few copies now and then, Spotlight on macOS 26 and later may be enough. CopyFrost adds pins that stay, previews, transforms, filters for your kind of work and a lock. It hides the secrets it recognizes, and removes them after 10 minutes.</p></details>
       <details><summary>Will my passwords end up in it?</summary><p>Not when your password manager marks the copy as confidential, or when the app is on the list of ignored apps. Common password managers are on that list from the start.</p><p>Keys, card numbers and most random strings of 20 characters or more are hidden, and they leave the history after 10 minutes. Other passwords look like ordinary text, so CopyFrost can miss them. Click the shield to protect one, or pause CopyFrost before you copy it.</p></details>
       <details><summary>Does it send anything anywhere?</summary><p>No. It makes no network connections. When you put an ordinary item back on the clipboard, macOS can share it with your other Apple devices through Handoff. CopyFrost asks macOS to keep protected items on your Mac.</p></details>
       <details><summary>Does it paste for me?</summary><p>At first it copies the item, and you press <kbd>⌘V</kbd>. Turn on <b>Paste into active app</b>, and CopyFrost presses it for you. That needs the Accessibility permission of macOS.</p></details>

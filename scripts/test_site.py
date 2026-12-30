@@ -12,6 +12,7 @@ import tempfile
 import threading
 import unittest
 import urllib.request
+from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("site_tool", ROOT / "scripts/site.py")
@@ -21,7 +22,7 @@ spec.loader.exec_module(site_tool)
 PARTS = "".join('<section data-part="%s" id="%s"></section>' % (part, part) for part in site_tool.PARTS)
 HEAD = '<html lang="en"><head><title>A</title><meta name="description" content="A"><meta name="viewport" content="width=device-width">%s</head>'
 PAGE = ROOT / "website/page"
-TEMPLATE = HEAD % "" + "<body><h1>{{title}}</h1>{{contents}}{{body}}</body></html>"
+TEMPLATE = HEAD.replace("<title>A<", "<title>{{page_title}} - CopyFrost<") % "" + "<body><h1>{{title}}</h1>{{contents}}{{body}}</body></html>"
 
 
 class SiteTests(unittest.TestCase):
@@ -86,15 +87,20 @@ class SiteTests(unittest.TestCase):
         (self.site / "help.template.html").write_text(TEMPLATE)
         site_tool.write_pages(self.site)
         self.assertEqual(site_tool.check_site(self.site), [])
-        for name, (source, _) in site_tool.PAGES.items():
+        for name, (source, _, title) in site_tool.PAGES.items():
             page, text = (self.site / name).read_text("utf-8"), (ROOT / source).read_text("utf-8")
             self.assertEqual(page.count("<h2 "), len(re.findall("^## ", text, re.M)), name)
+            self.assertIn("<title>%s - CopyFrost</title>" % title, page)
             # Code may show Markdown on purpose.
             words = re.sub("<[^>]+>", "", re.sub("<code>.*?</code>", "", page))
             left = re.search(r"\*\*|\]\(|^\||\{\{", words)
             self.assertIsNone(left, name + ": " + words[max(0, left.start() - 60):left.end() + 60] if left else "")
         questions = len(re.findall(r"^\*\*.+\*\*$", (ROOT / site_tool.PAGES["faq.html"][0]).read_text("utf-8"), re.M))
-        self.assertEqual((self.site / "faq.html").read_text("utf-8").count("<h3 "), questions)
+        answers = (self.site / "faq.html").read_text("utf-8")
+        self.assertEqual(answers.count("<h3 "), questions)
+        # The tab says what a stranger searches for, the head of the page stays short.
+        self.assertIn("<title>Clipboard manager for Mac: questions and answers - CopyFrost</title>", answers)
+        self.assertIn("<h1>Questions and answers</h1>", answers)
 
     def test_a_picture_becomes_a_figure(self):
         images = self.site / "images/tutorial"
@@ -109,6 +115,7 @@ class SiteTests(unittest.TestCase):
     def test_single_keys_are_key_caps(self):
         self.assertEqual(site_tool.inline("↑ ↓"), "<kbd>↑</kbd> <kbd>↓</kbd>")
         self.assertEqual(site_tool.inline("press **⌫**."), "press <strong><kbd>⌫</kbd></strong>.")
+        self.assertEqual(site_tool.inline("press ⌘Space, then ⌘4"), "press <kbd>⌘Space</kbd>, then <kbd>⌘4</kbd>")
 
     def test_the_code_of_a_page_counts_zipped(self):
         (self.site / "a.js").write_bytes(b"a" * 900_000)
@@ -134,13 +141,15 @@ class SiteTests(unittest.TestCase):
         (draft / "404.template.html").write_text(HEAD % "" + '<body><h1>A</h1><a href="{{address}}">b</a></body></html>')
         site_tool.publish(draft, out)
         names = lambda: {path.relative_to(out).as_posix() for path in out.rglob("*") if path.is_file()}
-        expected = {".nojekyll", "LICENSE", "README.md", "index.html", "404.html", "a.js", "img/icon.webp", "fonts/a.txt", "media/app/menu-dark.webp", "media/app/setup-3-dark.webp", "media/art/ice.webp"}
+        expected = {".nojekyll", "LICENSE", "README.md", "index.html", "404.html", "sitemap.xml", "a.js", "img/icon.webp", "fonts/a.txt", "media/app/menu-dark.webp", "media/app/setup-3-dark.webp", "media/art/ice.webp"}
         self.assertEqual(names(), expected)
         page = (out / "index.html").read_text("utf-8")
         self.assertIn('src="media/art/ice.webp"', page)
         self.assertIn('<link rel="canonical" href="%s">' % site_tool.ADDRESS, page)
         self.assertIn('href="%s"' % site_tool.ADDRESS, (out / "404.html").read_text("utf-8"))
         self.assertIn("media/app/${name}", (out / "a.js").read_text("utf-8"))
+        addresses = lambda: re.findall("<loc>(.*?)</loc>", (out / "sitemap.xml").read_text("utf-8"))
+        self.assertEqual(addresses(), [site_tool.ADDRESS])  # without the page for a wrong address
         with self.assertRaises(SystemExit):
             site_tool.publish(draft, out)  # a folder with files that isn't a worktree
         # The next time, old files go and the domain stays.
@@ -153,6 +162,24 @@ class SiteTests(unittest.TestCase):
         (out / "CNAME").write_text("copyfrost.app\n")
         site_tool.publish(draft, out)
         self.assertIn('content="https://copyfrost.app/"', (out / "index.html").read_text("utf-8"))
+        self.assertEqual(addresses(), ["https://copyfrost.app/"])
+
+    def test_a_page_keeps_its_date(self):
+        files = {name: name.encode() for name in ("index.html", "404.html", "a.js", *site_tool.PAGES)}
+        dates = lambda text: dict(re.findall("<loc>https://a.b/(.*?)</loc><lastmod>(.*?)</lastmod>", text.decode()))
+        first = site_tool.sitemap(files, self.site / "new", "https://a.b/", "2026-12-30")
+        ElementTree.fromstring(first)
+        self.assertEqual(dates(first), dict.fromkeys(("", *site_tool.PAGES), "2026-12-30"))
+        out = self.site / "out"
+        out.mkdir()
+        for name, data in {**files, "sitemap.xml": first}.items():
+            (out / name).write_bytes(data)
+        files["faq.html"] = b"another answer"
+        second = dates(site_tool.sitemap(files, out, "https://a.b/", "2027-01-05"))
+        self.assertEqual(second, {**dates(first), "faq.html": "2027-01-05"})
+        # Under another address the pages are new.
+        self.assertEqual(set(dates(site_tool.sitemap(files, out, "https://a.b/", "2027-01-05")).values()), {"2026-12-30", "2027-01-05"})
+        self.assertNotIn("2026-12-30", site_tool.sitemap(files, out, "https://c.d/", "2027-01-05").decode())
 
     def test_the_real_page(self):
         """The page on dev is clean, and the pages from the documents are up to date."""

@@ -492,7 +492,7 @@
     const sheet = Object.assign(document.createElement('div'), { className: 'cf cm', hidden: true }), pointer = document.createElement('div');
     pointer.className = 'pointer'; pointer.innerHTML = CFWindow.icon('hand');
     cub.setAttribute('aria-label', 'The fox in the menu bar: menu of CopyFrost');
-    sheet.setAttribute('role', 'group'); sheet.setAttribute('aria-label', 'Menu of CopyFrost, drawn');
+    sheet.dataset.nosnippet = ''; sheet.setAttribute('role', 'group'); sheet.setAttribute('aria-label', 'Menu of CopyFrost, drawn');
     words.append(cub, sheet); take.append(pointer);
     let mine = false;
     const menu = new CFMenu(sheet, { say: text => { told.textContent = text; }, changed(closed) {

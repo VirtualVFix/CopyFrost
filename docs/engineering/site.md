@@ -61,7 +61,25 @@ The picture that ties it together is frost. Copying freezes a thing in place. A 
 - macOS 26 and later has a clipboard history in Spotlight. Never write that a Mac can't do this. Say what CopyFrost adds, and answer the question in the FAQ.
 - No "never lose a copy" and no "unlimited": History starts with 25 items plus pins. "Gone after 10 minutes" means gone from this history, not from the clipboard.
 - The password question is answered by the second screen, because it stops people from using any clipboard history.
-- The headline stands still. When it is a picture, the line below says plainly that this is a clipboard history for the Mac.
+- The headline stands still. When it is a picture, the line below says plainly that this is a clipboard manager for the Mac that keeps a history.
+
+### Words people search for
+From the suggestions of Google and DuckDuckGo in English on 2026-12-30. They show that people type a phrase, not how often.
+
+| Phrases | Where they stand |
+|---|---|
+| clipboard manager mac, clipboard manager macos, clipboard history mac | Title, description and first line of the main page |
+| open source clipboard manager mac, clipboard manager mac github | Description, privacy part, answers, the readme files |
+| how to see clipboard history on mac, clipboard history shortcut, sequoia | Answers, title of the tutorial |
+| how to paste without formatting mac | Answers, description of the tutorial |
+| recover copied text mac | Answers, and they say honestly that only a copy that was saved at that time comes back |
+| is clipboard history safe, encrypted clipboard manager | Answers |
+| clipboard manager mac free, best clipboard manager mac | Nowhere: no prices and no comparisons |
+
+- Each phrase stands once, in a true sentence. Search engines count repeated words as spam, and answers of AI tools use such a page less.
+- The title of a tab says what a stranger searches for. The head on the page stays short. Both are in `PAGES` of `scripts/site.py`, for the main page in `index.html`.
+- The made-up items of the tour, in the window and in the menu, carry `data-nosnippet`, so that no search result shows them. A new drawn part outside `.live` needs it too.
+- No keyword tag, no `llms.txt` and no markup for questions: the search engines don't use them.
 
 ## The parts
 Each part carries `data-part` with its name, so that the check finds it.
@@ -147,7 +165,7 @@ A word, a picture or a wrong fact: the session changes it itself, checks and sho
 6. **Publish.** After the owner's word, as described below. Then open the live page.
 
 ## Publish
-GitHub Pages shows the branch `site` from its root folder. The tool writes that branch from `website/`. It takes only the webpages and the files they name, moves the shared files to `media/`, and adds the license, the page for a wrong address (from `404.template.html`) and what a chat shows for a link (with `img/preview.jpg`). It removes what the new version doesn't need, and it stops when `check` finds a fault.
+GitHub Pages shows the branch `site` from its root folder. The tool writes that branch from `website/`. It takes only the webpages and the files they name, moves the shared files to `media/`, and adds the license, the page for a wrong address (from `404.template.html`), what a chat shows for a link (with `img/preview.jpg`) and `sitemap.xml`, the list of the pages for search engines. A page that didn't change keeps its date there. It removes what the new version doesn't need, and it stops when `check` finds a fault.
 
 **Once on a Mac**, the branch gets a folder of its own beside the repository:
 

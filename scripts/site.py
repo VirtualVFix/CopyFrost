@@ -14,6 +14,7 @@ docs/engineering/site.md explains the site and its rules.
 
 import base64
 import concurrent.futures
+from datetime import datetime, timezone
 import gzip
 from html import escape
 from html.parser import HTMLParser
@@ -34,17 +35,20 @@ BLOB = REPOSITORY + "/blob/main/"
 
 # Pages made from the documents
 
+# The document, the line under the head (search engines show it, too), and the title of the tab, which says what a stranger searches for
 PAGES = {
-    "tutorial.html": ("docs/release/docs/tutorial.md", "How to use CopyFrost, from the first start to your own shortcuts."),
-    "faq.html": ("docs/release/docs/faq.md", "Short answers to common questions about CopyFrost."),
-    "privacy.html": ("PRIVACY.md", "What CopyFrost keeps on your Mac, what it skips and for how long."),
+    "tutorial.html": ("docs/release/docs/tutorial.md", "How to open your clipboard history on a Mac, search it, paste without formatting and protect secrets, "
+                      "with CopyFrost step by step.", "How to use clipboard history on a Mac: tutorial"),
+    "faq.html": ("docs/release/docs/faq.md", "How to see the clipboard history on a Mac, whether a clipboard manager is safe for passwords, "
+                 "and what to do when CopyFrost doesn't do what you expect.", "Clipboard manager for Mac: questions and answers"),
+    "privacy.html": ("PRIVACY.md", "What CopyFrost keeps on your Mac, what it skips and for how long.", "Privacy policy"),
 }
 LINKS = {
     "tutorial.md": "tutorial.html", "faq.md": "faq.html", "PRIVACY.md": "privacy.html", "README.md": "index.html",
     "SUPPORT.md": "index.html#help", "building.md": BLOB + "docs/building.md",
     "local-history.md": BLOB + "docs/engineering/local-history.md",
 }
-KEYS = re.compile(r"[⌃⌥⇧⌘]+(?:Return|[A-Z0-9.↑↓⌫])|(?<![^ (|>*])[⌃⌥⇧⌘⌫↑↓](?=[ ,.)|<*]|$)")
+KEYS = re.compile(r"[⌃⌥⇧⌘]+(?:Return|Space|[A-Z0-9.↑↓⌫])|(?<![^ (|>*])[⌃⌥⇧⌘⌫↑↓](?=[ ,.)|<*]|$)")
 
 
 def anchor(text):
@@ -154,7 +158,7 @@ def blocks(lines):
 
 def write_pages(site):
     template, missing = (site / "help.template.html").read_text("utf-8"), []
-    for name, (source, description) in PAGES.items():
+    for name, (source, description, page_title) in PAGES.items():
         text, folder = (ROOT / source).read_text("utf-8"), (ROOT / source).parent
         for _, target, _ in PICTURE.findall(text):
             copy = site / target.replace("images/", "img/", 1)
@@ -167,7 +171,7 @@ def write_pages(site):
         title = title.removeprefix("CopyFrost ").capitalize()
         contents = "".join('<li class="level-%d"><a href="#%s">%s</a></li>' % entry for entry in headings if entry[0] == 2)
         page = template
-        for key, value in dict(title=title, description=description, name=name.removesuffix(".html"), body=body,
+        for key, value in dict(title=title, page_title=page_title, description=description, name=name.removesuffix(".html"), body=body,
                                contents="<ul>%s</ul>" % contents).items():
             page = page.replace("{{%s}}" % key, value)
         (site / name).write_text(page, "utf-8")
@@ -412,7 +416,7 @@ def link_preview(page, address, name):
     lines += ['<meta property="og:%s" content="%s">' % entry for entry in (
         ("type", "website"), ("site_name", "CopyFrost"), ("title", title), ("description", about),
         ("url", address + ("" if name == "index.html" else name)), ("image", address + "img/preview.jpg"),
-        ("image:width", "1200"), ("image:height", "630"), ("image:alt", "CopyFrost, a clipboard history for the Mac"))]
+        ("image:width", "1200"), ("image:height", "630"), ("image:alt", "CopyFrost, a clipboard manager for the Mac"))]
     return page.replace("</head>", "\n".join([*lines, '<meta name="twitter:card" content="summary_large_image">', "</head>"]), 1)
 
 
@@ -421,6 +425,19 @@ def named(path, text):
     window = path.stem.removesuffix("-dark")
     return "%s/%s" % (path.parent.name, path.name) in text or (path.parent.name == "app" and window != path.stem and any(
         quote + name + quote in text for quote in "'\"`" for name in {window, re.sub(r"(?<=-)\d+$", "", window)}))
+
+
+def sitemap(files, out, address, today):
+    """The list of the webpages for search engines. A page that is the same as in OUT keeps the date it has there."""
+    old = out / "sitemap.xml"
+    dates = dict(re.findall("<loc>(.*?)</loc><lastmod>(.*?)</lastmod>", old.read_text("utf-8"))) if old.is_file() else {}
+    lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
+    for name in ("index.html", *PAGES):
+        if name in files:
+            page = address + ("" if name == "index.html" else name)
+            same = (out / name).is_file() and (out / name).read_bytes() == files[name]
+            lines.append("<url><loc>%s</loc><lastmod>%s</lastmod></url>" % (page, dates.get(page, today) if same else today))
+    return "\n".join([*lines, "</urlset>", ""]).encode()
 
 
 def publish(site, out):
@@ -449,6 +466,7 @@ def publish(site, out):
     for path in sorted(shared.rglob("*")):
         if path.is_file() and named(path, words):
             files["media/" + path.relative_to(shared).as_posix()] = path.read_bytes()
+    files["sitemap.xml"] = sitemap(files, out, address, datetime.now(timezone.utc).date().isoformat())
     for path in out.rglob("*"):
         name = path.relative_to(out).as_posix()
         if path.is_file() and name.split("/")[0] != ".git" and name not in files:

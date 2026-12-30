@@ -8,6 +8,6 @@ if (!out) { console.error('node tools/preview.cjs OUT.png [SECONDS] [ADDRESS]');
 (async () => {
   const browser = await chromium.launch({ executablePath: exe, args: gpu }), page = await (await browser.newContext({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 2 })).newPage();
   await page.goto(address);
-  await page.addStyleTag({ content: 'header nav,.skip,.to-down,.onward,button{visibility:hidden!important}.doors{display:none!important}.brand{transform:scale(1.35);transform-origin:0 50%}' });
+  await page.addStyleTag({ content: 'header nav,.skip,.to-down,.onward,button{visibility:hidden!important}.doors{display:none!important}.hero .fine{margin-top:14px!important}.brand{transform:scale(1.35);transform-origin:0 50%}' });
   await page.waitForTimeout(seconds * 1000); await page.screenshot({ path: out }); await browser.close();
 })();
