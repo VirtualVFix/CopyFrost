@@ -1,0 +1,56 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* The menu of CopyFrost in its real size: 380 points wide. The colors and tiles come from window.css. */
+.cm { display: block; position: absolute; left: 0; top: 0; z-index: 2; width: 380px; height: auto; max-height: 563px; padding: 10px 8px 6px; overflow: hidden auto; scrollbar-width: none; border-radius: 12px; box-shadow: 0 24px 60px rgb(0 0 0 / .55), 0 0 0 .5px rgb(0 0 0 / .6), inset 0 0 0 .5px rgb(255 255 255 / .22); animation: cm .16s ease-out; --line: #3a3e47; background: linear-gradient(rgb(30 34 43 / .95), rgb(28 32 41 / .95)), url(media/art/folded-tail-dark.webp) 60% 40% / 260% auto #1e2029; }
+@keyframes cm { from { opacity: 0; translate: 0 -6px; } }
+.cm button { position: relative; margin: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.cm button:focus-visible { outline: 2px solid #58b0ff; outline-offset: 1px; border-radius: 6px; }
+.cm hr { height: 0; margin: 9.5px 0; border: 0; border-top: 1px solid var(--line); }
+.cm ul + hr { margin-top: 5px; }
+.cm hr + .cm-state { margin-top: -1.5px; }
+.cm-state + .cm-line { margin-top: 3px; }
+.cm .cm-line + hr { margin: 5px 0; }
+.cm-row { display: flex; align-items: center; height: 47px; padding-right: 5px; border-radius: 6px; }
+.cm-row[aria-current] { background: var(--pick); }
+.cm .cm-pick { flex: 1; min-width: 0; height: 47px; display: flex; align-items: center; padding: 0 0 0 5px; }
+.cm-num { flex: none; display: grid; place-items: center; width: 18px; height: 20px; margin-right: 7px; border: 1px solid #3a3f4a; border-radius: 4px; font-size: 11.5px; font-weight: 500; color: var(--dim); }
+.cm .cf-tile { width: 22px; height: 22px; margin-right: 7px; border-radius: 5px; font-size: 12.5px; }
+.cm .cf-tile.image, .cm .cf-tile.video { width: 32px; height: 27px; border-radius: 4px; }
+.cm .cf-tile.color { border-radius: 50%; }
+.cm-text { flex: 1; min-width: 0; font-size: 13px; line-height: 17px; white-space: nowrap; }
+.cm-text > span { display: block; font-size: 12.8px; letter-spacing: -.08px; overflow: hidden; text-overflow: ellipsis; }
+.cm-text .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.cm-text small { display: flex; align-items: center; gap: 0; font-size: 11px; line-height: 16px; color: var(--dim); }
+.cm-text .cf-proxy { font-style: normal; }
+.cm-acts { flex: none; display: flex; gap: 3px; padding-left: 7px; }
+.cm-acts button { display: grid; place-items: center; width: 22px; height: 23px; border: 1px solid #3c414b; border-radius: 5px; background: rgb(255 255 255 / .045); color: #a9adb8; }
+.cm-acts svg { width: 13px; height: 13px; }
+.cm-acts .blue { color: #51a7fb; }
+.cm-acts .pinned { border-color: #976c22; background: #3c2f2a; color: #ffab33; }
+.cm-quick { display: flex; gap: 7px; padding: 0 5px; }
+.cm .cm-quick button { flex: 1; display: grid; justify-items: center; align-content: center; gap: 5px; height: 53px; border: .5px solid #d6d8de; border-radius: 6px; background: linear-gradient(#fff, #f8f8fb); box-shadow: 0 .5px 1.5px rgb(25 27 38 / .2); font-size: 12px; line-height: 14px; font-weight: 600; text-align: center; }
+.cm .cm-media { display: flex; align-items: center; width: 100%; height: 34px; padding: 0 6px 0 7px; font-size: 13px; line-height: 17px; }
+.cm-media svg { margin-right: 9px; color: var(--dim); }
+.cm-media span { flex: 1; }
+.cm-media small { display: block; font-size: 11px; line-height: 15px; color: var(--dim); }
+.cm-media i { position: relative; width: 32px; height: 18px; border-radius: 9px; background: rgb(120 128 144 / .5); transition: background-color .2s; }
+.cm-media i::after { content: ""; position: absolute; left: 1.5px; top: 1px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 .5px 2px rgb(0 0 0 / .4); transition: translate .2s; }
+.cm-media[aria-checked=true] i { background: #1fae4b; }
+.cm-media[aria-checked=true] i::after { translate: 13px 0; }
+.cm-state { display: flex; align-items: center; justify-content: space-between; height: 17px; max-width: none; margin: 0; padding: 0 6px; font-size: 11.5px; color: var(--dim); }
+.scene .cm .cm-state, .scene .cm .cm-card p { color: var(--dim); }
+.cm-state span { padding: 0 6px; border-radius: 4px; background: rgb(100 110 130 / .14); font-size: 10.5px; font-weight: 500; line-height: 17px; }
+.cm .cm-line { display: flex; align-items: center; width: 100%; height: 28px; padding: 0 6px 0 7px; font-size: 13px; }
+.cm-line svg { margin-right: 9px; color: var(--dim); }
+.cf.cm .cm-line kbd { margin-left: auto; padding: 0; background: none; font-size: 12.5px; color: var(--dim); }
+.cm-card { display: flex; align-items: center; gap: 11px; height: 53px; margin-bottom: 5px; padding: 0 9px 0 9px; border: 1px solid rgb(200 140 40 / .4); border-radius: 10px; background: rgb(255 180 60 / .07); }
+.cm-card svg { color: #ffab33; }
+.cm-card.for-unlock { border-color: #1f4a7c; background: #1a3757; }
+.cm-card.for-unlock svg { color: #51a7fb; }
+.cm-card p { flex: 1; max-width: none; font-size: 12px; line-height: 18px; color: var(--dim); }
+.cm-card b { display: block; font-size: 12.5px; font-weight: 600; color: var(--text); }
+.cm .cm-card button { height: 25px; padding: 0 10px; border: .5px solid #d6d8de; border-radius: 5px; background: linear-gradient(#fff, #f8f8fb); box-shadow: 0 .5px 1.5px rgb(25 27 38 / .2); font-size: 12px; font-weight: 600; color: var(--text); }
+.cm .cm-quick button, .cm .cm-card button { border-color: #4d5058; background: linear-gradient(#3c4047, #33373f); box-shadow: 0 .5px 1.5px rgb(0 0 0 / .4); }
+/* Under the pointer, the visitor's or the one of the tour, and pressed */
+.cm :is(.cm-acts, .cm-quick, .cm-card) button:is(:hover, .over) { filter: brightness(1.3); }
+.cm :is(.cm-line, .cm-media, .cm-pick):is(:hover, .over) { background: rgb(120 150 200 / .16); border-radius: 5px; }
+.cm.cm button:is(:active, .down) { filter: brightness(.72); scale: .97; }
