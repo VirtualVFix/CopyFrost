@@ -1,5 +1,7 @@
 # CopyFrost
 
+**Visit <https://virtualvfix.github.io/CopyFrost/>**
+
 [![Version](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fraw.githubusercontent.com%2FVirtualVFix%2FCopyFrost%2Fmain%2FSources%2FCopyFrostApp%2FResources%2FInfo.plist&query=%2F%2Fkey%5B.%3D%27CFBundleShortVersionString%27%5D%2Ffollowing-sibling%3A%3Astring%5B1%5D&label=version&color=blue)](Sources/CopyFrostCore/Resources/release-notes.json)
 [![macOS 15 or later](https://img.shields.io/badge/macOS-15%2B-black?logo=apple)](docs/building.md)
 [![Swift 6](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)](Package.swift)
@@ -45,8 +47,8 @@ The pictures show the real app with made-up items.
 ## What it does
 - **Finds what you copied.** Open History with ⌥⌘V, type a word and press Return. Filters narrow the list to links, images, code and other types.
 - **Shows it first.** Preview text, Markdown, code, colors, images, PDFs, video and audio before you use them.
-- **Keeps what matters.** Pin an item and it stays. Everything else expires after a time you choose.
-- **Protects secrets.** Items it recognizes as passwords or keys are hidden, and they expire after 10 minutes. Copies that a password manager marks as confidential are never saved.
+- **Keeps what matters.** Pin an item and it stays. Everything else expires after a time you choose. Only colors have no time limit at first.
+- **Protects secrets.** Keys, card numbers and most random strings of 20 characters or more are hidden, and they expire after 10 minutes. Other passwords look like ordinary text, so protect them with the shield. Copies that a password manager marks as confidential are never saved.
 - **Changes the format.** Turn a copy into plain text, format JSON, sort lines or convert a color. The original stays as it is unless you replace it.
 - **Leaves you in charge.** Pause saving, lock the history with ⌃⌥⌘L or ignore an app.
 - **Comes in twelve languages.** English, German, Japanese, French, Spanish, Simplified and Traditional Chinese, Korean, Russian, Italian, Portuguese (Brazil) and Dutch.
@@ -61,7 +63,7 @@ CopyFrost can press ⌘V for you. That is off until you turn it on. The [tutoria
 
 ## Privacy in short
 - No account, no analytics, no ads, no sync.
-- The contents of your copies are encrypted with AES-256-GCM. The key stays in the Keychain of this Mac.
+- The contents of your copies are encrypted with AES-256-GCM. The key is stored in the Keychain and doesn't leave your Mac.
 - Some facts are not encrypted by CopyFrost: the type, time, size and source app of a copy, the file name of some items, the settings and the app's log.
 - Detection isn't perfect. Pause saving, or ignore an app, when you need to be sure.
 

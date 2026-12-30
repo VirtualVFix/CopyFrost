@@ -16,7 +16,7 @@ Effective 26 December 2026. This policy covers the CopyFrost app for Mac from th
 | Settings | Your choices, custom filters and transforms, shortcuts, ignored apps and permission to read folders you selected. |
 | A local log | Times and types of app events, such as an error or a notice, without the contents of your copies. |
 
-- The contents of copies are encrypted with AES-256-GCM. The key is stored in the Keychain and doesn't leave this Mac.
+- The contents of copies are encrypted with AES-256-GCM. The key is stored in the Keychain and doesn't leave your Mac.
 - The facts about a copy, the settings and the log aren't encrypted by CopyFrost. Other protections of your Mac, such as FileVault, still apply to them.
 - Search, detection of secrets and personal details, and reading text in images all run on your Mac.
 
@@ -41,7 +41,7 @@ You can take back a permission at any time in System Settings → Privacy & Secu
 
 ## How long data stays and how to delete it
 
-- Items that aren't pinned expire. Secrets start at 10 minutes, images, videos and audio at 24 hours, text at seven days, links and files at 30 days. You can change these times, also to Never. Pinned items stay until you delete or unpin them.
+- Items that aren't pinned expire, except colors, which start at Never. Secrets start at 10 minutes, images, videos and audio at 24 hours, text at seven days, links and files at 30 days. You can change these times, also to Never. Pinned items stay until you delete or unpin them.
 - Delete a single item in History, or several in **Settings → Clean Up History**.
 - Deleting the app may leave its data on your Mac. To remove everything, quit CopyFrost and delete the folder `~/Library/Containers/ai.copyfrost.CopyFrost`. The encryption key stays in the Keychain and is of no use without that folder.
 - Time Machine and other backup tools can include the app's folder. Those copies follow the rules of your backup tool.
@@ -50,7 +50,7 @@ You can take back a permission at any time in System Settings → Privacy & Secu
 
 Data leaves CopyFrost only when you or macOS move it:
 
-- When you copy or paste an item, macOS and the other app receive it. With Handoff turned on, macOS can offer an ordinary copy to your other Apple devices. CopyFrost asks macOS to keep protected items on this Mac.
+- When you copy or paste an item, macOS and the other app receive it. With Handoff turned on, macOS can offer an ordinary copy to your other Apple devices. CopyFrost asks macOS to keep protected items on your Mac.
 - When you save an item or the log as a file, that file is yours to manage.
 - When you open a link, such as Support, your browser opens the website and that website's privacy policy applies.
 - If you share analytics with app developers in macOS, Apple can send the developer crash reports. Apple's privacy policy covers this.

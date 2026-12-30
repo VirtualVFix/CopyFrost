@@ -53,7 +53,7 @@ CopyFrost skips a copy that holds several items. It would have to merge them int
 ## Items that disappear
 **An item is gone. What happened?**
 
-Items that aren't pinned expire, and when History is full the oldest one makes room for a new one. Pin an item to keep it, or change the times in **Settings → Security** and the number of items in **Settings → Capture**.
+Items that aren't pinned expire, except colors, and when History is full the oldest one makes room for a new one. Pin an item to keep it, or change the times in **Settings → Security** and the number of items in **Settings → Capture**.
 
 **A picture or video says "Original unavailable".**
 
@@ -66,7 +66,7 @@ CopyFrost keeps a link to large files and to media files, not a second copy. If 
 ## Passwords and privacy
 **Does CopyFrost send my data anywhere?**
 
-No. It has no account, no sync and no analytics, and it makes no network connections. When you put an ordinary item back on the clipboard, macOS can share it with your other Apple devices through Handoff. CopyFrost asks macOS to keep protected items on this Mac.
+No. It has no account, no sync and no analytics, and it makes no network connections. When you put an ordinary item back on the clipboard, macOS can share it with your other Apple devices through Handoff. CopyFrost asks macOS to keep protected items on your Mac.
 
 **Why isn't a password from my password manager in History?**
 
@@ -78,7 +78,7 @@ CopyFrost recognizes secrets by their form, so a long link or code can look like
 
 **A secret was saved as ordinary text.**
 
-Delete it, or protect it with **Move to Secrets**. If it comes from an app that you don't want in your history, choose **Never capture from** in the menu of the item.
+Keys, card numbers and most random strings of 20 characters or more are hidden, and they leave the history after 10 minutes. Other passwords look like ordinary text, so CopyFrost can miss them. Click the shield (**Move to Secrets**) to protect one, or delete it. If it comes from an app that you don't want in your history, choose **Never capture from** in the menu of the item.
 
 **Is the history encrypted?**
 
