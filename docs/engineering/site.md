@@ -1,4 +1,4 @@
-# Web site
+# Website
 
 **Related**:
 
@@ -14,7 +14,7 @@ The site is at [virtualvfix.github.io/CopyFrost](https://virtualvfix.github.io/C
 ## Links
 **Internal**:
 
-- [scripts/site.py](../../scripts/site.py): makes the help pages and the public folder, checks, takes pictures, shows the site on this Mac
+- [scripts/site.py](../../scripts/site.py): makes the help pages and the folder that goes online, checks, takes pictures, shows the site on this Mac
 - [scripts/test_site.py](../../scripts/test_site.py): tests of the tool
 - [scripts/site_pictures.py](../../scripts/site_pictures.py): takes the pictures of the app in the test Mac and cuts them
 - [scripts/test_site_pictures.py](../../scripts/test_site_pictures.py): tests of that tool, without a test Mac
@@ -24,11 +24,11 @@ The site is at [virtualvfix.github.io/CopyFrost](https://virtualvfix.github.io/C
 ## Where it lives
 | Place | Holds |
 |---|---|
-| Branch `site` | The finished pages, nothing else. It shares no history with `dev` and is never merged. GitHub Pages publishes it. The tool writes it, nobody edits it by hand. |
-| Branch `claude/site-variants` | The page in work, the original it was made from, an overview of the variants, and the sources of the films in `media-src/`. It stays on this Mac. |
+| Branch `site` | The website as visitors see it, nothing else. It shares no history with `dev` and is never merged. GitHub Pages publishes it. The tool writes it, nobody edits it by hand. |
+| Branch `claude/site-variants` | The webpage we work on, the original it was made from, an overview of the variants, and the sources of the films in `media-src/`. It stays on this Mac. |
 | `dev` | The guides, the prompts, the agents, the skills and the tools |
 
-The page in work is in the worktree `~/projects/CopyFrost-worktrees/site`, the branch `site` in `~/projects/CopyFrost-worktrees/site-public`. The owner sees every version on this Mac first. A push of `site` publishes it at once, so it needs the owner's word each time.
+The webpage we work on is in the worktree `~/projects/CopyFrost-worktrees/site`, the branch `site` in `~/projects/CopyFrost-worktrees/site-public`. The owner sees every version on this Mac first. A push of `site` publishes it at once, so it needs the owner's word each time.
 
 ## The message
 | Step | What the visitor thinks | What we show |
@@ -134,7 +134,7 @@ python3 -B scripts/site.py publish SITE ~/projects/CopyFrost-worktrees/site-publ
 
 It stops when `check` finds a fault. It removes what the new version doesn't need, moves the shared files to `media/`, and adds the license, the page for a wrong address (from `404.template.html`) and what a chat shows for a link (with `img/preview.jpg`).
 
-1. Look at the public folder with `site.py serve`, from the folder above it, because the live address has a folder too.
+1. Look at that folder with `site.py serve`, from the folder above it, because the live address has a folder too.
 2. Commit in `site-public` with `TZ=UTC git commit`, and push the branch `site`. The [commit check](branches.md) reads every file. A new file at the top or a new font needs a line in `branch-files.json` on `dev` first.
 3. Wait until GitHub has built it, then open the live page on a wide window and at the size of a phone.
 

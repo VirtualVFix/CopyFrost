@@ -1,10 +1,10 @@
 # Copyright (C) 2026 CopyFrost.
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Write, check and show the pages of the web site. SITE is the folder with index.html.
+"""Write, check and show the pages of the website. SITE is the folder with index.html.
 
 pages SITE              write tutorial.html, faq.html and privacy.html from the documents of the app
 check SITE...           look for dead links, foreign requests, missing parts, heavy files and wrong claims
-publish SITE OUT        put the finished pages with all they need into OUT, the worktree of the branch site
+publish SITE OUT        put the website with all it needs into OUT, the worktree of the branch site
 shoot SITE OUT [NAME]   take pictures of a page (index.html) on a wide screen, a laptop and a phone
 serve FOLDER [PORT]     show a folder on this Mac only, and print the address
 

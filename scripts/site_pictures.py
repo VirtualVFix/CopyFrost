@@ -1,6 +1,6 @@
 # Copyright (C) 2026 CopyFrost.
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Take the app pictures of the web site in the test Mac and cut them out.
+"""Take the app pictures of the website in the test Mac and cut them out.
 
 shoot WORK [NAME...]    take the pictures of docs/engineering/site-pictures.csv, all or only these
 cut WORK OUT [NAME...]  write them to OUT as NAME-dark.webp and NAME-light.webp

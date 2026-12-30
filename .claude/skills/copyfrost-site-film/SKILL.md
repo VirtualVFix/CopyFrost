@@ -1,7 +1,7 @@
 ---
 name: copyfrost-site-film
 description: >-
-  Make or change the moving pictures of the CopyFrost web site: the silent opening of the page, the film for the App Store and for sharing, their captions, music and sounds. Use for "video", "film", "opening", "motion", "loop", "trailer", "App Store preview", "music" and "sounds".
+  Make or change the moving pictures of the CopyFrost website: the silent opening of the page, the film for the App Store and for sharing, their captions, music and sounds. Use for "video", "film", "opening", "motion", "loop", "trailer", "App Store preview", "music" and "sounds".
 ---
 
 Read [the shared skill](../../../.agents/skills/copyfrost-site-film/SKILL.md) and follow it. It is the single source for both tools.

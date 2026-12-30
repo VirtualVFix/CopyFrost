@@ -1,6 +1,6 @@
 ---
 name: copyfrost-site
-description: Create, change, check or review the public CopyFrost web site, its texts and pictures, and show it on this Mac. Use for the product page, its tour, the help pages made from the documents, new app pictures, and publishing. For the opening, films and sounds use copyfrost-site-film.
+description: Create, change, check or review the public CopyFrost website, its texts and pictures, and show it on this Mac. Use for the product page, its tour, the help pages made from the documents, new app pictures, and publishing. For the opening, films and sounds use copyfrost-site-film.
 ---
 
 Read AGENTS.md, CLAUDE.md, docs/engineering/site.md and docs/engineering/site-style.md. Briefs and the handoff form are in docs/prompts/site.md. Decide if the task is a correction, a new scene of the tour, a section, a help page, new pictures or a review.

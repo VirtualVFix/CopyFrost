@@ -1,6 +1,6 @@
 ---
 name: copyfrost-site-reviewer
-description: Independently review a page or a film of the CopyFrost web site for first impression, truth, style and access.
+description: Independently review a page or a film of the CopyFrost website for first impression, truth, style and access.
 tools: Read, Grep, Glob, Bash
 model: opus
 effort: high

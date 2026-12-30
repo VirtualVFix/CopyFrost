@@ -1,8 +1,8 @@
-# Films of the web site
+# Films of the website
 
 **Related**:
 
-> [Web site](site.md): message, parts and the way of a change  
+> [Website](site.md): message, parts and the way of a change  
 > [Style of the page](site-style.md): the look that the films share  
 > [Prompts for the site](../prompts/site.md): briefs for picture, sound and review
 
