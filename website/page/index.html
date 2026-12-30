@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CopyFrost: a clipboard history for your Mac</title>
+<meta name="description" content="CopyFrost keeps what you copy on your Mac, finds it again with one shortcut, and never saves what your password manager marks as confidential.">
+<meta name="theme-color" content="#010a20">
+<link rel="icon" href="img/icon.webp" type="image/webp">
+<link rel="stylesheet" href="take.css">
+<link rel="stylesheet" href="window.css">
+<link rel="stylesheet" href="menu.css">
+<link rel="stylesheet" href="pup.css">
+<link rel="stylesheet" href="below.css">
+<script>document.documentElement.classList.add('scripts');if(!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.classList.add('moves')</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<g id="i-search" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="10.3" cy="10.3" r="6.8"/><path d="m15.4 15.4 5.6 5.6"/></g>
+<g id="i-x" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="m4 4 16 16M20 4 4 20"/></g>
+<g id="i-sliders" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 6h11.4M18.6 6H22M2 12h3.4M10.6 12H22M2 18h11.4M18.6 18H22"/><circle cx="16" cy="6" r="2.4"/><circle cx="8" cy="12" r="2.4"/><circle cx="16" cy="18" r="2.4"/></g>
+<g id="i-layers" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M12 2.5 22 7.6l-10 5.1L2 7.6z"/><path d="m2 12.2 10 5.1 10-5.1M2 16.7l10 5.1 10-5.1"/></g>
+<g id="i-down" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m3 8 9 9 9-9"/></g>
+<g id="i-right" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m8 3 9 9-9 9"/></g>
+<g id="i-code" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m7 8-5 4 5 4M17 8l5 4-5 4M13.8 6.5l-3.6 11"/></g>
+<g id="i-link" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10.2 13.8a4.6 4.6 0 0 0 6.5 0l3.6-3.6a4.6 4.6 0 0 0-6.5-6.5l-1.9 1.9"/><path d="M13.8 10.2a4.6 4.6 0 0 0-6.5 0l-3.6 3.6a4.6 4.6 0 0 0 6.5 6.5l1.9-1.9"/></g>
+<g id="i-lock" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4.6" y="10.4" width="14.8" height="11.4" rx="2.2"/><path d="M7.7 10.4V6.6a4.3 4.3 0 0 1 8.6 0v3.8"/></g>
+<g id="i-person" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="7" r="4"/><path d="M3.8 20.4c0-4 3.6-6.2 8.2-6.2s8.2 2.2 8.2 6.2z" stroke-linejoin="round"/></g>
+<g id="i-doc" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M13.6 2.6H6.4a2 2 0 0 0-2 2v14.8a2 2 0 0 0 2 2h11.2a2 2 0 0 0 2-2V8.8z"/><path d="M13.4 2.8v6.1h6M8 13h8M8 16.6h8"/></g>
+<g id="i-note"><path fill="currentColor" d="M19.6 3.1v13.2c0 2.2-1.7 3.7-3.9 3.7-1.800 0-3-1-3-2.600 0-1.700 1.300-2.700 3.300-3l1.400-.3c.6-.1.8-.3.8-.9V7.900l-8.400 1.800v8.700c0 2.200-1.700 3.700-3.900 3.700-1.800 0-3-1-3-2.600 0-1.700 1.300-2.700 3.300-3l1.300-.3c.6-.1.800-.3.800-.9V5.600c0-.7.3-1 .9-1.200l9.300-2c.7-.1 1.100.1 1.100.7z"/></g>
+<g id="i-play"><path fill="currentColor" d="M5 3.500v17c0 .9.900 1.300 1.700.9l14-8.500c.8-.5.8-1.300 0-1.800l-14-8.500c-.8-.4-1.700 0-1.700.9z"/></g>
+<g id="i-timer" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="12" cy="13.600" r="8.300"/><path d="M12 9v5l3 1.800M9.500 1.800h5M12 2v3"/></g>
+<g id="i-shield" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M12 2.200c2.300 1.700 4.700 2.500 7.500 2.700v6.300c0 5-2.800 8.300-7.500 10.500-4.700-2.200-7.500-5.500-7.500-10.500V4.900c2.800-.2 5.200-1 7.500-2.700z"/><path d="m8.600 11.900 2.500 2.700 4.400-5.700"/></g>
+<g id="i-copy" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M8 6.600V4.200c0-1.100.9-2 2-2h4.300l5.500 5.500v7.500c0 1.100-.9 2-2 2h-1.600"/><path d="M14.200 2.400v3.900c0 .8.700 1.500 1.500 1.500h3.900"/><path d="M4.200 8.600c0-1.100.9-2 2-2h4l5.800 5.900v7.300c0 1.100-.9 2-2 2H6.200c-1.100 0-2-.9-2-2z"/><path d="M10 6.800v4.200c0 .9.700 1.600 1.600 1.600h4.200"/></g>
+<g id="i-pin" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linejoin="round" stroke-linecap="round"><path d="m14.300 2.700 7 7c-1.200 1.200-2.600 1.300-3.700.8l-3.300 3.300c.6 2 .2 4-1.300 5.500l-8.300-8.300c1.500-1.500 3.500-1.900 5.500-1.300l3.300-3.300c-.5-1.100-.4-2.500.8-3.700zM8.700 15.300l-6 6"/></g>
+<g id="i-pin-on" fill="currentColor" stroke="currentColor" stroke-width="1.500" stroke-linejoin="round" stroke-linecap="round"><path d="m14.300 2.700 7 7c-1.200 1.200-2.600 1.300-3.700.8l-3.300 3.300c.6 2 .2 4-1.300 5.500l-8.300-8.300c1.500-1.500 3.500-1.900 5.500-1.300l3.300-3.300c-.5-1.100-.4-2.500.8-3.700z"/><path d="m8.700 15.300-6 6" stroke-width="2"/></g>
+<g id="i-trash" fill="none" stroke="currentColor" stroke-width="1.600" stroke-linecap="round" stroke-linejoin="round"><path d="M3.600 5.800h16.800M8.800 5.600V4c0-1 .8-1.800 1.800-1.800h2.800c1 0 1.800.8 1.800 1.800v1.600M5.600 5.800l.9 14c.1 1.100.9 1.900 2 1.900h7c1.100 0 1.900-.8 2-1.900l.9-14M9.300 9.500l.3 8.500M12 9.500V18M14.700 9.500l-.3 8.500"/></g>
+<g id="i-pencil"><path fill="currentColor" d="m4.500 17.400 12-12 2.200 2.200-12 12-3 1.300c-.4.200-.8-.2-.6-.6zM17.500 4.400l1.300-1.300c.5-.5 1.200-.5 1.700 0l.5.500c.5.500.5 1.200 0 1.700l-1.300 1.300z"/></g>
+<g id="i-save" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"><path d="M8.300 8.500H6.200c-1.300 0-2.200.9-2.200 2.200v8.600c0 1.300.9 2.200 2.200 2.200h11.600c1.300 0 2.200-.9 2.200-2.200v-8.600c0-1.300-.9-2.200-2.200-2.200h-2.100M12 2.300v12.500M8.600 11.500l3.400 3.500 3.400-3.500"/></g>
+<g id="i-warn" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"><path d="M10.600 3.700 2.300 18.200c-.6 1.100.1 2.400 1.400 2.400h16.600c1.300 0 2-1.300 1.400-2.400L13.400 3.700c-.6-1.100-2.200-1.100-2.800 0zM12 9v5.200M12 17.300v.1"/></g>
+<g id="i-info" fill="none" stroke="currentColor" stroke-width="1.600" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.500"/><path d="M10.500 10.500H12.200v6M10.200 16.700h4"/><circle cx="12" cy="7.300" r=".6" fill="currentColor"/></g>
+<g id="i-more" fill="currentColor"><circle cx="4.200" cy="12" r="1.900"/><circle cx="12" cy="12" r="1.900"/><circle cx="19.800" cy="12" r="1.900"/></g>
+<g id="i-wand" fill="none" stroke="currentColor" stroke-width="1.600" stroke-linejoin="round" stroke-linecap="round"><path d="m8.700 10.300 1.700-1.700 11.300 11.300-1.700 1.700zM11.500 13.100l1.700-1.700"/><path fill="currentColor" stroke-width=".5" d="M17 1.500c.4 2.500 1 3.100 3.400 3.500-2.400.4-3 1-3.400 3.500-.4-2.500-1-3.100-3.400-3.500 2.400-.4 3-1 3.400-3.500zM5.800 2.500c.3 1.700.7 2.100 2.400 2.400-1.700.3-2.100.7-2.400 2.400-.3-1.700-.7-2.100-2.400-2.400 1.700-.3 2.100-.7 2.400-2.400zM5.300 13.500c.3 2 .8 2.500 2.800 2.800-2 .3-2.500.8-2.800 2.800-.3-2-.8-2.500-2.800-2.800 2-.3 2.500-.8 2.800-2.800z"/></g>
+<g id="i-fox"><path fill="currentColor" fill-rule="evenodd" d="M1.500 15.800 5.200 9 7 1.100 12 6l3.200-2-.1 4.100 2.800 2.800 4.900 1.800c-.2 1.900-2.100 2.800-4.900 3.100l-5.800.4L3 20.500l2.700-5.600z M7.700 4.100l-.8 5.800 3.600-2.800z M12.500 10c1.100 1.900 2.300 2.100 4.100 2.100-1.100-1.700-2.300-2.100-4.100-2.100z"/><path fill="currentColor" d="m3.300 22.900 8.600-4.200-1.300 2.100z"/></g>
+<g id="i-eye" fill="none" stroke="currentColor" stroke-width="1.900"><path d="M12 5.200c-5.700 0-9.700 4.900-9.700 6.800s4 6.800 9.700 6.800 9.700-4.900 9.700-6.800-4-6.800-9.700-6.800z"/><circle cx="12" cy="12" r="3.600"/><circle cx="12" cy="12" r="1.200" fill="currentColor"/></g>
+<g id="i-folder" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M2.500 6.200c0-1 .8-1.800 1.800-1.800h4.500l2.300 2.600h8.600c1 0 1.800.8 1.800 1.800v9c0 1-.8 1.800-1.800 1.800H4.300c-1 0-1.800-.8-1.800-1.800zM2.500 10.500h19"/></g>
+<g id="i-return" fill="none" stroke="currentColor" stroke-width="2.100" stroke-linecap="round" stroke-linejoin="round"><path transform="translate(1.700 1.900) scale(.86)" d="M20.500 5v5.500a3 3 0 0 1-3 3H4M8.300 9 3.800 13.500 8.300 18"/></g>
+<g id="i-gear" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linejoin="round"><path d="m10.200 2.500-.6 2.700-1.900.8-2.300-1.500-2.500 2.500 1.500 2.300-.8 1.900-2.100.6v3.500l2.100.6.8 1.900-1.500 2.300L5.400 22l2.300-1.500 1.900.8.600 1.700h3.600l.6-1.700 1.900-.8 2.300 1.500 2.500-2.500-1.500-2.300.8-1.900 2.100-.6v-3.500l-2.100-.6-.8-1.900 1.500-2.300-2.500-2.500L16.300 6l-1.900-.8-.6-2.700z" transform="translate(0 -.4)"/><circle cx="12" cy="12" r="3.300"/></g>
+<g id="i-pause"><path fill="currentColor" d="M5.500 3.500h4.200v17H5.500zM14.300 3.500h4.200v17h-4.200z"/></g>
+<g id="i-photo" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linejoin="round"><rect x="1.800" y="4" width="20.400" height="16" rx="2.400"/><circle cx="7.200" cy="9" r="1.500" fill="currentColor"/><path fill="currentColor" stroke="none" d="m3 18.800 5.500-5 2.600 2.200 4.600-4.700 5.500 5.300v2.200z"/></g>
+<g id="i-clock" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.700"/><path d="M12 5.800V12H6.800"/></g>
+<g id="i-star"><path fill="currentColor" d="M12 1.500c.8 6.800 3 9.400 10.200 10.500C15 13.100 12.800 15.700 12 22.500 11.200 15.700 9 13.100 1.800 12 9 10.900 11.200 8.300 12 1.500z"/></g>
+<g id="i-power" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round"><path d="M12 1.800v9.500M7 4.700a9.300 9.300 0 1 0 10 0"/></g>
+<g id="i-hand"><path fill="#0b0d12" stroke="#fff" stroke-width="1.300" stroke-linejoin="round" d="M4 1.500v17l4.200-4 2.700 6.300 3.100-1.300-2.700-6.200h5.900z"/></g>
+<g id="i-check" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"><path d="m4.500 12.800 5 6L19.500 5"/></g>
+<g id="i-page" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linejoin="round"><path d="M13.600 2.600H6.400a2 2 0 0 0-2 2v14.800a2 2 0 0 0 2 2h11.200a2 2 0 0 0 2-2V8.800z"/><path d="M13.400 2.800v6.100h6"/></g>
+<g id="i-braces" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4c-2.500 0-2.500 1.500-2.500 3.800S4 11.500 2 12c2 .5 2.500 2 2.500 4.200S4.500 20 7 20M17 4c2.500 0 2.500 1.500 2.500 3.800s.500 3.700 2.500 4.200c-2 .5-2.500 2-2.500 4.200s0 3.800-2.500 3.800"/><path d="M8.500 12h.01M12 12h.01M15.500 12h.01" stroke-width="2.400"/></g>
+<g id="i-palette" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linejoin="round"><path d="M12 2.500c-5.500 0-9.800 4-9.800 9.300 0 5.200 4 9.500 8.700 9.500 1.700 0 2.500-1 2.200-2.500-.3-1.700.7-2.800 2.500-2.800h2.600c2.300 0 3.700-1.600 3.700-4 0-5.500-4.400-9.500-9.900-9.500z"/><circle cx="7" cy="12.500" r="1.100" fill="currentColor"/><circle cx="9" cy="7.700" r="1.100" fill="currentColor"/><circle cx="14" cy="6.700" r="1.100" fill="currentColor"/><circle cx="17.800" cy="10.500" r="1.100" fill="currentColor"/></g>
+<g id="i-camera" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linejoin="round"><rect x="1.500" y="5.500" width="14.500" height="13" rx="2.800"/><path d="m16 10.500 5-3.300c.6-.4 1.300 0 1.300.7v8.200c0 .7-.7 1.100-1.300.7l-5-3.300"/></g>
+<g id="i-notes" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"><path d="M9.200 17.500V6.200L20.500 3.500v11.300M9.200 9.700 20.500 7"/><ellipse cx="6.500" cy="17.700" rx="2.800" ry="2.300" fill="currentColor"/><ellipse cx="17.800" cy="15" rx="2.800" ry="2.300" fill="currentColor"/></g>
+<g id="i-undo" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"><path d="M7.500 4.500 3 9l4.500 4.500M3.500 9H15a5.500 5.500 0 0 1 0 11h-3.500"/></g>
+<g id="i-redo" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"><path d="M16.500 4.500 21 9l-4.500 4.500M20.500 9H9a5.500 5.500 0 0 0 0 11h3.500"/></g>
+<g id="i-list" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round"><path d="M8.500 5h13M8.500 12h13M8.500 19h13"/><path d="M3 5h.01M3 12h.01M3 19h.01" stroke-width="2.800"/></g>
+<g id="i-left" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"><path d="m15 4-8 8 8 8"/></g>
+<g id="i-minus" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round"><path d="M4 12h16"/></g>
+<g id="i-plus" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round"><path d="M4 12h16M12 4v16"/></g>
+<g id="i-frame" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"><path d="M3.500 8V5.500a2 2 0 0 1 2-2H8M16 3.500h2.500a2 2 0 0 1 2 2V8M20.500 16v2.500a2 2 0 0 1-2 2H16M8 20.500H5.500a2 2 0 0 1-2-2V16"/></g>
+</defs></svg>
+<a class="skip" href="#more">Skip the tour</a>
+
+<!-- In the tour the head becomes the menu bar of a Mac. The fox and the clock are only drawn. -->
+<div class="mast">
+<header class="bar">
+  <a class="brand" href="#top"><img src="img/icon.webp" alt="" width="34" height="34">CopyFrost</a>
+  <nav aria-label="Pages">
+    <a href="tutorial.html">Tutorial</a>
+    <a href="faq.html">Answers</a>
+    <a href="privacy.html">Privacy</a>
+  </nav>
+  <div class="tray" aria-hidden="true"><svg class="paw" viewBox="0 0 24 24"><use href="#i-fox"/><path class="eye" d="M12.500 10c1.100 1.900 2.300 2.100 4.100 2.100-1.100-1.700-2.300-2.100-4.100-2.100z"/><g class="badge"><circle cx="19.680" cy="19.920" r="6.240"/><path class="is-paused" d="M17.300 17.300h1.900v5.300h-1.900zM20.200 17.300h1.900v5.300h-1.900z"/><path class="is-locked" fill="none" stroke-width=".9" d="M17.100 19.400h5.200v3.600h-5.200zM18.100 19.400v-1.200a1.600 1.600 0 0 1 3.200 0v1.200"/></g></svg><time>Sun 27 Dec 21:08</time></div>
+</header>
+</div>
+
+<main>
+<div class="take" id="take" data-part="demo">
+
+  <!-- One stage for the whole take. Without a script only the loop in it shows, behind the first words. -->
+  <div class="stage">
+    <canvas class="sky" aria-hidden="true"></canvas>
+    <svg class="fox" viewBox="0 0 1586 992" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+      <image href="../shared/art/folded-tail-dark.webp" width="1586" height="992"/>
+      <path class="gleam" d="M1216 418C1246 384 1290 369 1338 368C1306 384 1262 398 1216 418Z"/>
+      <path class="eye" d="M1216 418C1246 384 1290 369 1338 368C1306 384 1262 398 1216 418Z"/>
+    </svg>
+    <div class="loop">
+      <video id="loop" data-window="1129,430,2413,1499" data-eye="2231,302,2344,349" data-back="23.5,36.55 1330,650,2402,1527 2261,434,2374,481" width="2560" height="1600" muted loop playsinline preload="none" poster="../shared/video/opening-poster.webp" data-wide="../shared/video/opening-poster.webp" data-tall="../shared/video/opening-tall-poster.webp" aria-describedby="loop-text">
+        <source media="(max-aspect-ratio: 1079/1000)" src="../shared/video/opening-tall.mp4" type="video/mp4">
+        <source media="(max-width: 759px), (max-height: 500px)" src="../shared/video/opening-small.mp4" type="video/mp4">
+        <source src="../shared/video/opening.mp4" type='video/mp4; codecs="avc1.640033"'>
+      </video>
+      <script>if(matchMedia('(max-aspect-ratio:1079/1000)').matches){const v=document.getElementById('loop');v.poster=v.dataset.tall}</script>
+    </div>
+    <div class="live" aria-hidden="true">
+      <div class="room">
+        <div class="letter mail"><p class="tabs"><i></i><i></i><i></i>Letter to Alex</p><div><p>Hi Alex,</p><p>Here is what the team wrote this morning:</p><p><span class="put"></span><i class="caret"></i></p><p>See you at ten.<br>Nora</p></div></div>
+        <div class="sheets"></div>
+        <div class="win"><div class="glass"><div class="face"></div><i class="rime"></i></div><i class="rim"></i><div class="layer"><div></div><i class="probe"></i></div></div>
+      </div>
+      <canvas class="block"></canvas>
+      <div class="chart"><p><i></i><i></i><i></i>Sky forecast</p><img src="img/aurora.svg" alt="" width="1144" height="736"></div>
+      <div class="cross"><i></i><span></span></div>
+      <div class="keys"></div>
+      <div class="slip"><p>Surprise for Alex: Sunday, six o’clock</p><span>Not saved while paused</span></div>
+      <div class="icon"><img src="img/aurora.svg" alt="" width="1144" height="736"><span>Screenshot 2026-12-27 at 21.14.08.png</span></div>
+      <img class="fly" src="img/aurora.svg" alt="" width="1144" height="736">
+    </div>
+  </div>
+
+  <section class="scene hero" id="top" data-part="hero">
+    <div class="say">
+      <h1><span>You copied over it.</span> <span>It’s still here.</span></h1>
+      <p class="lead">CopyFrost is a clipboard history for your Mac. It keeps what you copy and finds it again with one shortcut. Copies your password manager marks as confidential are never saved.</p>
+      <p class="doors">
+        <button class="store" type="button" data-store-link>Coming to the Mac App Store</button>
+        <span class="play"><a class="quiet tour" href="#kept"><span class="with-moves">Play the tour</span><span class="without">See the app</span></a><kbd class="hint with-moves" aria-hidden="true">Space</kbd></span>
+      </p>
+      <p class="fine">For macOS 15 or later, on Apple silicon and Intel. In twelve languages.</p>
+      <p class="unseen" id="loop-text">Silent moving picture. Each new copy, made with ⌘C, pushes the last one out, and they fall. Frost stops the fall, and the frozen copies become the rows of the History window of CopyFrost. The word review is typed, and the lost text is found. The window turns Light and then Dark again. A line of JSON is chosen, Transform is clicked, and a window shows it as tidy JSON beside the original. Replace item and Replace stored item are clicked, and from then on the item in the list holds the tidy JSON. The set Documents is chosen: three items stay, and a PDF shows its first page. The menu opens under the fox in the menu bar. ⇧⌘4 takes a screenshot: the file lands on the desktop and, without a copy, in the list below the two pinned items. At that moment the eye of the fox behind the window turns green. The list scrolls to a video, where a boat sails for a moment, then to a sound with its wave. A protected key is chosen: its row shows dots, and its preview shows a lock and no content. Its clock counts down, sped up, and the key melts away. The rows close up, and the note below it is selected. Its pencil is clicked, the word Studio in its title becomes Launch, and ⌘S saves it: the preview and the row have the new title.</p>
+      <button class="pause" type="button" hidden><span>Pause motion</span></button>
+    </div>
+  </section>
+
+  <nav class="line" aria-label="Scenes">
+    <div class="way"><i class="track"><i></i></i>
+      <ol>
+        <li><a href="#kept">Kept</a></li><li><a href="#find">Find</a></li><li><a href="#filter">Filter</a></li><li><a href="#paste">Paste</a></li><li><a href="#menu">Menu</a></li><li><a href="#screenshot">Screenshot</a></li><li><a href="#transform">Transform</a></li><li><a href="#edit">Edit</a></li><li><a href="#views">Four views</a></li><li><a href="#key">Key and pin</a></li><li><a href="#customize">Customize</a></li><li><a href="#enjoy">Enjoy</a></li>
+      </ol></div>
+    <button class="onward" type="button"><span>Play</span><kbd aria-hidden="true">Space</kbd></button>
+    <p class="hint"><span class="unseen">Keys: Space plays and pauses, the left and right arrows go to the scene before and after.</span><span aria-hidden="true"><kbd>←</kbd><kbd>→</kbd></span></p>
+  </nav>
+
+  <div class="scenes" data-part="features">
+  <section class="scene l" id="kept" data-part="why">
+    <div class="say">
+      <h2>The clipboard holds one thing. CopyFrost keeps the rest.</h2>
+      <p>Text, links, pictures, code and files wait in one list, on your Mac.</p>
+    </div>
+    <figure class="still"><img src="../shared/app/copy-history-dark.webp" loading="lazy" width="1440" height="1120" alt="The History window: a list of copies with the pinned ones first, and the selected text beside it."></figure>
+  </section>
+
+  <section class="scene r low" id="find">
+    <div class="say">
+      <h2>Type a word. There it is.</h2>
+      <p class="caps"><kbd>⌥</kbd><kbd>⌘</kbd><kbd>V</kbd><span>opens it</span><kbd>↩</kbd><span>copies</span></p>
+      <p>From any app. The search looks in your texts, in file names and in the names of apps.</p>
+      <p class="fine">Return copies it, and you press <kbd>⌘V</kbd>. Turn on <b>Paste into active app</b>, and Return pastes it for you.</p>
+    </div>
+    <figure class="still"><img src="../shared/app/copy-search-dark.webp" loading="lazy" width="1440" height="1120" alt="The word review in the search field leaves five of seventeen items, each with the word marked."></figure>
+  </section>
+
+  <section class="scene l" id="filter">
+    <div class="say">
+      <h2>Only what you need.</h2>
+      <p>Click <b>Images</b>, and the list shows your pictures. The button on the left changes the filters to fit your work.</p>
+      <p class="fine">Sets for code, documents, writing, design and more are built in. Or choose your own.</p>
+    </div>
+    <figure class="still"><img src="../shared/app/copy-set-docs-dark.webp" loading="lazy" width="1440" height="1120" alt="The set Documents: filters for PDFs, presentations, spreadsheets and Markdown above the list. Three documents are left, and a PDF is open beside them."></figure>
+  </section>
+
+  <section class="scene r low" id="paste">
+    <div class="say">
+      <h2>Pick it. It’s pasted.</h2>
+      <p class="who" aria-live="polite">CopyFrost presses <kbd>⌘V</kbd> for you in the app you used last.</p>
+      <label class="flip with-moves"><input type="checkbox" role="switch"><i></i><b>Paste into active app</b></label>
+      <p class="fine">It’s off at first. Turn it on in step 5 of the setup, or in Settings, General. macOS then asks for the Accessibility permission.</p>
+    </div>
+    <figure class="still"><img src="img/paste-dark.webp" loading="lazy" width="1600" height="950" alt="A letter to Alex. Below the line Here is what the team wrote this morning stands the text that CopyFrost pasted at the cursor."></figure>
+  </section>
+
+  <section class="scene l" id="menu">
+    <div class="say">
+      <h2>Click the fox.</h2>
+      <p>Your pins and newest copies, and buttons for Pause and Lock.</p>
+      <p class="fine with-moves">This menu works here, too. Try it.</p>
+      <p class="told" role="status"></p>
+    </div>
+    <figure class="still"><img src="../shared/app/menu-dark.webp" loading="lazy" width="760" height="1126" alt="The menu of CopyFrost: five items with the pinned ones first, each with its buttons. Below them Pause, Lock and Settings."></figure>
+  </section>
+
+  <section class="scene r low" id="screenshot">
+    <div class="say">
+      <h2>A screenshot saves itself.</h2>
+      <p>Nobody pressed <kbd>⌘C</kbd>. When the file lands in a folder you chose, it’s in your history, too.</p>
+      <p class="fine">Turn it on in Settings, Capture: <b>Watch folders for images</b>. Then add a folder, for example Desktop. History links to the file, so keep it.</p>
+    </div>
+    <figure class="still"><img src="img/shot-dark.webp" loading="lazy" width="1600" height="950" alt="A screenshot lies on the desktop as a file, and its row, with the badge Proxy, is in the History window with a large preview. The eye of the fox is green."></figure>
+  </section>
+
+  <section class="scene l" id="transform">
+    <div class="say">
+      <h2>Messy in. Clean out.</h2>
+      <p>JSON on one line becomes lines you can read. You see the result first. Then paste it, or replace the item with it.</p>
+      <p class="fine">More transforms are built in. They change a color from HEX to RGB, for example, or make CSV from a table.</p>
+    </div>
+    <figure class="still"><img src="../shared/app/pretty-json-dark.webp" loading="lazy" width="1100" height="940" alt="The transform JSON pretty-print: the original on one line above, the result on readable lines below."></figure>
+  </section>
+
+  <section class="scene r low" id="edit">
+    <div class="say">
+      <h2>Fix it before you paste it.</h2>
+      <p>The pencil opens the copy where it is. Change a word, press <kbd>⌘S</kbd>, and it’s saved.</p>
+      <p class="fine">For text, Markdown and code. <kbd>⌘Z</kbd> takes a change back.</p>
+    </div>
+    <figure class="still"><img src="../shared/app/edit-markdown-dark.webp" loading="lazy" width="1440" height="1120" alt="A copied note is being edited in the History window, with the buttons Cancel and Save changes below it."></figure>
+  </section>
+
+  <section class="scene l" id="views">
+    <div class="say">
+      <h2>Four ways to look at it.</h2>
+      <ul class="pick"><li><b>Side preview</b><span>The item opens beside the list.</span></li><li><b>Space peek</b><span>Space opens it inside the list.</span></li><li><b>List only</b><span>Just the list, nothing beside it.</span></li><li><b>Quick strip</b><span>Browse cards and press Space to peek.</span></li></ul>
+    </div>
+    <figure class="still four"><img src="../shared/app/code-swift-dark.webp" loading="lazy" width="1440" height="1120" alt="Side preview: the list, and the selected code beside it."><img src="../shared/app/peek-keyboard-dark.webp" loading="lazy" width="1040" height="1120" alt="Space peek: the selected text is open inside the list."><img src="../shared/app/history-list-dark.webp" loading="lazy" width="1040" height="1120" alt="List only: just the list of copies."><img src="../shared/app/strip-dark.webp" loading="lazy" width="1968" height="348" alt="Quick strip: nine copies as cards in a row."></figure>
+  </section>
+
+  <section class="scene r low" id="key">
+    <div class="say">
+      <h2>The key melts. The pin stays.</h2>
+      <p>A copied key hides behind dots and leaves your history after 10 minutes. What you pin stays until you unpin it.</p>
+    </div>
+    <figure class="still"><img src="../shared/app/secret-dark.webp" loading="lazy" width="1440" height="1120" alt="A protected key in the list: dots instead of the text, and the note left 9 min."></figure>
+  </section>
+
+  <section class="scene l" id="customize">
+    <span id="setup"></span>
+    <div class="say">
+      <h2>Customize it for the way you work.</h2>
+      <ol class="pick"><li><b>Activities</b><span>Code, writing, design and six more. Pick several, or none.</span></li><li><b>Filters</b><span>The buttons above your list.</span></li><li><b>Transforms</b><span>The changes you want close at hand.</span></li><li><b>Layout</b><span>One of the four views, the icon, Light or Dark.</span></li><li><b>Capture</b><span>Paste into active app, and which pictures, videos and sounds to keep.</span></li><li><b>Privacy</b><span>The lock, secrets and screen recording.</span></li><li><b>Review</b><span>Look it over and finish. Nothing is saved before that.</span></li></ol>
+      <p>Pick Code, and History gets filters for code, JSON and errors.</p>
+      <p class="fine">The setup asks this in seven steps. Skip it if you like, and change every choice later.</p>
+    </div>
+    <figure class="still"><img src="../shared/app/setup-0-dark.webp" loading="lazy" width="1788" height="1360" alt="Step 1 of 7 of the setup: nine activities to choose from, with a small preview of History."></figure>
+  </section>
+
+  <section class="scene l" id="enjoy">
+    <div class="say">
+      <h2>Enjoy!</h2>
+      <p>Finish the setup, and what you copy from then on waits here.</p>
+    </div>
+    <figure class="still"><img src="../shared/app/photo-dark.webp" loading="lazy" width="1440" height="1120" alt="The History window with your copies in a list. A photo of a boat at sunset is selected and stands large beside it."></figure>
+  </section>
+  </div>
+  <span id="look"></span>
+</div>
+
+<section class="more" id="more">
+  <!-- Without a script this is a list with a picture for each group. below.js makes it a window that the visitor changes. -->
+  <div class="part show">
+    <div class="head"><h2>What else it does.</h2></div>
+    <div class="groups">
+      <div class="group">
+        <h3>Previews</h3>
+        <div class="choices">
+        <ul>
+          <li data-src="../shared/app/photo-dark.webp" data-alt="The History window. A photo of a boat at sunset is selected in the list and stands large beside it, with its size below." data-say="The whole picture, with its size and its format.">Picture</li>
+          <li data-src="../shared/app/pdf-dark.webp" data-alt="A PDF in the preview: page 1 of 2, with buttons to turn the page and to zoom." data-say="Turn the pages and zoom in, right beside your list.">PDF</li>
+          <li data-live="video" data-src="../shared/app/video-dark.webp" data-alt="A video in the preview, with a play button and a line to move through it." data-say="Watch it here. No other app has to open.">Video</li>
+          <li data-live="audio" data-src="../shared/app/music-dark.webp" data-alt="A sound file in the preview, with its waveform and a play button." data-say="Listen to it before you use it.">Audio</li>
+          <li data-src="../shared/app/code-swift-dark.webp" data-alt="Code in the preview, with colors for its parts." data-say="Code keeps its line breaks and gets its colors.">Code</li>
+          <li data-src="../shared/app/markdown-preview-dark.webp" data-alt="A Markdown note in the preview with a headline, a list of boxes to tick and a quote. Above it the buttons Raw and Preview." data-say="Read it formatted, or switch to the raw text.">Markdown</li>
+          <li data-src="../shared/app/color-dark.webp" data-alt="A blue color in the preview, with its values in HEX, RGB, HSL, HSV and CMYK." data-say="One color, written in five ways: HEX, RGB, HSL, HSV and CMYK.">Color</li>
+          <li data-src="../shared/app/link-dark.webp" data-alt="A web address in the preview, in full length." data-say="The whole address, so you see where it leads.">Link</li>
+        </ul>
+        <a class="quiet" href="tutorial.html#12-look-inside-an-item">See more in the tutorial</a>
+        </div>
+        <figure><img src="../shared/app/photo-dark.webp" loading="lazy" width="1440" height="1120" alt="The History window. A photo of a boat at sunset is selected in the list and stands large beside it, with its size below."><figcaption>The whole picture, with its size and its format.</figcaption></figure>
+      </div>
+      <div class="group">
+        <h3>Light and dark</h3>
+        <div class="choices">
+        <ul data-sweep data-cut="0 0 .82">
+          <li data-src="../shared/app/photo-light.webp" data-alt="The History window in Light: white and pale blue, with a photo of a boat at sunset beside the list." data-say="Light, for a bright room. Choose it in Settings, View.">Light</li>
+          <li data-src="../shared/app/photo-dark.webp" data-alt="The same window in Dark: near black, with the same photo." data-say="Dark, for the evening. Choose it in Settings, View.">Dark</li>
+        </ul>
+        <a class="quiet" href="tutorial.html#13-change-the-language-and-the-look">See more in the tutorial</a>
+        </div>
+        <figure><img src="../shared/app/photo-light.webp" loading="lazy" width="1440" height="1120" alt="The History window in Light: white and pale blue, with a photo of a boat at sunset beside the list."><figcaption>Light, for a bright room. Choose it in Settings, View.</figcaption></figure>
+      </div>
+      <div class="group">
+        <h3>Transforms</h3>
+        <div class="choices">
+        <ul>
+          <li data-src="../shared/app/pretty-json-dark.webp" data-alt="The transform JSON pretty-print: the original on one line above, the result on readable lines below." data-say="Each value gets its own line, and the keys are sorted.">Readable JSON</li>
+          <li data-src="../shared/app/color-rgb-dark.webp" data-alt="The transform Color format: a color in HEX above, the same color in RGB below." data-say="Copy a color as HEX, paste it as RGB. HSL, HSV and CMYK work, too.">Color as RGB</li>
+          <li data-src="../shared/app/table-csv-dark.webp" data-alt="The transform Table to CSV: rows of a spreadsheet above, the same rows with commas below." data-say="Rows from a spreadsheet become lines with commas.">Table to CSV</li>
+          <li data-src="../shared/app/plain-markdown-dark.webp" data-alt="The transform Markdown to plain text: marks for headings and bold text above, only the words below." data-say="The marks for headings, bold and italic text go. The words stay.">Markdown to plain text</li>
+          <li data-src="../shared/app/duplicates-dark.webp" data-alt="The transform Remove duplicate lines: a list with repeated lines above, each line once below." data-say="Each line stays once, in the order of your list.">Remove duplicates</li>
+          <li data-src="../shared/app/terminal-dark.webp" data-alt="The transform Restore terminal layout: a block of text in the original, a list with paragraphs in the result." data-say="Text from a terminal gets its paragraphs and lists back.">Terminal layout</li>
+        </ul>
+        <a class="quiet" href="tutorial.html#8-change-an-item-with-a-transform">and more in the tutorial</a>
+        </div>
+        <figure><img src="../shared/app/pretty-json-dark.webp" loading="lazy" width="1100" height="940" alt="The transform JSON pretty-print: the original on one line above, the result on readable lines below."><figcaption>Each value gets its own line, and the keys are sorted.</figcaption></figure>
+      </div>
+      <div class="group">
+        <h3>Filters for your work</h3>
+        <div class="choices">
+        <ul>
+          <li data-src="../shared/app/set-code-dark.webp" data-cut="0 .1 .6" data-alt="The set Code: filters for code, JSON, data, terminal, errors and links above the list." data-say="Filters for code, JSON, terminal output and errors.">Code</li>
+          <li data-src="../shared/app/set-ai-dark.webp" data-cut="0 .1 .6" data-alt="The set AI &amp; prompts: filters for prompts, AI replies, code blocks and Markdown above the list." data-say="Filters for prompts, AI replies, code blocks and Markdown.">AI &amp; prompts</li>
+          <li data-src="../shared/app/set-docs-dark.webp" data-cut="0 .1 .6" data-alt="The set Documents: filters for PDFs, presentations, spreadsheets and Markdown above the list." data-say="Filters for PDFs, presentations, spreadsheets and Markdown.">Documents</li>
+          <li data-src="../shared/app/set-writing-dark.webp" data-cut="0 .1 .6" data-alt="The set Writing: filters for notes, Markdown, links and to-dos above the list." data-say="Filters for notes, quotes, to-dos and Markdown.">Writing</li>
+          <li data-src="../shared/app/set-data-dark.webp" data-cut="0 .1 .6" data-alt="The set Data: filters for data, JSON, tables and spreadsheets above the list." data-say="Filters for JSON, tables, YAML, XML and spreadsheets.">Data</li>
+          <li data-src="../shared/app/set-design-dark.webp" data-cut="0 .1 .6" data-alt="The set Design: filters for images, colors, PDFs and hex colors above the list." data-say="Filters for images, screenshots, colors, SVG and PDFs.">Design</li>
+          <li data-src="../shared/app/set-video-dark.webp" data-cut="0 .1 .6" data-alt="The set Video: filters for videos, recordings and captions above the list." data-say="Filters for videos, screen recordings, captions and timecodes.">Video</li>
+          <li data-src="../shared/app/set-audio-dark.webp" data-cut="0 .1 .6" data-alt="The set Audio: filters for music, lossless files and transcripts above the list." data-say="Filters for music, lossless files, transcripts and timecodes.">Audio</li>
+        </ul>
+        <a class="quiet" href="tutorial.html#7-narrow-the-list-with-filters">and more in the tutorial</a>
+        </div>
+        <figure><img src="../shared/app/set-docs-dark.webp" loading="lazy" width="1440" height="1120" alt="The set Documents: filters for PDFs, presentations, spreadsheets and Markdown above the list."><figcaption>One button switches the filters above your list. This set is for documents.</figcaption></figure>
+      </div>
+      <div class="group">
+        <h3>Languages</h3>
+        <div class="choices">
+        <ul data-least="2" data-say="CopyFrost speaks the language of your Mac, or one you pick." data-cut="0 0 .64">
+          <li lang="en" data-src="../shared/app/history-dark.webp" data-alt="The History window in English.">English</li>
+          <li lang="de" data-src="../shared/app/history-de-dark.webp" data-alt="The History window in German.">Deutsch</li>
+          <li lang="ja" data-src="../shared/app/history-ja-dark.webp" data-alt="The History window in Japanese.">日本語</li>
+          <li lang="fr" data-src="../shared/app/history-fr-dark.webp" data-alt="The History window in French.">Français</li>
+          <li lang="es" data-src="../shared/app/history-es-dark.webp" data-alt="The History window in Spanish.">Español</li>
+          <li lang="zh-Hans" data-src="../shared/app/history-zh-hans-dark.webp" data-alt="The History window in Simplified Chinese.">简体中文</li>
+          <li lang="zh-Hant" data-src="../shared/app/history-zh-hant-dark.webp" data-alt="The History window in Traditional Chinese.">繁體中文</li>
+          <li lang="ko" data-src="../shared/app/history-ko-dark.webp" data-alt="The History window in Korean.">한국어</li>
+          <li lang="ru" data-src="../shared/app/history-ru-dark.webp" data-alt="The History window in Russian.">Русский</li>
+          <li lang="it" data-src="../shared/app/history-it-dark.webp" data-alt="The History window in Italian.">Italiano</li>
+          <li lang="pt-BR" data-src="../shared/app/history-pt-br-dark.webp" data-alt="The History window in Brazilian Portuguese.">Português (Brasil)</li>
+          <li lang="nl" data-src="../shared/app/history-nl-dark.webp" data-alt="The History window in Dutch.">Nederlands</li>
+        </ul>
+        <a class="quiet" href="tutorial.html#13-change-the-language-and-the-look">See more in the tutorial</a>
+        </div>
+        <figure><img src="../shared/app/history-de-dark.webp" loading="lazy" width="1440" height="1120" alt="The History window in German."><figcaption>CopyFrost speaks the language of your Mac, or one you pick.</figcaption></figure>
+      </div>
+      <div class="group">
+        <h3>Save to a file</h3>
+        <div class="choices">
+        <ul>
+          <li data-src="../shared/app/save-menu-dark.webp" data-cut=".3 .1 .7" data-alt="The menu of an item is open, and Save to File… is chosen in it." data-say="Choose Save to File… in the menu of an item, or press ⇧⌘S.">From the menu</li>
+        </ul>
+        <a class="quiet" href="tutorial.html#save-to-a-file">See more in the tutorial</a>
+        </div>
+        <figure><img src="../shared/app/save-menu-dark.webp" loading="lazy" width="1732" height="1120" alt="The menu of an item is open, and Save to File… is chosen in it."><figcaption>Choose Save to File… in the menu of an item, or press ⇧⌘S.</figcaption></figure>
+      </div>
+      <div class="group">
+        <h3>Your own rules</h3>
+        <div class="choices">
+        <ul>
+          <li data-src="../shared/app/pane-expiration-dark.webp" data-cut="0 0 1" data-alt="Settings, Expiration by type: a list of types, each with the time after which new items of it expire." data-say="Choose how long each type stays. One item can differ.">Own times</li>
+          <li data-src="../shared/app/pane-cleanup-dark.webp" data-cut="0 0 1" data-alt="Clean Up History: filters for time, type, app and text, and the list of the items they find." data-say="Clean up by time, type, app or text. You see the list first.">Clean up</li>
+          <li data-src="../shared/app/pane-shortcuts-dark.webp" data-cut="0 0 1" data-alt="The shortcuts of CopyFrost, each with a field to change it." data-say="Change the shortcuts to the ones you like.">Shortcuts</li>
+        </ul>
+        <a class="quiet" href="tutorial.html#6-keep-sort-and-delete">See more in the tutorial</a>
+        </div>
+        <figure><img src="../shared/app/pane-expiration-dark.webp" loading="lazy" width="1456" height="1228" alt="Settings, Expiration by type: a list of types, each with the time after which new items of it expire."><figcaption>Choose how long each type stays. One item can differ.</figcaption></figure>
+      </div>
+    </div>
+  </div>
+  <div class="part little">
+    <h3>Small things you’ll use every day</h3>
+    <ul>
+      <li><kbd>⌃⌥⌘L</kbd> locks CopyFrost from any app.</li>
+      <li><kbd>⌘1</kbd> to <kbd>⌘9</kbd> use the first nine items.</li>
+      <li>Pins stay on top, in the order you give them.</li>
+      <li><kbd>review*</kbd> finds items that begin with review.</li>
+      <li>Search can read new pictures, once you turn that on.</li>
+      <li>Copies from apps you ignore aren’t saved.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="part deep privacy" id="privacy" data-part="privacy">
+  <div class="head">
+    <h2><span>No account.</span> <span>No analytics.</span> <span>No ads.</span> <span>No sync.</span> <span>No network connections.</span></h2>
+    <p>You don’t have to believe it. <a href="https://github.com/VirtualVFix/CopyFrost">Read the code</a>, it’s public.</p>
+    <p><a class="quiet" href="privacy.html">Read the privacy policy</a></p>
+  </div>
+  <div>
+    <h3>How long a copy stays on ice</h3>
+    <dl class="ice">
+      <div><dt>Secrets</dt><dd>10 minutes</dd></div>
+      <div><dt>Pictures, video and audio</dt><dd>24 hours</dd></div>
+      <div><dt>Text, code and data</dt><dd>7 days</dd></div>
+      <div><dt>Links and files</dt><dd>30 days</dd></div>
+      <div><dt>Colors and pins</dt><dd>No time limit</dd></div>
+    </dl>
+    <p class="note">You can change these times. The history starts with room for 25 items plus your pins. When it’s full, the oldest item makes room earlier. An expired item leaves CopyFrost, but the clipboard itself keeps the last thing you copied, as always.</p>
+    <dl class="rows facts">
+      <div><dt>Encrypted</dt><dd><p>The contents of your copies, with AES-256-GCM. The key is stored in the Keychain and doesn’t leave your Mac.</p><p>Not encrypted by CopyFrost: the type, time, size and source app of an item, some file names, your settings and the log. FileVault protects them while your Mac is off.</p></dd></div>
+      <div><dt>Never saved</dt><dd><p>Copies that an app marks as confidential, copies from the apps you ignore, and anything you copied before the setup, or while CopyFrost was paused or locked.</p></dd></div>
+      <div><dt>What we can’t promise</dt><dd><p>That it knows a password when it sees one. Keys, card numbers and most random strings of 20 characters or more are hidden, but a password can also be a plain word. The shield hides such an item with one click.</p><p>That no recorder sees it. CopyFrost asks macOS to leave its windows out of recordings, but some recorders ignore that.</p></dd></div>
+    </dl>
+    <p class="fine">This page loads nothing from other servers and sets no cookies. GitHub, which hosts it, logs the IP addresses of visitors.</p>
+  </div>
+</section>
+
+<section class="part start" id="start" data-part="tutorial">
+  <div class="head">
+    <h2>Your first minute</h2>
+    <p>Three steps, and your first copy is back.</p>
+    <p><a class="go" href="tutorial.html">Open the full tutorial</a></p>
+  </div>
+  <ol class="steps">
+    <li>
+      <h3>Finish the setup, or skip it</h3>
+      <p>It’s seven short steps. Nothing is saved until then.</p>
+      <figure><img src="../shared/app/setup-0-dark.webp" loading="lazy" width="1788" height="1360" alt="Step 1 of 7 of the setup: What do you use CopyFrost for? Nine activities to choose from, and a small preview of History."></figure>
+      <figure class="cut"><figcaption>In step 5 you can turn on <b>Paste into active app</b>, if you’d like. You can change it any time in Settings, General.</figcaption><div><img src="../shared/app/setup-code-4-paste-dark.webp" loading="lazy" width="1788" height="1360" alt="The step Capture of the setup, with the switch Paste into active app at the top."></div></figure>
+    </li>
+    <li>
+      <h3>Copy as you always do</h3>
+      <p>A sentence, a link, a picture. The newest copies wait under the fox in the menu bar.</p>
+      <figure class="hang"><p aria-hidden="true"><kbd>⌘</kbd><kbd>C</kbd></p><img src="../shared/app/menu-dark.webp" loading="lazy" width="760" height="1126" alt="The menu of CopyFrost: five items, the pinned ones first, each with its buttons. Below them Pause, Lock and Settings."></figure>
+    </li>
+    <li>
+      <h3>Press <kbd>⌥⌘V</kbd> and pick a copy</h3>
+      <p>Select it and press Return, or click its button. If <b>Paste into active app</b> is off, press <kbd>⌘V</kbd> after that.</p>
+      <p>If one click should be enough, turn on <b>Paste on click</b> or <b>Copy on click</b> in Settings, View.</p>
+      <figure><img src="../shared/app/history-dark.webp" loading="lazy" width="1440" height="1120" alt="The History window with the newest copies on the left. The first one is selected, and its whole text stands on the right."></figure>
+    </li>
+  </ol>
+</section>
+
+<section class="part deep faq" id="faq" data-part="faq">
+  <div class="head">
+    <h2>Before you try it</h2>
+    <p><a class="quiet" href="faq.html">See all answers</a></p>
+  </div>
+  <div class="two">
+    <div class="rows">
+      <details><summary>Why CopyFrost and not Spotlight?</summary><p>If you need the last few copies now and then, Spotlight on macOS 26 and later may be enough. CopyFrost adds pins that stay, previews, transforms, filters for your kind of work and a lock. It hides the secrets it recognizes, and removes them after 10 minutes.</p></details>
+      <details><summary>Will my passwords end up in it?</summary><p>Not when your password manager marks the copy as confidential, or when the app is on the list of ignored apps. Common password managers are on that list from the start.</p><p>Keys, card numbers and most random strings of 20 characters or more are hidden, and they leave the history after 10 minutes. Other passwords look like ordinary text, so CopyFrost can miss them. Click the shield to protect one, or pause CopyFrost before you copy it.</p></details>
+      <details><summary>Does it send anything anywhere?</summary><p>No. It makes no network connections. When you put an ordinary item back on the clipboard, macOS can share it with your other Apple devices through Handoff. CopyFrost asks macOS to keep protected items on your Mac.</p></details>
+      <details><summary>Does it paste for me?</summary><p>At first it copies the item, and you press <kbd>⌘V</kbd>. Turn on <b>Paste into active app</b>, and CopyFrost presses it for you. That needs the Accessibility permission of macOS.</p></details>
+    </div>
+    <div class="rows">
+      <details><summary>Which permissions does it need?</summary><p>Reading the clipboard, and macOS can ask you about that. Accessibility, Screen Recording and access to a folder are only for features you turn on.</p></details>
+      <details><summary>Can others see it on a shared screen?</summary><p>CopyFrost asks macOS to leave its windows out of recordings, but some recorders ignore that. Lock it, or turn on the masking for screen recordings in Settings.</p></details>
+      <details><summary>When can I get it?</summary><p>It’s planned for the Mac App Store. There’s no date yet.</p></details>
+      <details><summary>Which Mac, and which languages?</summary><p>A Mac with macOS 15 Sequoia or later, with Apple silicon or Intel.</p><p>CopyFrost speaks English, German, Japanese, French, Spanish, Simplified and Traditional Chinese, Korean, Russian, Italian, Portuguese (Brazil) and Dutch. It follows the language of your Mac.</p></details>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <section class="part end" id="help" data-part="help">
+    <div>
+      <h2><span>What you copy,</span> <span>kept on ice.</span></h2>
+      <h3>Tell us</h3>
+      <ul class="rows">
+        <li><a href="https://github.com/VirtualVFix/CopyFrost/issues/new">Report a bug</a><span>Something broke, or it did what you didn’t expect.</span></li>
+        <li><a href="https://github.com/VirtualVFix/CopyFrost/issues/new?title=Idea:%20">Suggest a feature</a><span>Something you miss while you work.</span></li>
+        <li><a href="https://github.com/VirtualVFix/CopyFrost/issues/new?title=Feedback:%20">Send feedback</a><span>What you like, and what gets in your way.</span></li>
+      </ul>
+      <p class="fine">You need a GitHub account, and what you write there is public. Please never include your clipboard history or a password.</p>
+    </div>
+    <div class="app"><img src="../shared/art/ice-fold-dark.webp" alt="" loading="lazy" width="1254" height="1254"><button class="store" type="button" data-store-link>Coming to the Mac App Store</button></div>
+  </section>
+  <nav aria-label="Footer">
+    <a href="tutorial.html">Tutorial</a><a href="faq.html">Answers</a><a href="privacy.html">Privacy</a>
+    <a href="https://github.com/VirtualVFix/CopyFrost">Source code on GitHub</a>
+    <a href="https://github.com/VirtualVFix/CopyFrost/blob/main/LICENSE">License: GPL v3 or later</a>
+  </nav>
+  <p>The app windows are real pictures or drawn after them, with made-up items. Time runs faster here. Mac and macOS are trademarks of Apple Inc.</p>
+</footer>
+<script src="top.js" defer></script>
+<script src="window.js" defer></script>
+<script src="ice-things.js" defer></script>
+<script src="ice.js" defer></script>
+<script src="night.js" defer></script>
+<script src="sky.js" defer></script>
+<script src="menu.js" defer></script>
+<script src="rime.js" defer></script>
+<script src="flow.js" defer></script>
+<script src="pup.js" defer></script>
+<script src="trail.js" defer></script>
+<script src="pup-looks.js" defer></script>
+<script src="stairs.js" defer></script>
+<script src="take.js" defer></script>
+<script src="playing.js" defer></script>
+<script src="below.js" defer></script>
+</body>
+</html>

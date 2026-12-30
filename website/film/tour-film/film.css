@@ -1,0 +1,68 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+   The film look. capture.mjs lays it over the page before it films the tour. The page isn't changed.
+   What a visitor clicks or reads at leisure goes: the links in the bar, the line at the bottom, buttons, hints and
+   the small print. The scenes, the window, the menu bar with the fox and the clock, and the headlines stay. */
+.bar nav, .line, .to-top, .to-down, .skip, .pause, .onward { visibility: hidden !important; }
+.take .say > :not(h1):not(h2):not(.pick):not(.flip):not(.caps):not(.cm):not(.cub):not(.film-note) { display: none !important; }
+#top h1 span + span { display: none; }
+
+/* The headlines, in the style of the last film: two short lines under a blue bar. They stand where the tour has its words. */
+.take .say h1, .take .say h2 { font-size: 68px; font-weight: 600; line-height: 1.1; letter-spacing: -.012em; max-width: none; text-wrap: nowrap; white-space: nowrap; color: #eef4ff; }
+.take .say h1::before, .take .say h2::before { content: ""; display: block; width: 58px; height: 5px; margin-bottom: 30px; border-radius: 3px; background: linear-gradient(90deg, #8fd0ff, #4c9bff); }
+.take .say .film-note { display: block; margin-top: 24px; font: 500 26px/1.2 "Red Hat Display", sans-serif; letter-spacing: .01em; color: rgb(196 214 242/.78); white-space: nowrap; }
+/* On the right the words stand in the middle between the window and the edge of the picture, right under the keys.
+   In the page they begin at the window, because they fill their column there. Two short lines don't. */
+.moves .r > .say { padding-left: 1360px; padding-right: 0; }
+.moves #key > .say { padding-left: 1186px; }
+.moves .r > .say > * { width: max-content; min-width: 0; }
+.take .say .flip { margin-top: 30px; font-size: 24px; }
+.take .say .caps { margin-top: 30px; font-size: 20px; }
+.take .say .pick { margin-top: 30px; font-size: 22px; }
+
+/* The eye is green once: when the screenshot is saved. */
+html:not([data-film="screenshot"]) .fox .eye, html:not([data-film="screenshot"]) .fox .gleam, html:not([data-film="screenshot"]) .paw .eye { opacity: 0 !important; }
+
+/* The last card: the icon, the name, one line, and the line on trademarks. */
+#film-card { position: fixed; inset: 0; z-index: 50; pointer-events: none; font-family: "Red Hat Display", sans-serif; color: #eef4ff; }
+#film-card > * { position: absolute; opacity: 0; }
+#film-card .icon { left: 760px; top: 192px; width: 400px; height: 400px; border-radius: 22.4%; background: url(../shared/art/ice-fold-light.webp) center / cover;
+  box-shadow: 0 40px 110px rgb(0 0 0/.55), 0 0 90px rgb(110 180 255/.28), inset 0 0 0 1px rgb(255 255 255/.35); }
+#film-card .name { left: 0; width: 1920px; top: 592px; text-align: center; font-weight: 700; font-size: 104px; letter-spacing: -.02em; line-height: 1.2; }
+#film-card .words { left: 0; width: 1920px; top: 730px; text-align: center; font-weight: 500; font-size: 42px; color: #cfe0fb; line-height: 1.2; }
+#film-card .credit { left: 104px; top: 1006px; font-weight: 500; font-size: 21px; color: rgb(196 214 242/.72); line-height: 1.2; }
+
+/* The scene "Light or Dark.": a copy of the window in Light. The colours are measured in shared/app/photo-light.webp. */
+html[data-film="look"] .take .say .pick { display: none !important; }
+.film-light { position: absolute !important; inset: 0; z-index: 3; --line: #dddfe3; --text: #17181d; --dim: #61656c; --accent: #0c83ff; --link: #0a66c8; --pick: #d7e8fd; color-scheme: light;
+  background: linear-gradient(rgb(248 250 254/.93), rgb(248 250 254/.93)), url(../shared/art/folded-tail-light.webp) center / cover #f8fafe !important; }
+.film-light .cf-search { background: #fff; border-color: #d9dce2; }
+.film-light .cf-search .cf-ask { color: #727379; }
+.film-light .cf-search > svg, .film-light .cf-tool { color: #555960 !important; }
+.film-light kbd, .film-light .cf-search kbd { background: #e6eaef; color: #565b63; }
+.film-light .cf-set { background: #e0ebfc !important; color: #0364c0 !important; }
+.film-light .cf-chip { background: #ebedf2 !important; }
+.film-light .cf-chip i { color: #646870; }
+.film-light .cf-chip[aria-pressed=true] { background: #d7e8fd !important; box-shadow: inset 0 0 0 1px #50a0fc !important; color: #0361be !important; }
+.film-light .cf-chip[aria-pressed=true] i { color: #0361be; }
+.film-light .cf-next { background: #fff !important; border-color: #c9d6e8 !important; color: #0a7bf0 !important; }
+.film-light .cf-list { border-color: #dcdee2; }
+.film-light [aria-selected=true] > .cf-num { color: #0063ce !important; }
+.film-light .cf-act { background: #c7d9ee !important; border-color: #a9bdd6 !important; color: #55657a !important; }
+.film-light .cf-act.pinned { background: #dcdcd8 !important; border-color: #e3a75a !important; color: #a85500 !important; }
+.film-light .cf-row[aria-selected=false] .cf-act.pinned { background: #fbeedd !important; }
+.film-light .cf-proxy { background: #d7e8fd; color: #0361be; }
+.film-light .cf-left.soon { color: #8a6100; }
+.film-light .cf-view { background: rgb(255 255 255/.72); }
+.film-light .cf-head { border-color: #dddfe3; }
+.film-light .cf-do { border-color: #dddfe3; }
+.film-light .cf-btn { background: #fff !important; border-color: #d3d6dc !important; box-shadow: 0 .5px 1.5px rgb(20 30 60/.18) !important; }
+.film-light .cf-btn.main { background: linear-gradient(#0c84f0, #0974dc) !important; border-color: #0a78e2 !important; color: #fff !important; }
+.film-light .cf-foot { background: rgb(238 241 245/.9); border-color: #dddfe3; color: #5b6066; }
+.film-light .cf-k { color: #0a58b0; } .film-light .cf-s { color: #14713a; } .film-light .cf-n { color: #a04a00; } .film-light .cf-l { color: #7a2fc0; }
+.film-light .cf-w { color: #b0196b; } .film-light .cf-f { color: #0b7470; } .film-light .cf-c { color: #6d727b; } .film-light .cf-p { color: #6a6f78; }
+.film-shine { position: absolute; z-index: 4; top: -6%; height: 112%; width: 9%; margin-left: -4.5%; pointer-events: none; transform: skewX(-7.6deg);
+  background: linear-gradient(90deg, transparent, rgb(200 230 255/.45) 40%, rgb(255 255 255/.95) 50%, rgb(200 230 255/.45) 60%, transparent); mix-blend-mode: screen; }
+.glass { overflow: hidden; }
+.film-light .cf-row.fresh::after { animation: none; }
+/* The words of Four ways stand at the top, over the strip. These stand where those of the other scenes do. */
+html[data-film="look"] #views .say { translate: 0 372px; }

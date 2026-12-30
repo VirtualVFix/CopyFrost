@@ -1,0 +1,189 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later. Opens at http://127.0.0.1:8791/music/listen.html -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Listen to the songs with the films</title>
+<style>
+:root{--ink:#12233f;--soft:#4a5d7c;--line:#cbd8ea;--sheet:#fff;--blue:#1d4ed8}
+*{box-sizing:border-box}
+body{margin:0;background:#eaf1f9;color:var(--ink);font:17px/1.5 system-ui,sans-serif}
+main{max-width:1320px;margin:auto;padding:40px 32px 72px}
+h1{font-size:38px;line-height:1.1;letter-spacing:-.02em;margin:0 0 10px}
+p{margin:0 0 10px;max-width:66ch}
+a{color:var(--blue)}
+.soft{color:var(--soft)}
+.room{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(360px,1fr);gap:36px;margin-top:28px;align-items:start}
+.film{position:sticky;top:24px}
+video{display:block;width:100%;height:auto;aspect-ratio:16/9;background:#010a20;border-radius:10px;box-shadow:0 18px 50px -20px #12233f66}
+.tools{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;margin-top:16px}
+button{font:inherit;color:inherit;cursor:pointer}
+.tools button{padding:9px 18px;border-radius:8px;border:0;background:var(--ink);color:#fff;font-weight:600}
+.tools button:hover{background:var(--blue)}
+label{display:flex;gap:10px;align-items:center;cursor:pointer}
+input{accent-color:var(--blue);margin:0}
+input[type=checkbox]{width:20px;height:20px}
+fieldset{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px;padding:0;border:0}
+.unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#about{margin-bottom:14px}
+fieldset label{position:relative;padding:10px 18px;border-radius:8px;border:1px solid var(--line);background:var(--sheet)}
+fieldset label:hover{border-color:var(--blue)}
+fieldset label:has(:checked){background:var(--ink);border-color:var(--ink);color:#fff}
+fieldset input{position:absolute;opacity:0}
+fieldset label:has(:focus-visible){outline:3px solid var(--blue);outline-offset:3px}
+fieldset label:has(:disabled){opacity:.55;cursor:default}
+#state{min-height:1.5em;margin:12px 0 0}
+ol{list-style:none;margin:0;padding:0;border-radius:10px;overflow:hidden;background:var(--sheet);border:1px solid var(--line)}
+li+li{border-top:1px solid var(--line)}
+li button{display:grid;grid-template-columns:34px minmax(0,1fr);gap:2px 10px;width:100%;padding:8px 18px;border:0;background:none;text-align:left}
+li button:hover:not([aria-pressed=true]){background:#f2f7fd}
+li b{font-size:18px;line-height:1.35}
+li i{font-style:normal;color:var(--soft);font-variant-numeric:tabular-nums;line-height:1.5}
+li small{grid-column:2;font-size:15.5px;line-height:1.45;color:var(--soft)}
+li [aria-pressed=true]{background:var(--ink);color:#fff}
+li [aria-pressed=true] i,li [aria-pressed=true] small{color:#c6d6ee}
+li [disabled]{cursor:default;opacity:.55;background:none}
+:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+li :focus-visible{outline-offset:-5px}
+li [aria-pressed=true]:focus-visible{outline-color:#8fd0ff}
+@media(max-width:940px){main{padding:24px 16px 56px}h1{font-size:30px}.room{grid-template-columns:minmax(0,1fr);gap:20px}.film{top:0;z-index:1;background:#eaf1f9;padding:8px 0}}
+</style>
+</head>
+<body>
+<main>
+<h1>Listen to the songs with the films</h1>
+<p>Click a song, and the film plays with it from the start. The films are silent, so this page puts the sound under them. What is missing here is made with the commands in README.md.</p>
+<div class="room">
+  <div class="film">
+    <fieldset id="films"><legend class="unseen">Film</legend></fieldset>
+    <p class="soft" id="about"></p>
+    <video id="film" controls playsinline preload="auto" width="1920" height="1080"></video>
+    <div class="tools">
+      <button type="button" id="start">Play from the start</button>
+      <label><input type="checkbox" id="touches" checked> <span>Small notes for the clicks and keys</span></label>
+      <label>Warm <input type="range" id="clear" min="0" max="9" step="1" value="0" aria-label="From warm to clear"> Clear</label>
+    </div>
+    <p class="soft" id="state" role="status"></p>
+  </div>
+  <ol id="list"></ol>
+</div>
+</main>
+<script>
+// Each entry: file, title, what it is. The music and the small sounds are two files with the same length.
+const SONGS = [
+  ['first-snow', 'First snow', 'Grand piano with a tune you can hum, soft strings, a light pulse. It opens up when the window turns Light.'],
+  ['skates', 'Skates', 'Marimba, harp and plucked bass with a quicker step. The brightest one.'],
+  ['long-light', 'Long light', 'Slow piano, cellos and violins. No drums at all.'],
+];
+// Title, film, folder of the songs, what it is. The folder out/ isn't in git.
+const FILMS = {
+  short: ['App Store, 30 seconds', 'out/tour-short.mp4', 'out/short/', 'The best moments of the tour, in the length Apple allows.'],
+  tour: ['The whole tour, 96 seconds', 'out/tour.mp4', 'out/tour/', 'All scenes of the tour, and Light and Dark.'],
+};
+let which = '';
+const film = document.getElementById('film'), list = document.getElementById('list'), touches = document.getElementById('touches'), state = document.getElementById('state'), clear = document.getElementById('clear');
+let room, sum, shelf, now = null, playing = null, wanted = 0;
+let loaded = {};
+
+const say = text => { state.textContent = text; };
+const load = async file => {
+  const answer = await fetch(FILMS[which][2] + file + '.m4a');
+  if (!answer.ok) throw Error(file);
+  return room.decodeAudioData(await answer.arrayBuffer());
+};
+const piece = id => loaded[id] ??= Promise.all([load(id), load(id + '-touches')]).catch(error => { delete loaded[id]; throw error; });
+
+function stop(fade = 0.12) {
+  if (!playing) return;
+  const { gain, sources } = playing, t = room.currentTime;
+  gain.gain.cancelScheduledValues(t); gain.gain.setValueAtTime(gain.gain.value, t); gain.gain.linearRampToValueAtTime(0, t + fade);
+  for (const source of sources) source.stop(t + fade + 0.02);
+  playing = null;
+}
+// The film is the clock. The music starts at the second the film shows, and again when the two drift apart.
+// Headphones without a cable play late, so the sound is started earlier by that much.
+const late = () => room.outputLatency || room.baseLatency || 0;
+const apart = () => room.currentTime - playing.from - late() - film.currentTime;
+const runs = () => now && !film.paused && !film.seeking && !film.ended && film.readyState >= 3;
+function sound(fade = 0.12) {
+  stop(fade);
+  if (!runs()) return;
+  const gain = room.createGain(), small = room.createGain(), t = room.currentTime + 0.01, at = film.currentTime + late() + 0.01;
+  gain.gain.setValueAtTime(0, t); gain.gain.linearRampToValueAtTime(1, t + (at < 0.1 ? 0.005 : fade));
+  small.gain.value = touches.checked ? 1 : 0; small.connect(gain); gain.connect(sum);
+  const sources = now.filter(Boolean).map((buffer, i) => {
+    const source = room.createBufferSource(); source.buffer = buffer; source.connect(i ? small : gain);
+    if (at < buffer.duration) source.start(t, at); else source.start(t, buffer.duration);
+    return source;
+  });
+  playing = { gain, small, sources, from: t - at, read: [] };
+}
+async function choose(id, button) {
+  if (!room) { room = new AudioContext(); sum = room.createGain(); shelf = new BiquadFilterNode(room, { type: 'highshelf', frequency: 1500, gain: Number(clear.value) }); sum.gain.value = 10 ** (-0.35 * clear.value / 20); sum.connect(shelf).connect(room.destination); }
+  room.resume();
+  const mine = ++wanted;
+  for (const other of list.querySelectorAll('button')) other.setAttribute('aria-pressed', other === button);
+  say('Loading ' + button.querySelector('b').textContent + ' …');
+  try {
+    const buffers = await piece(id);
+    if (mine !== wanted) return;
+    now = buffers; say('');
+    // Another piece always begins with the first picture.
+    stop(0.2); film.currentTime = 0;
+    await film.play();
+  } catch {
+    if (mine === wanted) { button.setAttribute('aria-pressed', false); say('This one isn’t ready yet.'); }
+  }
+}
+function fill() {
+  let number = 0; list.replaceChildren();
+  for (const [id, title, what] of SONGS) {
+    const row = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button'; button.setAttribute('aria-pressed', false); button.dataset.id = id;
+    button.innerHTML = '<i></i><b></b><small></small>';
+    button.children[0].textContent = ++number; button.children[1].textContent = title; button.children[2].textContent = what;
+    button.onclick = () => choose(id, button);
+    row.append(button); list.append(row);
+    fetch(FILMS[which][2] + id + '.m4a', { method: 'HEAD' }).then(answer => { if (!answer.ok) { button.disabled = true; button.children[2].textContent = 'Not rendered yet.'; } });
+  }
+}
+// The song that plays stays the same when the film changes, so two cuts of it can be compared.
+function show(name) {
+  const [, file, , about] = FILMS[name], song = list.querySelector('[aria-pressed=true]')?.dataset.id;
+  stop(); wanted++; which = name; now = null; loaded = {};
+  film.src = file; document.getElementById('about').textContent = about; say('');
+  fill();
+  history.replaceState(null, '', '#' + name);
+  const again = song && list.querySelector(`[data-id="${song}"]`);
+  if (again) choose(song, again);
+}
+for (const [name, [title]] of Object.entries(FILMS)) {
+  const label = document.createElement('label'), input = document.createElement('input');
+  input.type = 'radio'; input.name = 'film'; input.value = name; input.onchange = () => show(name);
+  label.append(input, title); document.getElementById('films').append(label);
+  fetch(FILMS[name][1], { method: 'HEAD' }).then(answer => { if (!answer.ok) { input.disabled = true; label.append(' (not filmed yet)'); } });
+}
+const first = FILMS[location.hash.slice(1)] ? location.hash.slice(1) : 'short';
+document.querySelector(`[value=${first}]`).checked = true; show(first);
+film.addEventListener('playing', () => { if (now) sound(0.03); else say('Choose a song. The film itself is silent.'); });
+for (const name of ['pause', 'waiting', 'seeking', 'ended']) film.addEventListener(name, () => stop(0.06));
+// Safari says 'playing' while it still jumps to the first picture. So this looks by itself whether the sound should run.
+// Firefox tells the time of a film only in steps, so five readings count, and their middle one decides.
+setInterval(() => {
+  if (!room || !runs()) return;
+  if (!playing) return sound(0.03);
+  const { read } = playing;
+  read.push(apart());
+  if (read.length < 7) return;                    // the first two come from the start itself
+  const middle = read.slice(-5).sort((a, b) => a - b)[2];
+  if (Math.abs(middle) > 0.035) sound(0.04); else if (read.length > 40) read.splice(0, 30);
+}, 120);
+touches.onchange = () => { if (playing) playing.small.gain.setTargetAtTime(touches.checked ? 1 : 0, room.currentTime, 0.05); };
+// A clearer sound is louder too, so the whole gives way a little and never clips.
+clear.oninput = () => { if (!room) return; shelf.gain.setTargetAtTime(Number(clear.value), room.currentTime, 0.05); sum.gain.setTargetAtTime(10 ** (-0.35 * clear.value / 20), room.currentTime, 0.05); };
+document.getElementById('start').onclick = () => { film.currentTime = 0; film.play(); };
+</script>
+</body>
+</html>

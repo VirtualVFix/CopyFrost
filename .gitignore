@@ -61,6 +61,12 @@ docs/ui/native-frames/
 
 # Temporary page refresh.py keeps next to the artwork while it renders.
 docs/ui/.refresh-studio.html
+
+# Website: what its tools fetch or write. scripts/site.py fonts brings the fonts, website/music/samples.py the instruments.
+website/node_modules/
+website/page/fonts/*.woff2
+website/music/samples/
+website/music/out/
 # <<< dev only
 __pycache__/
 *.pyc

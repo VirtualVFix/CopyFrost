@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// node tools/test.cjs     tests that need no browser: the scrolling of the tour, and if the films follow the page
+const test = require('node:test'), assert = require('node:assert/strict'), { readFileSync } = require('node:fs'), path = require('node:path'), vm = require('node:vm');
+const read = file => readFileSync(path.join(__dirname, '..', file), 'utf8');
+
+// flow.js with a clock of its own. A move is [ms, px], or [ms, px, true] for a notch of a wheel, or 'down' and 'up' for a finger.
+const SCENE = 480, LAST = 12;
+function scroll(moves, { start = 0, first } = {}) {
+  let now = 1e5, y = start, timers = [], count = 0, going = false;
+  const listeners = {}, emit = (name, event) => (listeners[name] || []).forEach(call => call(event));
+  const page = {
+    innerHeight: 800, Math, Number, performance: { now: () => now },
+    setTimeout: (call, wait) => (timers.push({ id: ++count, at: now + wait, call }), count),
+    clearTimeout: id => { timers = timers.filter(timer => timer.id !== id); },
+    addEventListener: (name, call) => (listeners[name] ||= []).push(call),
+    scrollTo: ({ top }) => { const to = Math.round(top); if (to !== y) { y = to; emit('scroll', {}); } },
+  };
+  Object.defineProperty(page, 'scrollY', { get: () => y });
+  page.window = page; vm.createContext(page); vm.runInContext(read('page/flow.js'), page);
+  const flow = page.CFFlow({ last: LAST, place: i => i > LAST ? LAST * SCENE + 900 : i * SCENE, enter: (i, from, own = false) => { going = own; }, touched() { going = false; } });
+  const until = time => {
+    for (let next; (next = timers.filter(timer => timer.at <= time).sort((a, b) => a.at - b.at)[0]);) { timers = timers.filter(timer => timer !== next); now = next.at; next.call(); }
+    now = time;
+  };
+  const begin = now;
+  if (first) first(flow);
+  for (const [ms, move, notch] of moves) {
+    until(begin + ms);
+    if (move === 'down') emit('touchstart', {}); else if (move === 'up') emit('touchend', { touches: [] }); else if (move === 'next') flow.go(flow.goal + 1, true);
+    else { emit('wheel', { deltaY: notch ? move + .5 : move, deltaMode: 0 }); y = Math.max(0, y + move); emit('scroll', {}); }
+  }
+  until(begin + 1e4 + moves.at(-1)[0]);
+  return [flow.goal, going ? 'plays on' : 'stays'];
+}
+const swipe = (at, way = 1) => [40, 90, 120, 90, 60, 40, 25, 15, 8, 5, 3, 2, 1, 1].map((px, i) => [at + i * 16, px * way]);
+const finger = (at, px = [60, 80, 80]) => [[at, 'down'], ...px.map((move, i) => [at + 16 * (i + 1), move]), [at + 400, 'up']];
+const steps = (count, px) => Array.from({ length: count }, (_, i) => [i * 16, px]);
+for (const [name, moves, ...wanted] of [
+  ['one swipe from the top', swipe(0), 1, 'plays on'],
+  ['one notch of 4 px from the top', [[0, 4, true]], 1, 'plays on'],
+  ['one notch of 100 px from the top', [[0, 100, true]], 1, 'plays on'],
+  ['a swipe with a tail of 4 px', [...swipe(0), [700, 4], [720, 4]], 1, 'plays on'],
+  ['a tremble of 4 px after 3 s', [...swipe(0), [3000, 4], [3020, 4]], 1, 'plays on'],
+  ['two notches, 300 ms apart', [[0, 100, true], [300, 100, true]], 2, 'plays on'],
+  ['two notches, 2 s apart', [[0, 100, true], [2000, 100, true]], 2, 'stays'],
+  ['a second swipe after 3 s', [...swipe(0), ...swipe(3000)], 2, 'stays'],
+  ['a swipe back up after 3 s', [...swipe(0), ...swipe(3000, -1)], 0, 'stays'],
+  ['up to the top, then down again', [...swipe(0), ...swipe(3000, -1), ...swipe(6000)], 1, 'plays on'],
+  ['half a scene and back', [...swipe(0), [3000, 60], [3100, -60]], 1, 'stays'],
+  ['a long scroll from the top', steps(24, 100), 5, 'plays on'],
+  ['a finger from the top', finger(0), 1, 'plays on'],
+  ['a finger again after 3 s', [...finger(0), ...finger(3000, [90, 90, 90])], 2, 'stays'],
+  ['from the top past the tour', steps(60, 130), 13, 'stays'],
+  ['the tour goes on by itself', [...swipe(0), [3000, 'next'], [6000, 'next']], 3, 'plays on'],
+  ['the tour goes on by itself, then a swipe', [...swipe(0), [3000, 'next'], [6000, 'next'], ...swipe(9000)], 4, 'stays'],
+]) test(name, () => assert.deepEqual(scroll(moves), wanted));
+test('from below up into the tour', () => assert.equal(scroll(swipe(0, -1), { start: LAST * SCENE + 1000, first: flow => flow.free() })[1], 'stays'));
+
+const { behind } = require('../film/tour-film/follow.cjs'), tour = read('page/take.js'), page = read('page/index.html');
+const change = (text, from, to) => { assert.ok(text.includes(from), from); return text.replace(from, to); };
+test('the films follow the page', () => assert.deepEqual(behind(), []));
+test('a longer rest of a scene leaves the films alone', () => assert.deepEqual(behind({ tour: change(tour, 'paste: [7, 1.5]', 'paste: [7, 2]') }), []));
+test('a moment that moved is found', () => {
+  assert.deepEqual(behind({ tour: change(tour, 'paste: [7, 1.5]', 'paste: [7.5, 1.5]') }), ['TIME in take.js']);
+  assert.deepEqual(behind({ tour: change(tour, 'FLIP = 3.3', 'FLIP = 3.4') }), ['FLIP in take.js']);
+});
+test('a new headline is found', () => assert.deepEqual(behind({ page: change(page, 'Click the fox.', 'Meet the fox.') }), ['the headline of menu: the films say "Click the fox."']));

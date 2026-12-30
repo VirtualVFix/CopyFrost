@@ -1,0 +1,28 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Drawn rows beside the real ones: real, drawn, and the difference of both. Open with tools/render.mjs --times 0 --w 1960 --h 620 -->
+<meta charset="utf-8">
+<title>Drawn rows against the real rows</title>
+<link rel="stylesheet" href="../lib/rows.css">
+<style>
+  html, body { margin: 0; background: #000; }
+  .col { position: absolute; top: 0; width: 648px; }
+  .cell { position: absolute; left: 0; width: 648px; overflow: hidden; }
+  .real { background-repeat: no-repeat; background-size: 1440px 1120px; position: absolute; inset: 0; }
+  .diff .row { mix-blend-mode: difference; }
+</style>
+<div id="a" class="col" style="left:0"></div><div id="b" class="col" style="left:656px"></div><div id="c" class="col diff" style="left:1312px"></div>
+<script src="../lib/rows.js"></script>
+<script src="../lib/items.js"></script>
+<script>
+const SH = '../../shared/app/';
+let y = 0;
+for (const it of CHECK_ROWS) {
+  const real = () => { const d = document.createElement('div'); d.className = 'real'; d.style.backgroundImage = `url(${SH}${it.src}.webp)`; d.style.backgroundPosition = `0 -${it.y}px`; return d; };
+  const cell = (id, kids) => { const c = document.createElement('div'); c.className = 'cell'; c.style.top = y + 'px'; c.style.height = it.row.h + 'px'; kids.forEach(k => c.appendChild(k)); document.getElementById(id).appendChild(c); };
+  cell('a', [real()]); cell('b', [drawnRow(it.row)]); cell('c', [real(), drawnRow(it.row)]);
+  y += it.row.h + 6;
+}
+window.renderAt = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+window.sceneReady = Promise.all([...document.images].map(i => i.decode())).then(() => document.fonts.ready);
+</script>

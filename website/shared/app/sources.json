@@ -1,0 +1,546 @@
+{
+ "about-dark": {
+  "commit": "d450673+edits",
+  "height": 986,
+  "language": "",
+  "paste": "on",
+  "scene": "about:before:n",
+  "width": 792
+ },
+ "code-json-dark": {
+  "commit": "d450673+edits",
+  "height": 1120,
+  "language": "",
+  "paste": "on",
+  "scene": "code-preview:json:n",
+  "width": 1440
+ },
+ "code-swift-dark": {
+  "commit": "d450673+edits",
+  "height": 1120,
+  "language": "",
+  "paste": "on",
+  "scene": "code-preview:swift:n",
+  "width": 1440
+ },
+ "color-dark": {
+  "commit": "d450673+edits",
+  "height": 1120,
+  "language": "",
+  "paste": "on",
+  "scene": "color-preview:before:n",
+  "width": 1440
+ },
+ "color-rgb-dark": {
+  "commit": "d450673+edits",
+  "height": 770,
+  "language": "",
+  "paste": "on",
+  "scene": "text-review:sample-color:n",
+  "width": 1100
+ },
+ "copy-history-dark": {
+  "commit": "d450673+edits",
+  "height": 1120,
+  "language": "",
+  "paste": "off",
+  "scene": "history:before:n",
+  "width": 1440
+ },
+ "copy-search-dark": {
+  "commit": "d450673+edits",
+  "height": 1120,
+  "language": "",
+  "paste": "off",
+  "scene": "history:filtered:n",
+  "width": 1440
+ },
+ "copy-set-docs-dark": {
+  "commit": "f58b421+edits",
+  "height": 1120,
+  "language": "",
+  "paste": "off",
+  "scene": "history:setdocs:n",
+  "width": 1440
+ },
+ "duplicates-dark": {
+  "commit": "d450673+edits",
+  "height": 940,
+  "language": "",
+  "paste": "on",
+  "scene": "text-review:sample-duplicates:n",
+  "width": 1100
+ },
+ "edit-markdown-dark": {
+  "commit": "d450673+edits",
+  "height": 1120,
+  "language": "",
+  "paste": "on",
+  "scene": "markdown-editor:before:n",
+  "width": 1440
+ },
+ "history-dark": {
+  "commit": "d450673+edits",
+  "height": 1120,
+  "language": "",
+  "paste": "on",
+  "scene": "history:before:n",
+  "width": 1440
+ },
+ "history-de-dark": {
+  "commit": "d450673+edits",
+  "height": 1120,
+  "language": "de",
+  "paste": "on",
+  "scene": "history:before:n",
+  "width": 1440
+ },
+ "history-es-dark": {
+  "commit": "d450673+edits",
+  "height": 1120,
+  "language": "es",
+  "paste": "on",
+  "scene": "history:before:n",
+  "width": 1440
+ },
+ "history-expiry-dark": {
+  "commit": "d450673+edits",
+  "height": 1120,
+  "language": "",
+  "paste": "on",
+  "scene": "expiration:before:n",
+  "width": 1440
+ },
+ "history-fr-dark": {
+  "commit": "d450673+edits",
+  "height": 1120,
+  "language": "fr",
+  "paste": "on",
+  "scene": "history:before:n",
+  "width": 1440
+ },
+ "history-it-dark": {
+  "commit": "d450673+edits",
+  "height": 1120,
+  "language": "it",
+  "paste": "on",
+  "scene": "history:before:n",
+  "width": 1440
+ },
+ "history-ja-dark": {
+  "commit": "d450673+edits",
+  "height": 1120,
+  "language": "ja",
+  "paste": "on",
+  "scene": "history:before:n",
+  "width": 1440
+ },
+ "history-ko-dark": {
+  "commit": "d450673+edits",
+  "height": 1120,
+  "language": "ko",
+  "paste": "on",
+  "scene": "history:before:n",
+  "width": 1440
+ },
+ "history-light": {
+  "commit": "d450673+edits",
+  "height": 1120,
+  "language": "",
+  "paste": "on",
+  "scene": "history:before:n",
+  "width": 1440
+ },
+ "history-list-dark": {
+  "commit": "d450673+edits",
+  "height": 1120,
+  "language": "",
+  "paste": "on",
+  "scene": "peek:list:n",
+  "width": 1040
+ },
+ "history-nl-dark": {
+  "commit": "d450673+edits",
+  "height": 1120,
+  "language": "nl",
+  "paste": "on",
+  "scene": "history:before:n",
+  "width": 1440
+ },
+ "history-pt-br-dark": {
+  "commit": "d450673+edits",
+  "height": 1120,
+  "language": "pt-BR",
+  "paste": "on",
+  "scene": "history:before:n",
+  "width": 1440
+ },
+ "history-ru-dark": {
+  "commit": "d450673+edits",
+  "height": 1120,
+  "language": "ru",
+  "paste": "on",
+  "scene": "history:before:n",
+  "width": 1440
+ },
+ "history-search-dark": {
+  "commit": "d450673+edits",
+  "height": 1120,
+  "language": "",
+  "paste": "on",
+  "scene": "history:filtered:n",
+  "width": 1440
+ },
+ "history-zh-hans-dark": {
+  "commit": "d450673+edits",
+  "height": 1120,
+  "language": "zh-Hans",
+  "paste": "on",
+  "scene": "history:before:n",
+  "width": 1440
+ },
+ "history-zh-hant-dark": {
+  "commit": "d450673+edits",
+  "height": 1120,
+  "language": "zh-Hant",
+  "paste": "on",
+  "scene": "history:before:n",
+  "width": 1440
+ },
+ "json-tidy-dark": {
+  "commit": "d755402+edits",
+  "height": 1120,
+  "language": "",
+  "paste": "on",
+  "scene": "code-preview:tidy-json:n",
+  "width": 1440
+ },
+ "link-dark": {
+  "commit": "d450673+edits",
+  "height": 1120,
+  "language": "",
+  "paste": "on",
+  "scene": "link-preview:before:n",
+  "width": 1440
+ },
+ "markdown-preview-dark": {
+  "commit": "d450673+edits",
+  "height": 1120,
+  "language": "",
+  "paste": "on",
+  "scene": "markdown-preview:before:n",
+  "width": 1440
+ },
+ "menu-dark": {
+  "commit": "d450673+edits",
+  "height": 1126,
+  "language": "",
+  "paste": "on",
+  "scene": "media-menu:before:n",
+  "width": 760
+ },
+ "music-dark": {
+  "commit": "d450673+edits",
+  "height": 1120,
+  "language": "",
+  "paste": "on",
+  "scene": "audio-preview:before:n",
+  "width": 1440
+ },
+ "pane-cleanup-dark": {
+  "commit": "d450673+edits",
+  "height": 1228,
+  "language": "",
+  "paste": "on",
+  "scene": "settings-cleanup:before:n",
+  "width": 1456
+ },
+ "pane-expiration-dark": {
+  "commit": "unknown",
+  "height": 1228,
+  "language": "",
+  "paste": "on",
+  "scene": "settings-security:settings2:0",
+  "width": 1456
+ },
+ "pane-shortcuts-dark": {
+  "commit": "d450673+edits",
+  "height": 1228,
+  "language": "",
+  "paste": "on",
+  "scene": "settings-keyboard:settings0:0",
+  "width": 1456
+ },
+ "pdf-dark": {
+  "commit": "d450673+edits",
+  "height": 1120,
+  "language": "",
+  "paste": "on",
+  "scene": "pdf-preview:before:n",
+  "width": 1440
+ },
+ "peek-keyboard-dark": {
+  "commit": "d450673+edits",
+  "height": 1120,
+  "language": "",
+  "paste": "on",
+  "scene": "peek:keyboard:n",
+  "width": 1040
+ },
+ "photo-dark": {
+  "commit": "d755402+edits",
+  "height": 1120,
+  "language": "",
+  "paste": "on",
+  "scene": "history:photo:n",
+  "width": 1440
+ },
+ "photo-light": {
+  "commit": "d755402+edits",
+  "height": 1120,
+  "language": "",
+  "paste": "on",
+  "scene": "history:photo:n",
+  "width": 1440
+ },
+ "plain-markdown-dark": {
+  "commit": "d450673+edits",
+  "height": 940,
+  "language": "",
+  "paste": "on",
+  "scene": "text-review:sample-markdown:n",
+  "width": 1100
+ },
+ "pretty-json-dark": {
+  "commit": "d450673+edits",
+  "height": 940,
+  "language": "",
+  "paste": "on",
+  "scene": "json-review:before:n",
+  "width": 1100
+ },
+ "replace-json-dark": {
+  "commit": "d755402+edits",
+  "height": 940,
+  "language": "",
+  "paste": "on",
+  "scene": "json-review:do-replace:n",
+  "width": 1100
+ },
+ "save-menu-dark": {
+  "commit": "d755402+edits",
+  "height": 1120,
+  "language": "",
+  "paste": "on",
+  "scene": "history:do-save:n",
+  "width": 1732
+ },
+ "secret-dark": {
+  "commit": "d450673+edits",
+  "height": 1120,
+  "language": "",
+  "paste": "on",
+  "scene": "history:secret:n",
+  "width": 1440
+ },
+ "set-ai-dark": {
+  "commit": "d450673+edits",
+  "height": 1120,
+  "language": "",
+  "paste": "on",
+  "scene": "history:setai:n",
+  "width": 1440
+ },
+ "set-audio-dark": {
+  "commit": "d450673+edits",
+  "height": 1120,
+  "language": "",
+  "paste": "on",
+  "scene": "history:setaudio:n",
+  "width": 1440
+ },
+ "set-code-dark": {
+  "commit": "d450673+edits",
+  "height": 1120,
+  "language": "",
+  "paste": "on",
+  "scene": "history:setcode:n",
+  "width": 1440
+ },
+ "set-data-dark": {
+  "commit": "d450673+edits",
+  "height": 1120,
+  "language": "",
+  "paste": "on",
+  "scene": "history:setdata:n",
+  "width": 1440
+ },
+ "set-design-dark": {
+  "commit": "d450673+edits",
+  "height": 1120,
+  "language": "",
+  "paste": "on",
+  "scene": "history:setdesign:n",
+  "width": 1440
+ },
+ "set-docs-dark": {
+  "commit": "d450673+edits",
+  "height": 1120,
+  "language": "",
+  "paste": "on",
+  "scene": "history:setdocs:n",
+  "width": 1440
+ },
+ "set-menu-dark": {
+  "commit": "d755402+edits",
+  "height": 1120,
+  "language": "",
+  "paste": "on",
+  "scene": "history:do-sets:n",
+  "width": 1440
+ },
+ "set-video-dark": {
+  "commit": "d450673+edits",
+  "height": 1120,
+  "language": "",
+  "paste": "on",
+  "scene": "history:setvideo:n",
+  "width": 1440
+ },
+ "set-writing-dark": {
+  "commit": "d450673+edits",
+  "height": 1120,
+  "language": "",
+  "paste": "on",
+  "scene": "history:setwriting:n",
+  "width": 1440
+ },
+ "setup-0-dark": {
+  "commit": "d450673+edits",
+  "height": 1360,
+  "language": "",
+  "paste": "on",
+  "scene": "history:showsetup:n",
+  "width": 1788
+ },
+ "setup-code-0-dark": {
+  "commit": "d450673+edits",
+  "height": 1360,
+  "language": "",
+  "paste": "on",
+  "scene": "history:setupcode1:n",
+  "width": 1788
+ },
+ "setup-code-1-dark": {
+  "commit": "d450673+edits",
+  "height": 1360,
+  "language": "",
+  "paste": "on",
+  "scene": "history:setupcode2:n",
+  "width": 1788
+ },
+ "setup-code-2-dark": {
+  "commit": "d450673+edits",
+  "height": 1360,
+  "language": "",
+  "paste": "on",
+  "scene": "history:setupcode3:n",
+  "width": 1788
+ },
+ "setup-code-3-dark": {
+  "commit": "d450673+edits",
+  "height": 1360,
+  "language": "",
+  "paste": "on",
+  "scene": "history:setupcode4:n",
+  "width": 1788
+ },
+ "setup-code-4-dark": {
+  "commit": "d450673+edits",
+  "height": 1360,
+  "language": "",
+  "paste": "on",
+  "scene": "history:setupcode5:n",
+  "width": 1788
+ },
+ "setup-code-4-paste-dark": {
+  "commit": "d450673+edits",
+  "height": 1360,
+  "language": "",
+  "paste": "on",
+  "scene": "history:setupcodepaste5:n",
+  "width": 1788
+ },
+ "setup-code-5-dark": {
+  "commit": "d450673+edits",
+  "height": 1360,
+  "language": "",
+  "paste": "on",
+  "scene": "history:setupcodepaste6:n",
+  "width": 1788
+ },
+ "setup-code-6-dark": {
+  "commit": "d450673+edits",
+  "height": 1360,
+  "language": "",
+  "paste": "on",
+  "scene": "history:setupcodepaste7:n",
+  "width": 1788
+ },
+ "strip-dark": {
+  "commit": "d450673+edits",
+  "height": 348,
+  "language": "",
+  "paste": "on",
+  "scene": "media-strip:one:n",
+  "width": 1968
+ },
+ "table-csv-dark": {
+  "commit": "d450673+edits",
+  "height": 940,
+  "language": "",
+  "paste": "on",
+  "scene": "text-review:sample-table:n",
+  "width": 1100
+ },
+ "terminal-dark": {
+  "commit": "d450673+edits",
+  "height": 1082,
+  "language": "",
+  "paste": "on",
+  "scene": "terminal-review:before:n",
+  "width": 1360
+ },
+ "tidy-history-dark": {
+  "commit": "d755402+edits",
+  "height": 1120,
+  "language": "",
+  "paste": "on",
+  "scene": "history:tidy-before:n",
+  "width": 1440
+ },
+ "tidy-history-light": {
+  "commit": "d755402+edits",
+  "height": 1120,
+  "language": "",
+  "paste": "on",
+  "scene": "history:tidy-before:n",
+  "width": 1440
+ },
+ "transform-menu-dark": {
+  "commit": "d755402+edits",
+  "height": 1120,
+  "language": "",
+  "paste": "on",
+  "scene": "history:do-transforms:n",
+  "width": 1522
+ },
+ "video-dark": {
+  "commit": "d450673+edits",
+  "height": 1120,
+  "language": "",
+  "paste": "on",
+  "scene": "video-preview:before:n",
+  "width": 1440
+ }
+}

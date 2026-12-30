@@ -1,7 +1,8 @@
 # Copyright (C) 2026 CopyFrost.
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Write, check and show the pages of the web site. SITE is the folder with index.html.
+"""Write, check and show the pages of the web site. SITE is the folder with index.html, here website/page.
 
+fonts SITE              fetch the font files from the branch site, because dev doesn't keep them
 pages SITE              write tutorial.html, faq.html and privacy.html from the documents of the app
 check SITE...           look for dead links, foreign requests, missing parts, heavy files and wrong claims
 publish SITE OUT        put the finished pages with all they need into OUT, the worktree of the branch site
@@ -21,6 +22,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import sys
 from urllib.parse import unquote, urlsplit
 
@@ -173,6 +175,22 @@ def write_pages(site):
         raise SystemExit("These pictures are missing, so the pages don't show them: " + ", ".join(missing))
 
 
+def fetch_fonts(site):
+    """The branch site is the only one that holds font files."""
+    git = lambda *arguments: subprocess.run(["git", "-C", str(ROOT), *arguments], capture_output=True)
+    for branch in ("origin/site", "site"):
+        names = git("ls-tree", "--name-only", branch, "fonts/").stdout.decode().split()
+        names = [name for name in names if name.endswith(".woff2")]
+        if names:
+            break
+    else:
+        raise SystemExit("The branch site isn't here yet. Run this first: git fetch origin site:refs/remotes/origin/site")
+    (site / "fonts").mkdir(exist_ok=True)
+    for name in names:
+        (site / name).write_bytes(git("show", "%s:%s" % (branch, name)).stdout)
+    print("%d fonts from %s" % (len(names), branch))
+
+
 # Checks
 
 # Hosts a visitor may be sent to. Nothing may be loaded from them.
@@ -188,7 +206,8 @@ WORDS = (
     ("dash", "[—–](?!\\d)"),
 )
 KILOBYTE = 1000
-LIMITS = {"image": 500, "loop": 8000, "film": 15000, "code": 150, "fonts": 260, "start": 1800}
+LIMITS = {"image": 500, "film": 15000, "code": 150, "fonts": 260, "start": 1800}
+LOOPS = ((r"opening-small", 2500), (r"opening-tall", 3500), (r"opening|hero|loop|-short", 8000))  # the first that fits the name
 
 
 class Page(HTMLParser):
@@ -345,8 +364,9 @@ def weigh(site, pages):
         if size(path) > LIMITS["image"]:
             found.append("%s has %d KB" % (path.name, size(path)))
     for path in kind(".mp4", ".webm"):
-        if size(path) > LIMITS["loop" if re.search("hero|loop", path.name) else "film"]:
-            found.append("%s has %d KB" % (path.name, size(path)))
+        limit = next((limit for name, limit in LOOPS if re.search(name, path.name)), LIMITS["film"])
+        if size(path) > limit:
+            found.append("%s has %d KB, the limit is %d" % (path.name, size(path), limit))
     # Code counts as it travels: for one page, and zipped.
     for path, page in pages.items():
         code = {path for path in reachable(site, {path: page}) if path.suffix in (".css", ".js")}
@@ -410,13 +430,13 @@ def publish(site, out):
     files = {".nojekyll": b"", "LICENSE": (ROOT / "LICENSE").read_bytes()}
     if domain.is_file():
         files["CNAME"] = domain.read_bytes()
-    sources = [path for path in sorted(site.iterdir()) if path.suffix in PUBLIC and not path.name.endswith("help.template.html")]
+    sources = [path for path in sorted(site.iterdir()) if path.suffix in PUBLIC and path.name != "help.template.html"]
     words = "\n".join(path.read_text("utf-8") for path in sources)
     for path in sources:
         text = path.read_text("utf-8").replace(SHARED, "media/").replace("{{address}}", address)
-        if path.suffix == ".html" and not path.name.endswith(".template.html"):
+        if path.suffix == ".html" and ".template." not in path.name:
             text = link_preview(text, address, path.name)
-        files[path.name.replace(".template.html", ".html")] = text.encode()
+        files[path.name.replace(".template.", ".")] = text.encode()
     for folder in ("img", "fonts"):
         for path in sorted((site / folder).rglob("*")):
             if path.is_file() and not path.name.startswith("."):
@@ -536,18 +556,23 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         pass
 
 
-def serve(folder, port=8765):
+def serve(folder, port=8791):
     os.chdir(folder)
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", int(port)), Handler)
+    try:
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", int(port)), Handler)
+    except OSError:
+        raise SystemExit("Port %s is taken by another program. Give another one: serve FOLDER 8792" % port)
     print("http://127.0.0.1:%d/ shows %s. Stop it with Control-C." % (server.server_port, folder), flush=True)
     server.serve_forever()
 
 
 def main(arguments):
-    if len(arguments) < 2 or arguments[0] not in ("pages", "check", "publish", "shoot", "serve"):
+    if len(arguments) < 2 or arguments[0] not in ("fonts", "pages", "check", "publish", "shoot", "serve"):
         raise SystemExit(__doc__)
     command, folder = arguments[0], Path(arguments[1]).resolve()
-    if command == "pages":
+    if command == "fonts":
+        fetch_fonts(folder)
+    elif command == "pages":
         write_pages(folder)
     elif command == "publish":
         publish(folder, Path(arguments[2]).resolve())
