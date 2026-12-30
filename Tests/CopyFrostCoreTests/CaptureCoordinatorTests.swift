@@ -2292,7 +2292,7 @@ final class CaptureCoordinatorTests: XCTestCase {
         XCTAssertEqual(stored?.level, .info)
         XCTAssertEqual(stored?.message, "Copied from VS Code · text")
 
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".pdf")
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(syntheticName() + ".pdf")
         try Data([1]).write(to: file)
         defer { try? FileManager.default.removeItem(at: file) }
         let fileURL = file.absoluteString
@@ -3393,7 +3393,7 @@ final class CaptureCoordinatorTests: XCTestCase {
     }
 
     func testWatcherRetriesAfterSettingsInvalidatePendingInsert() async throws {
-        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(syntheticName())
         try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tmp) }
         let folder = WatchedFolder(displayName: "Shots", bookmarkData: Data())
@@ -3439,7 +3439,7 @@ final class CaptureCoordinatorTests: XCTestCase {
     }
 
     func testWatcherDoesNotReplayPolicySkipAfterSourceIsAllowed() async throws {
-        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(syntheticName())
         try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tmp) }
         let folder = WatchedFolder(displayName: "Shots", bookmarkData: Data())
@@ -3863,7 +3863,7 @@ extension CaptureCoordinatorTests {
             ("mp3", 3, true, [.video], .music, false), ("mov", 9, false, [], .video, false)
         ]
         for (ext, size, large, media, expected, proxy) in cases {
-            let url = directory.appendingPathComponent(UUID().uuidString + "." + ext)
+            let url = directory.appendingPathComponent(syntheticName() + "." + ext)
             try Data(repeating: 42, count: size).write(to: url)
             var settings = AppSettings.default
             settings.ocrImageText = true
@@ -3899,6 +3899,23 @@ extension CaptureCoordinatorTests {
             XCTAssertEqual(item.byteSize, stored.count)
             XCTAssertFalse(stored == Data(url.absoluteString.utf8))
         }
+    }
+
+    func testFileNamedLikeACardNumberIsACredential() async throws {
+        let url = try makeSyntheticDirectory().appendingPathComponent("4111-1111-1111-1111.mov")
+        try Data([42]).write(to: url)
+        let store = FakeStore()
+        let coordinator = captureBoundary(store: store, settings: .default, index: FakeSearchIndex(),
+                                          ocr: FakeOCRExtractor(result: "unused"))
+        let board = ContentReadRecordingPasteboard(
+            types: [PasteboardUTI.fileURL], data: [PasteboardUTI.fileURL: Data(url.absoluteString.utf8)]
+        )
+        await coordinator.handle(snapshot: board, sourceBundleID: nil, sourceAppName: nil,
+                                 suggestedName: url.lastPathComponent)
+        let captured = await store.lastInsertedItem
+        let item = try XCTUnwrap(captured)
+        XCTAssertEqual(item.primaryType, .credential)
+        XCTAssertEqual(item.classifierLabels, [.creditCard])
     }
 
     func testProxyCaptureRejectsLostOriginalAndNeverDowngradesToTextOrImage() async throws {

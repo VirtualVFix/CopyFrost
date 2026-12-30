@@ -16,6 +16,14 @@ public struct TransformID: Hashable, Codable, Sendable, RawRepresentable {
 public enum JSONIndent: String, CaseIterable, Codable, Sendable {
     case twoSpaces = "2 spaces", fourSpaces = "4 spaces", tab = "Tab"
 
+    public var title: String {
+        switch self {
+        case .twoSpaces: String(localized: "2 spaces")
+        case .fourSpaces: String(localized: "4 spaces")
+        case .tab: String(localized: "indent.tab", defaultValue: "Tab", comment: "JSON indentation with a tab character")
+        }
+    }
+
     var unit: String {
         switch self {
         case .twoSpaces: "  "
@@ -50,42 +58,47 @@ public enum BuiltinTransform: String, CaseIterable, Sendable {
 
     public var id: TransformID { TransformID("builtin.\(rawValue)") }
 
-    public var title: String {
+    public var title: String { String(localized: titleResource) }
+
+    /// A saved transform's name must not repeat this either, whatever the app's language is.
+    package var englishTitle: String { titleResource.key }
+
+    private var titleResource: LocalizedStringResource {
         switch self {
-        case .terminalLayout: return "Restore terminal layout"
-        case .colorFormat:    return "Color format…"
-        case .trimWhitespace: return "Trim & collapse whitespace"
-        case .stripRichText:  return "Strip rich text (plain text)"
-        case .straightQuotes: return "Smart \u{2192} straight quotes"
-        case .jsonPretty:     return "JSON pretty-print"
-        case .jsonMinify:     return "JSON minify"
-        case .base64Encode:   return "Base64 encode"
-        case .base64Decode:   return "Base64 decode"
-        case .urlDecode:      return "URL decode"
-        case .fence:          return "Wrap as a code block"
-        case .ansi:           return "Remove terminal colors"
-        case .prompt:         return "Prepare a prompt"
-        case .context:        return "Wrap as context"
-        case .extract:        return "Extract code blocks"
-        case .cleanmd:        return "Markdown to plain text"
-        case .unwrap:         return "Join wrapped lines"
-        case .hyphens:        return "Repair split words"
-        case .bullets:        return "Make a bullet list"
-        case .quote:          return "Quote as Markdown"
-        case .linkmd:         return "Link as Markdown"
-        case .cite:           return "Format citation"
-        case .dedupe:         return "Remove duplicate lines"
-        case .sort:           return "Sort lines"
-        case .csv:            return "Table to CSV"
-        case .tablemd:        return "Table to Markdown"
-        case .cssToken:       return "Make CSS variable"
-        case .imageMd:        return "Image as Markdown"
-        case .fileName:       return "File name only"
-        case .duration:       return "Duration as timecode"
-        case .timecode:       return "Timecode to seconds"
-        case .srt:            return "SRT to WebVTT"
-        case .untimed:        return "Remove timestamps"
-        case .cueList:        return "Create cue list"
+        case .terminalLayout: return LocalizedStringResource("Restore terminal layout")
+        case .colorFormat:    return LocalizedStringResource("Color format…")
+        case .trimWhitespace: return LocalizedStringResource("Trim & collapse whitespace")
+        case .stripRichText:  return LocalizedStringResource("Strip rich text (plain text)")
+        case .straightQuotes: return LocalizedStringResource("Smart → straight quotes")
+        case .jsonPretty:     return LocalizedStringResource("JSON pretty-print")
+        case .jsonMinify:     return LocalizedStringResource("JSON minify")
+        case .base64Encode:   return LocalizedStringResource("Base64 encode")
+        case .base64Decode:   return LocalizedStringResource("Base64 decode")
+        case .urlDecode:      return LocalizedStringResource("URL decode")
+        case .fence:          return LocalizedStringResource("Wrap as a code block")
+        case .ansi:           return LocalizedStringResource("Remove terminal colors")
+        case .prompt:         return LocalizedStringResource("Prepare a prompt")
+        case .context:        return LocalizedStringResource("Wrap as context")
+        case .extract:        return LocalizedStringResource("Extract code blocks")
+        case .cleanmd:        return LocalizedStringResource("Markdown to plain text")
+        case .unwrap:         return LocalizedStringResource("Join wrapped lines")
+        case .hyphens:        return LocalizedStringResource("Repair split words")
+        case .bullets:        return LocalizedStringResource("Make a bullet list")
+        case .quote:          return LocalizedStringResource("Quote as Markdown")
+        case .linkmd:         return LocalizedStringResource("Link as Markdown")
+        case .cite:           return LocalizedStringResource("Format citation")
+        case .dedupe:         return LocalizedStringResource("Remove duplicate lines")
+        case .sort:           return LocalizedStringResource("Sort lines")
+        case .csv:            return LocalizedStringResource("Table to CSV")
+        case .tablemd:        return LocalizedStringResource("Table to Markdown")
+        case .cssToken:       return LocalizedStringResource("Make CSS variable")
+        case .imageMd:        return LocalizedStringResource("Image as Markdown")
+        case .fileName:       return LocalizedStringResource("File name only")
+        case .duration:       return LocalizedStringResource("Duration as timecode")
+        case .timecode:       return LocalizedStringResource("Timecode to seconds")
+        case .srt:            return LocalizedStringResource("SRT to WebVTT")
+        case .untimed:        return LocalizedStringResource("Remove timestamps")
+        case .cueList:        return LocalizedStringResource("Create cue list")
         }
     }
 

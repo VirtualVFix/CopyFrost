@@ -132,7 +132,7 @@ struct ViewRowPreview: View {
             }
             .libraryCard()
         }
-        .modifier(SettingsSearchDestination(heading: "Row preview"))
+        .modifier(SettingsSearchDestination(heading: String(localized: "Row preview")))
     }
 }
 
@@ -162,7 +162,7 @@ struct ViewStripPreview: View {
                               canPaste: canPaste)
                 .padding(15)
                 .frame(maxWidth: .infinity)
-                .samplePreviewGround(label: "Enlarge Quick strip", identifier: "view.strip.enlarge") { enlarged = true }
+                .samplePreviewGround(label: String(localized: "Enlarge Quick strip"), identifier: "view.strip.enlarge") { enlarged = true }
                 .popover(isPresented: $enlarged) {
                     SampleStripWindow(settings: settings, columns: 4, rows: rows, canPaste: canPaste).padding(14)
                 }
@@ -212,28 +212,56 @@ struct SampleStripWindow: View {
     }
 
     @ViewBuilder private var header: some View {
-        let keys = settings.shortcuts
-        let wide = columns >= 5
         VStack(alignment: .trailing, spacing: 4) {
-            HStack(spacing: 9) {
-                Text("Recent clips").font(.system(size: 13, weight: .semibold))
-                if masked {
-                    Text("Masked")
-                } else {
-                    Text(keys[.numbered].label)
-                    hint(keys[.paste].label, settings.pastes(allowed: canPaste) ? "Paste" : "Copy")
+            if columns >= 5 {
+                HStack(spacing: 9) {
+                    title
+                    Spacer(minLength: 0)
+                    options
+                    fullHistory
                 }
-                hint(keys[.peek].label, "Peek")
-                // A window that wraps Full history keeps the row count beside the title.
-                if wide { Spacer(minLength: 0) }
-                options
-                if wide { fullHistory } else { Spacer(minLength: 0) }
+                .frame(height: 24)
+            } else {
+                // A window that wraps Full history keeps the row count beside the title, while there is room.
+                ViewThatFits(in: .horizontal) {
+                    VStack(alignment: .trailing, spacing: 4) {
+                        HStack(spacing: 9) {
+                            title
+                            options
+                            Spacer(minLength: 0)
+                        }
+                        .frame(height: 24)
+                        fullHistory.frame(height: 20)
+                    }
+                    VStack(alignment: .trailing, spacing: 2) {
+                        HStack(spacing: 9) {
+                            title
+                            Spacer(minLength: 0)
+                        }
+                        .frame(height: 22)
+                        HStack(spacing: 9) {
+                            options
+                            fullHistory
+                        }
+                        .frame(height: 24)
+                    }
+                }
             }
-            .frame(height: 24)
-            if !wide { fullHistory.frame(height: 20) }
         }
         .font(.system(size: 11.5))
         .lineLimit(1)
+    }
+
+    @ViewBuilder private var title: some View {
+        let keys = settings.shortcuts
+        Text("Recent clips").font(.system(size: 13, weight: .semibold))
+        if masked {
+            Text("Masked")
+        } else {
+            Text(keys[.numbered].label)
+            hint(keys[.paste].label, settings.pastes(allowed: canPaste) ? String(localized: "Paste") : String(localized: "Copy"))
+        }
+        hint(keys[.peek].label, String(localized: "Peek"))
     }
 
     private func hint(_ key: String, _ action: String) -> some View {
@@ -350,7 +378,7 @@ struct SampleStrip: View {
     }
 
     private static func title(_ record: SampleRecord) -> String {
-        if record.type == .credential { return "Protected item" }
+        if record.type == .credential { return String(localized: "Protected item") }
         guard let text = record.text else { return record.name }
         return text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }

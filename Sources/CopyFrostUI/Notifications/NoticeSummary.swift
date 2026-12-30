@@ -108,7 +108,8 @@ extension UserNotice {
         case .oversizedText(let bytes, _): safe = .oversizedText(limitBytes: bytes, sourceApp: nil)
         case .captureFailed(let reason, _): safe = .captureFailed(reason: reason, sourceApp: nil)
         case .watchedFolderAccessLost(let id, _):
-            safe = .watchedFolderAccessLost(folderID: id, folderDisplayName: "this folder")
+            let folder = String(localized: "this folder", comment: "Stands where a notice would name the watched folder")
+            safe = .watchedFolderAccessLost(folderID: id, folderDisplayName: folder)
         default: return self
         }
         return UserNotice(kind: kind, detail: safe, count: count)
@@ -138,9 +139,15 @@ struct NoticeSummary: View {
         let count = open.count
         let needed = open.filter { $0.notice.severity == .permission }.count
         let advisory = count - needed
-        var parts = ["\(count) unresolved " + (count == 1 ? "alert" : "alerts")]
-        if needed > 0 { parts.append("\(needed) need" + (needed == 1 ? "s" : "") + " attention") }
-        if advisory > 0 { parts.append("\(advisory) " + (advisory == 1 ? "advisory" : "advisories")) }
+        var parts = [count == 1 ? String(localized: "1 unresolved alert")
+                        : String(localized: "\(count) unresolved alerts")]
+        if needed > 0 {
+            parts.append(needed == 1 ? String(localized: "1 needs attention")
+                            : String(localized: "\(needed) need attention"))
+        }
+        if advisory > 0 {
+            parts.append(advisory == 1 ? String(localized: "1 advisory") : String(localized: "\(advisory) advisories"))
+        }
         return parts.joined(separator: " · ")
     }
 
@@ -217,11 +224,16 @@ struct NoticeSummary: View {
 
     private func title(_ item: UserNotice) -> some View {
         Text(verbatim: item.title).font(.system(size: 12.5, weight: .semibold)).lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("notices.title")
     }
 
     private var summaryLine: some View {
-        Text(verbatim: Self.summary(issues)).font(.system(size: boxed ? 10.5 : 11)).foregroundStyle(palette.dim)
+        let summary = Self.summary(issues)
+        // A line ends between two counts, never between a number and its word.
+        let parts = summary.components(separatedBy: " · ").map { $0.replacingOccurrences(of: " ", with: "\u{a0}") }
+        return Text(verbatim: parts.joined(separator: " · ")).font(.system(size: boxed ? 10.5 : 11)).foregroundStyle(palette.dim)
+            .accessibilityLabel(summary)
             .fixedSize(horizontal: false, vertical: true)
             .frame(minHeight: boxed ? 14 : nil)
             .accessibilityIdentifier("notices.summary")
@@ -233,7 +245,7 @@ struct NoticeSummary: View {
             reviewing = true
         } label: {
             HStack(spacing: 4) {
-                Text(issues.count == 1 ? "Review" : "Review all")
+                Text(issues.count == 1 ? String(localized: "Review") : String(localized: "Review all"))
                 Image(systemName: "chevron.right").font(.system(size: 10))
             }
             .font(.system(size: boxed ? 11.5 : 12, weight: .medium))

@@ -170,7 +170,7 @@ public final class KeychainMasterKeyStore: MasterKeyStoring, @unchecked Sendable
 extension KeychainMasterKeyStore.KeyError: LocalizedError {
     public var errorDescription: String? {
         guard case .migratedElsewhere = self else { return nil }
-        return "History was moved to protected storage by a signed install. Run the signed CopyFrost app."
+        return String(localized: "History was moved to protected storage by a signed install. Run the signed CopyFrost app.")
     }
 }
 #endif

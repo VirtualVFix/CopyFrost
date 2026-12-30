@@ -23,24 +23,32 @@ struct SettingsSearch {
         fileprivate let shortcuts: [LocalCommand]
         fileprivate let libraryNames: [String]
 
-        init(_ section: SettingsSection, _ key: String, _ title: String, _ group: String,
-             _ aliases: String = "", formerGroup: String? = nil, alternateTitle: String? = nil,
-             synonyms: [String] = [], shortcuts: [LocalCommand] = [], libraryNames: [String] = []) {
+        init(_ section: SettingsSection, _ key: String, _ title: LocalizedStringResource, _ group: LocalizedStringResource,
+             _ aliases: LocalizedStringResource? = nil, formerGroup: LocalizedStringResource? = nil,
+             alternateTitle: LocalizedStringResource? = nil, synonyms: [LocalizedStringResource] = [],
+             shortcuts: [LocalCommand] = [], libraryNames: [String] = [], mark: String = "") {
             self.section = section
             id = section.rawValue + "." + key
-            self.title = title
-            self.group = group
+            self.title = String(localized: title) + mark
+            self.group = String(localized: group)
             self.shortcuts = shortcuts
             self.libraryNames = libraryNames
             part = SettingsPart.part(forSearchID: id)
             // Alternate titles retain title priority and whole-field wildcard matching.
-            titles = [title, alternateTitle].compactMap { $0 }
-            fields = [section.title, group, formerGroup].compactMap { $0 } + aliases.split(separator: " ").map(String.init)
+            titles = [title, alternateTitle].flatMap(SettingsSearch.forms).map { $0 + mark }
+            fields = [section.name, group, formerGroup].flatMap(SettingsSearch.forms)
+                + SettingsSearch.forms(aliases).flatMap { $0.split(separator: " ") }.map(String.init)
             titleWords = titles.flatMap(SettingsSearch.tokens)
             words = titleWords + fields.flatMap(SettingsSearch.tokens)
-            self.synonyms = synonyms
+            self.synonyms = synonyms.flatMap(SettingsSearch.forms)
             wordsWithSynonyms = synonyms.isEmpty ? [] :
-                words + synonyms.flatMap(SettingsSearch.tokens) + SettingsSearch.tokens(part?.title ?? "")
+                words + self.synonyms.flatMap(SettingsSearch.tokens) + (part?.titles ?? []).flatMap(SettingsSearch.tokens)
+        }
+
+        /// A heading that is already in the shown language. Literals take the initializer above.
+        @_disfavoredOverload
+        init(_ section: SettingsSection, _ key: String, _ title: String, _ group: String) {
+            self.init(section, key, LocalizedStringResource(stringLiteral: title), LocalizedStringResource(stringLiteral: group))
         }
 
         var path: String { section.title + " · " + group }
@@ -59,130 +67,281 @@ struct SettingsSearch {
     static let catalog: [Item] = {
         let builtIns = PaperNestCatalog.make(available: BuiltinTransform.allCases.map(Transform.builtin))
         var items: [Item] = [
-            .init(.general, "login", "Launch CopyFrost at login", "General", "startup start automatically"),
-            .init(.general, "app", "App settings", "General", "preferences application"),
-            .init(.general, "setup", "Set Up CopyFrost", "Get started", "setup wizard onboarding guide first run",
+            .init(.general, "login", "Launch CopyFrost at login", "General",
+                  LocalizedStringResource("startup start automatically",
+                      comment: "Search words, separated by spaces")),
+            .init(.general, "app", "App settings", "General",
+                  LocalizedStringResource("preferences application",
+                      comment: "Search words, separated by spaces")),
+            .init(.general, "language", "Language", "Get started",
+                  LocalizedStringResource("translation locale restart english german french spanish italian dutch portuguese russian korean japanese chinese",
+                      comment: "Search words, separated by spaces"),
+                  // Someone who can't read the current language finds it by the name of their own.
+                  libraryNames: AppLanguage().available.map(AppLanguage.name)),
+            .init(.general, "setup", "Set Up CopyFrost", "Get started",
+                  LocalizedStringResource("setup wizard onboarding guide first run",
+                      comment: "Search words, separated by spaces"),
                   formerGroup: "Setup & updates", synonyms: ["Choose activity"]),
-            .init(.activities, "sets", "Activity sets", "Activity sets", "presets profiles filters transforms lists",
+            .init(.activities, "sets", "Activity sets", "Activity sets",
+                  LocalizedStringResource("presets profiles filters transforms lists",
+                      comment: "Search words, separated by spaces"),
                   synonyms: ["usage", "filters and transforms"],
                   libraryNames: ([builtIns.basic] + builtIns.activities).map(\.choice.name)),
-            .init(.filters, "multiple", "Allow multiple matches", "History filters", "best matching categories",
+            .init(.filters, "multiple", "Allow multiple matches", "History filters",
+                  LocalizedStringResource("best matching categories",
+                      comment: "Search words, separated by spaces"),
                   synonyms: ["only one", "most relevant", "single"]),
-            .init(.filters, "custom", "Custom filters", "History filters", "conditions rules wildcard",
+            .init(.filters, "custom", "Custom filters", "History filters",
+                  LocalizedStringResource("conditions rules wildcard",
+                      comment: "Search words, separated by spaces"),
                   synonyms: filterTerms, libraryNames: builtIns.filters.map(\.name)),
-            .init(.general, "save", "Save to File", "Save to File", "default folder destination directory downloads export format",
+            .init(.general, "save", "Save to File", "Save to File",
+                  LocalizedStringResource("default folder destination directory downloads export format",
+                      comment: "Search words, separated by spaces"),
                   synonyms: ["Default folder", "Default for text", "proxy"]),
-            .init(.general, "animations", "Animate the menu icon on copy", "General", "animations preview menu bar categories"),
-            .init(.general, "symbol", "Menu bar icon set", "Menu bar icon set", "fox paws clipboard icon preset",
+            .init(.general, "animations", "Animate the menu icon on copy", "General",
+                  LocalizedStringResource("animations preview menu bar categories",
+                      comment: "Search words, separated by spaces")),
+            .init(.general, "symbol", "Menu bar icon set", "Menu bar icon set",
+                  LocalizedStringResource("fox paws clipboard icon preset",
+                      comment: "Search words, separated by spaces"),
                   alternateTitle: "Menu bar symbol", synonyms: ["preview", "animations"]),
-            .init(.general, "promote", "Move pasted items below pins", "After pasting", "promote renew lifetime"),
-            .init(.general, "recent", "Recent items", "Menu bar", "previews pins limit"),
-            .init(.general, "whatsNew", "What’s New", "Get started", "whats changelog release update slides feature tour",
+            .init(.general, "promote", "Move pasted items below pins", "After pasting",
+                  LocalizedStringResource("promote renew lifetime",
+                      comment: "Search words, separated by spaces")),
+            .init(.general, "recent", "Recent items", "Menu bar",
+                  LocalizedStringResource("previews pins limit",
+                      comment: "Search words, separated by spaces")),
+            .init(.general, "whatsNew", "What’s New", "Get started",
+                  LocalizedStringResource("whats changelog release update slides feature tour",
+                      comment: "Search words, separated by spaces"),
                   alternateTitle: "What's New"),
-            .init(.general, "updates", "Show What’s New after updates", "Get started", "updates notifications release notes",
+            .init(.general, "updates", "Show What’s New after updates", "Get started",
+                  LocalizedStringResource("updates notifications release notes",
+                      comment: "Search words, separated by spaces"),
                   alternateTitle: "Show update notes after an upgrade",
                   synonyms: ["Updates and notifications", "Show What's New after updates"]),
-            .init(.general, "muted", "Muted advisories", "Updates and notifications", "show again unmute warnings"),
-            .init(.general, "reset", "Reset All Settings…", "Reset", "restore all preferences defaults"),
+            .init(.general, "muted", "Muted advisories", "Updates and notifications",
+                  LocalizedStringResource("show again unmute warnings",
+                      comment: "Search words, separated by spaces")),
+            .init(.general, "reset", "Reset All Settings…", "Reset",
+                  LocalizedStringResource("restore all preferences defaults",
+                      comment: "Search words, separated by spaces")),
 
-            .init(.view, "actions", "Paste or copy on click in History and Menu", "On row click", "paste button select row",
+            .init(.view, "actions", "Paste or copy on click in History and Menu", "On row click",
+                  LocalizedStringResource("paste button select row",
+                      comment: "Search words, separated by spaces"),
                   formerGroup: "Row actions", alternateTitle: "Paste on click in History and Menu",
                   synonyms: ["Quick strip"]),
-            .init(.view, "buttons", "Row buttons", "Row buttons", "history menu transform edit secrets reveal paste pin delete locate original more masked"),
-            .init(.view, "font", "Font and size", "Font and size", "text family typeface larger smaller type point pt content rounded serif monospaced system"),
-            .init(.view, "appearance", "App appearance", "App appearance", "system light dark mode theme"),
-            .init(.view, "icon", "Icon appearance", "Ice Fold", "ice fold icon dark light match", formerGroup: "App appearance",
+            .init(.view, "buttons", "Row buttons", "Row buttons",
+                  LocalizedStringResource("history menu transform edit secrets reveal paste pin delete locate original more masked",
+                      comment: "Search words, separated by spaces")),
+            .init(.view, "font", "Font and size", "Font and size",
+                  LocalizedStringResource("text family typeface larger smaller type point pt content rounded serif monospaced system",
+                      comment: "Search words, separated by spaces")),
+            .init(.view, "appearance", "App appearance", "App appearance",
+                  LocalizedStringResource("system light dark mode theme",
+                      comment: "Search words, separated by spaces")),
+            .init(.view, "icon", "Icon appearance", "Ice Fold",
+                  LocalizedStringResource("ice fold icon dark light match",
+                      comment: "Search words, separated by spaces"), formerGroup: "App appearance",
                   synonyms: ["theme", "Compare Light and Dark"]),
-            .init(.view, "wrap", "Wrap filters", "History filters", "wrapping chips rows filter bar", formerGroup: "History appearance",
+            .init(.view, "wrap", "Wrap filters", "History filters",
+                  LocalizedStringResource("wrapping chips rows filter bar",
+                      comment: "Search words, separated by spaces"), formerGroup: "History appearance",
                   synonyms: ["multiple lines", "categories"]),
-            .init(.view, "density", "Row density and type indicator", "History appearance", "compact comfortable rich icon chip color bar"),
-            .init(.view, "thumbnails", "Image thumbnails", "History appearance", "video pdf previews"),
-            .init(.view, "markdown", "Markdown", "History appearance", "formatted preview original text"),
-            .init(.view, "inline", "Inline actions", "On row click", "pin buttons", formerGroup: "History appearance"),
-            .init(.view, "preview", "Preview pane", "Full History", "side panel", formerGroup: "Open History in",
+            .init(.view, "density", "Row density and type indicator", "History appearance",
+                  LocalizedStringResource("compact comfortable rich icon chip color bar",
+                      comment: "Search words, separated by spaces")),
+            .init(.view, "thumbnails", "Image thumbnails", "History appearance",
+                  LocalizedStringResource("video pdf previews",
+                      comment: "Search words, separated by spaces")),
+            .init(.view, "markdown", "Markdown", "History appearance",
+                  LocalizedStringResource("formatted preview original text",
+                      comment: "Search words, separated by spaces")),
+            .init(.view, "inline", "Inline actions", "On row click",
+                  LocalizedStringResource("pin buttons",
+                      comment: "Search words, separated by spaces"), formerGroup: "History appearance"),
+            .init(.view, "preview", "Preview pane", "Full History",
+                  LocalizedStringResource("side panel",
+                      comment: "Search words, separated by spaces"), formerGroup: "Open History in",
                   synonyms: ["History appearance", "Side preview"]),
-            .init(.view, "peek", "Space peek", "Full History", "expand row", formerGroup: "Open History in",
+            .init(.view, "peek", "Space peek", "Full History",
+                  LocalizedStringResource("expand row",
+                      comment: "Search words, separated by spaces"), formerGroup: "Open History in",
                   synonyms: ["History appearance"]),
             .init(.view, "strip", "Open as quick strip", "Quick strip", formerGroup: "Open History in",
                   synonyms: ["History appearance"]),
-            .init(.view, "stripPaste", "Paste on click", "Quick strip", "card", alternateTitle: "Copy on click"),
-            .init(.view, "stripPeek", "Automatic Peek", "Quick strip", "preview card arrow keys"),
-            .init(.view, "rows", "Row limit and item icons", "Quick strip", "rows scroll", synonyms: ["show"]),
-            .init(.view, "restore", "Restore size", "Window layout", "resize history preview",
+            .init(.view, "stripPaste", "Paste on click", "Quick strip",
+                  LocalizedStringResource("card",
+                      comment: "Search words, separated by spaces"), alternateTitle: "Copy on click"),
+            .init(.view, "stripPeek", "Automatic Peek", "Quick strip",
+                  LocalizedStringResource("preview card arrow keys",
+                      comment: "Search words, separated by spaces")),
+            .init(.view, "rows", "Row limit and item icons", "Quick strip",
+                  LocalizedStringResource("rows scroll",
+                      comment: "Search words, separated by spaces"), synonyms: ["show"]),
+            .init(.view, "restore", "Restore size", "Window layout",
+                  LocalizedStringResource("resize history preview",
+                      comment: "Search words, separated by spaces"),
                   synonyms: ["History and preview"]),
-            .init(.view, "open", "Open history", "Preview", "try appearance", synonyms: ["the current"]),
+            .init(.view, "open", "Open history", "Preview",
+                  LocalizedStringResource("try appearance",
+                      comment: "Search words, separated by spaces"), synonyms: ["the current"]),
             .init(.view, "layout", "Open History in", "Open History in", synonyms: ["Show icons"]),
 
-            .init(.capture, "history", "History size", "History size", "limit maximum unpinned records items storage database full"),
-            .init(.capture, "proxy", "Proxy copy", "Proxy copy", "large files size limit threshold media references video audio images",
+            .init(.capture, "history", "History size", "History size",
+                  LocalizedStringResource("limit maximum unpinned records items storage database full",
+                      comment: "Search words, separated by spaces")),
+            .init(.capture, "proxy", "Proxy copy", "Proxy copy",
+                  LocalizedStringResource("large files size limit threshold media references video audio images",
+                      comment: "Search words, separated by spaces"),
                   synonyms: ["Use proxies for all media", "Media of any size"]),
-            .init(.capture, "cleanup", "Proxy cleanup", "Proxy cleanup", "remove references bin trash deletion",
+            .init(.capture, "cleanup", "Proxy cleanup", "Proxy cleanup",
+                  LocalizedStringResource("remove references bin trash deletion",
+                      comment: "Search words, separated by spaces"),
                   synonyms: ["when moved to", "after deletion"]),
-            .init(.capture, "limits", "Maximum image and text size", "Capture limits", "mb oversized",
+            .init(.capture, "limits", "Maximum image and text size", "Capture limits",
+                  LocalizedStringResource("mb oversized",
+                      comment: "Search words, separated by spaces"),
                   synonyms: ["Text size limit", "Maximum text file size"]),
             .init(.capture, "files", "Capture file references", "Capture limits"),
-            .init(.capture, "mediaGate", "Capture media", "Menu bar", "audio screenshots movies switch", formerGroup: "Images and video",
+            .init(.capture, "mediaGate", "Capture media", "Menu bar",
+                  LocalizedStringResource("audio screenshots movies switch",
+                      comment: "Search words, separated by spaces"), formerGroup: "Images and video",
                   synonyms: ["screen recording"]),
-            .init(.capture, "media", "Save copied images", "Images", "capture clipboard screenshots photos"),
-            .init(.capture, "folders", "Watch folders for images", "Images", "auto-capture watch watched directories screenshots monitor"),
-            .init(.capture, "ocr", "Search text in new images", "Images", "ocr recognition recognize"),
-            .init(.capture, "videos", "Save copied videos", "Videos", "capture clipboard movies recordings"),
-            .init(.capture, "videoFolders", "Watch folders for videos", "Videos", "auto-capture watch watched directories movies recordings monitor"),
-            .init(.capture, "audio", "Save copied audio", "Audio", "capture music sound"),
-            .init(.capture, "ignored", "Ignored apps", "Never capture from these apps", "exclude deny list add app"),
+            .init(.capture, "media", "Save copied images", "Images",
+                  LocalizedStringResource("capture clipboard screenshots photos",
+                      comment: "Search words, separated by spaces")),
+            .init(.capture, "folders", "Watch folders for images", "Images",
+                  LocalizedStringResource("auto-capture watch watched directories screenshots monitor",
+                      comment: "Search words, separated by spaces")),
+            .init(.capture, "ocr", "Search text in new images", "Images",
+                  LocalizedStringResource("ocr recognition recognize",
+                      comment: "Search words, separated by spaces")),
+            .init(.capture, "videos", "Save copied videos", "Videos",
+                  LocalizedStringResource("capture clipboard movies recordings",
+                      comment: "Search words, separated by spaces")),
+            .init(.capture, "videoFolders", "Watch folders for videos", "Videos",
+                  LocalizedStringResource("auto-capture watch watched directories movies recordings monitor",
+                      comment: "Search words, separated by spaces")),
+            .init(.capture, "audio", "Save copied audio", "Audio",
+                  LocalizedStringResource("capture music sound",
+                      comment: "Search words, separated by spaces")),
+            .init(.capture, "ignored", "Ignored apps", "Never capture from these apps",
+                  LocalizedStringResource("exclude deny list add app",
+                      comment: "Search words, separated by spaces")),
 
             .init(.cleanup, "clean", "Clean Up History", "Filter records",
-                  "storage review delete records wildcard time period age from through date range include pinned items",
+                  LocalizedStringResource("storage review delete records wildcard time period age from through date range include pinned items",
+                      comment: "Search words, separated by spaces"),
                   formerGroup: "History storage", alternateTitle: "History cleanup",
                   synonyms: ["History size", "database", "full", "time", "by app"]),
-            .init(.cleanup, "types", "Record types", "Record types", "text links images code secrets"),
-            .init(.cleanup, "text", "Search records", "Search records", "app name text file wildcard"),
-            .init(.cleanup, "clear", "Remove unpinned records", "Unpinned records", "clear all unpinned history delete"),
+            .init(.cleanup, "types", "Record types", "Record types",
+                  LocalizedStringResource("text links images code secrets",
+                      comment: "Search words, separated by spaces")),
+            .init(.cleanup, "text", "Search records", "Search records",
+                  LocalizedStringResource("app name text file wildcard",
+                      comment: "Search words, separated by spaces")),
+            .init(.cleanup, "clear", "Remove unpinned records", "Unpinned records",
+                  LocalizedStringResource("clear all unpinned history delete",
+                      comment: "Search words, separated by spaces")),
 
-            .init(.security, "recording", "Screen recording", "Screen recording", "exclude masking detection mask records"),
-            .init(.security, "authentication", "Require authentication", "Lock and authentication", "touch id history protected items",
+            .init(.security, "recording", "Screen recording", "Screen recording",
+                  LocalizedStringResource("exclude masking detection mask records",
+                      comment: "Search words, separated by spaces")),
+            .init(.security, "authentication", "Require authentication", "Lock and authentication",
+                  LocalizedStringResource("touch id history protected items",
+                      comment: "Search words, separated by spaces"),
                   synonyms: ["to open for"]),
-            .init(.security, "lock", "Auto-lock after", "Lock and authentication", "idle timer screen locks",
+            .init(.security, "lock", "Auto-lock after", "Lock and authentication",
+                  LocalizedStringResource("idle timer screen locks",
+                      comment: "Search words, separated by spaces"),
                   synonyms: ["CopyFrost when the"]),
-            .init(.security, "reveal", "Reveal secrets", "Reveal secrets", "authenticate every reveal once until locked"),
-            .init(.security, "mask", "Mask style", "Protected items", "secrets hide all show tail head ends"),
-            .init(.security, "protect", "Protected exports", "File export", "save file reveal confirm"),
-            .init(.security, "expiration", "Expiration by type", "Expiration by type", "ttl expiry expire lifetime retention never months secrets credentials categories text links images code data personal files colors videos music"),
+            .init(.security, "reveal", "Reveal secrets", "Reveal secrets",
+                  LocalizedStringResource("authenticate every reveal once until locked",
+                      comment: "Search words, separated by spaces")),
+            .init(.security, "mask", "Mask style", "Protected items",
+                  LocalizedStringResource("secrets hide all show tail head ends",
+                      comment: "Search words, separated by spaces")),
+            .init(.security, "protect", "Protected exports", "File export",
+                  LocalizedStringResource("save file reveal confirm",
+                      comment: "Search words, separated by spaces")),
+            .init(.security, "expiration", "Expiration by type", "Expiration by type",
+                  LocalizedStringResource("ttl expiry expire lifetime retention never months secrets credentials categories text links images code data personal files colors videos music",
+                      comment: "Search words, separated by spaces")),
 
-            .init(.transforms, "pinned", "Pinned transforms", "Transforms", "favorites shortcuts activity presets",
+            .init(.transforms, "pinned", "Pinned transforms", "Transforms",
+                  LocalizedStringResource("favorites shortcuts activity presets",
+                      comment: "Search words, separated by spaces"),
                   synonyms: ["Restore my choices", "order", "pin"],
                   libraryNames: builtIns.transforms.map(\.name)),
-            .init(.transforms, "selection", "Custom transforms", "Transforms", "restore my choices order pin"),
+            .init(.transforms, "selection", "Custom transforms", "Transforms",
+                  LocalizedStringResource("restore my choices order pin",
+                      comment: "Search words, separated by spaces")),
             .init(.transforms, "custom", "My transforms", "My transforms", customTerms),
-            .init(.transforms, "terminal", "Terminal copies", "Terminal copies", "restore layout on copy line width simulate review replace"),
-            .init(.transforms, "color", "Color format", "Color format", "default output hex rgb cmyk",
+            .init(.transforms, "terminal", "Terminal copies", "Terminal copies",
+                  LocalizedStringResource("restore layout on copy line width simulate review replace",
+                      comment: "Search words, separated by spaces")),
+            .init(.transforms, "color", "Color format", "Color format",
+                  LocalizedStringResource("default output hex rgb cmyk",
+                      comment: "Search words, separated by spaces"),
                   synonyms: ["save custom"]),
-            .init(.transforms, "examples", "Built-in examples", "Built-in examples", "sample json indentation collapse whitespace"),
-            .init(.transforms, "rules", "Rules by source app", "Rules by source app", "bundle identifier"),
-            .init(.transforms, "menu", "In the Transform menu", "In the Transform menu", "enable disable builtins base64 json trim url restore defaults"),
+            .init(.transforms, "examples", "Built-in examples", "Built-in examples",
+                  LocalizedStringResource("sample json indentation collapse whitespace",
+                      comment: "Search words, separated by spaces")),
+            .init(.transforms, "rules", "Rules by source app", "Rules by source app",
+                  LocalizedStringResource("bundle identifier",
+                      comment: "Search words, separated by spaces")),
+            .init(.transforms, "menu", "In the Transform menu", "In the Transform menu",
+                  LocalizedStringResource("enable disable builtins base64 json trim url restore defaults",
+                      comment: "Search words, separated by spaces")),
 
-            .init(.keyboard, "global", "Global shortcuts", "Global shortcuts", "hotkeys open history lock now"),
-            .init(.keyboard, "numbered", "Numbered paste", "Numbered paste", "paste items 1–9 as text shortcuts rebind modifiers digits",
-                  synonyms: [String(localized: "Numbered copy")], shortcuts: [.numbered, .numberedPlain]),
-            .init(.keyboard, "save", "Save to File…", "File", "shortcuts binding ⇧⌘S", synonyms: ["editor changes"]),
-            .init(.keyboard, "panel", "Panel shortcuts", "In the panel", "paste plain repeat transform search history pin actions reveal peek delete restore defaults",
+            .init(.keyboard, "global", "Global shortcuts", "Global shortcuts",
+                  LocalizedStringResource("hotkeys open history lock now",
+                      comment: "Search words, separated by spaces")),
+            .init(.keyboard, "numbered", "Numbered paste", "Numbered paste",
+                  LocalizedStringResource("paste items 1–9 as text shortcuts rebind modifiers digits",
+                      comment: "Search words, separated by spaces"),
+                  synonyms: ["Numbered copy"], shortcuts: [.numbered, .numberedPlain]),
+            .init(.keyboard, "save", "Save to File…", "File",
+                  LocalizedStringResource("shortcuts binding ⇧⌘S",
+                      comment: "Search words, separated by spaces"), synonyms: ["editor changes"]),
+            .init(.keyboard, "panel", "Panel shortcuts", "In the panel",
+                  LocalizedStringResource("paste plain repeat transform search history pin actions reveal peek delete restore defaults",
+                      comment: "Search words, separated by spaces"),
                   synonyms: ["Repeat last transform", "Pin or unpin", "Row actions", "Reveal item", "Peek in list view",
                              "Delete selected item", "Undo an edit", "Move a focused item", "Close the current layer"],
                   shortcuts: [.paste, .plain])
         ]
         items.append(.init(.general, "delivery", "Paste into active app or copy to the clipboard", "When I pick an item",
-                           "delivery manual active app previous application"))
-        items.append(.init(.permissions, "accessibility", "Accessibility", "Managed by macOS", "access request review"))
+                           LocalizedStringResource("delivery manual active app previous application",
+                               comment: "Search words, separated by spaces")))
+        items.append(.init(.permissions, "accessibility", "Accessibility", "Managed by macOS",
+                           LocalizedStringResource("access request review",
+                               comment: "Search words, separated by spaces")))
         items += [
-            .init(.permissions, "clipboard", "Clipboard access", "Managed by macOS", "pasteboard privacy"),
-            .init(.permissions, "recording", "Screen Recording access", "Managed by macOS", "request review")
+            .init(.permissions, "clipboard", "Clipboard access", "Managed by macOS",
+                  LocalizedStringResource("pasteboard privacy",
+                      comment: "Search words, separated by spaces")),
+            .init(.permissions, "recording", "Screen Recording access", "Managed by macOS",
+                  LocalizedStringResource("request review",
+                      comment: "Search words, separated by spaces"))
         ]
-        items.append(.init(.permissions, "paste", "Paste into active app", "Managed by CopyFrost", "auto-paste automatic delivery copy"))
+        items.append(.init(.permissions, "paste", "Paste into active app", "Managed by CopyFrost",
+                           LocalizedStringResource("auto-paste automatic delivery copy",
+                               comment: "Search words, separated by spaces")))
         items += [
-            .init(.permissions, "folders", "Save to File folder access", "Save to File", "destination choose folder grant"),
-            .init(.permissions, "managed", "Managed by CopyFrost", "Managed by CopyFrost", "capture images watch folders ignored apps launch login authenticate protected items",
+            .init(.permissions, "folders", "Save to File folder access", "Save to File",
+                  LocalizedStringResource("destination choose folder grant",
+                      comment: "Search words, separated by spaces")),
+            .init(.permissions, "managed", "Managed by CopyFrost", "Managed by CopyFrost",
+                  LocalizedStringResource("capture images watch folders ignored apps launch login authenticate protected items",
+                      comment: "Search words, separated by spaces"),
                   synonyms: ["Watched folders", "for"]),
-            .init(.permissions, "protections", "App protections", "App protections", "sandbox encryption history encrypted",
+            .init(.permissions, "protections", "App protections", "App protections",
+                  LocalizedStringResource("sandbox encryption history encrypted",
+                      comment: "Search words, separated by spaces"),
                   synonyms: ["on this Mac"])
         ]
         return items
@@ -190,13 +349,20 @@ struct SettingsSearch {
 
     private static let debugMark = ""
 
-    private static var filterTerms: [String] {
-        var terms = ["Custom filters", "Restore my choices", "order", "pin", "test"]
+    private static var filterTerms: [LocalizedStringResource] {
+        var terms: [LocalizedStringResource] = ["Custom filters", "Restore my choices", "order", "pin", "test"]
         return terms
     }
 
-    private static var customTerms: String {
-        "recipe steps rules edit test"
+    private static var customTerms: LocalizedStringResource {
+        LocalizedStringResource("recipe steps rules edit test", comment: "Search words, separated by spaces")
+    }
+
+    /// The shown text, and in another language the English one too, because many people type the English term.
+    static func forms(_ text: LocalizedStringResource?) -> [String] {
+        guard let text else { return [] }
+        let shown = String(localized: text)
+        return shown == text.key ? [shown] : [shown, text.key]
     }
 
     private static func folded(_ text: String) -> String {
@@ -242,7 +408,7 @@ struct SettingsSearch {
             }
             if useWords ? matchesAll(item.titleWords) : item.titles.contains(where: matchesField) {
                 direct.append(item)
-            } else if let title = item.part?.title, folded(title) == normalized {
+            } else if item.part?.titles.contains(where: { folded($0) == normalized }) == true {
                 exactPane.append(item)
             } else if let shortcut, !pattern, !useWords || terms.count > 1 {
                 // “Paste as text” names a panel command even though all three words also occur in numbered shortcuts.
@@ -250,8 +416,8 @@ struct SettingsSearch {
                 direct.append(item)
             } else if useWords ? matchesAll(item.words) : item.fields.contains(where: matchesField) {
                 related.append(item)
-            } else if let title = item.part?.title,
-                      useWords ? matchesAll(item.words + tokens(title)) : matchesField(title) {
+            } else if let names = item.part?.titles,
+                      useWords ? matchesAll(item.words + names.flatMap(tokens)) : names.contains(where: matchesField) {
                 paneMatches.append(item)
             } else if !item.synonyms.isEmpty,
                       useWords ? matchesAll(item.wordsWithSynonyms) : item.synonyms.contains(where: matchesField) {
@@ -275,21 +441,31 @@ struct SettingsSearch {
     }
 
     // Keep CF43 sidebar keywords separate so they cannot affect setting rank.
-    private static let sectionKeywords: [SettingsSection: String] = [
-        .general: "setup guide assistant onboarding first launch news release file icon appearance save export folder destination downloads",
-        .view: "history preview layout peek strip side paste theme appearance dark light system thumbnail markdown row action density type indicator inline font size window icons button",
-        .activities: "basic workflow presets media documents ai writing design code",
-        .filters: "rules library test custom pin categories",
-        .transforms: "code steps library custom pin rules",
-        .capture: "capture clipboard proxies file references",
-        .cleanup: "delete records storage database pins filters wildcard",
-        .security: "privacy retention expiry secrets recording mask",
-        .keyboard: "shortcut save file",
-        .permissions: "accessibility folders file"
+    private static let sectionKeywords: [SettingsSection: LocalizedStringResource] = [
+        .general: LocalizedStringResource("setup guide assistant onboarding first launch news release file icon appearance save export folder destination downloads",
+            comment: "Search words, separated by spaces"),
+        .view: LocalizedStringResource("history preview layout peek strip side paste theme appearance dark light system thumbnail markdown row action density type indicator inline font size window icons button",
+            comment: "Search words, separated by spaces"),
+        .activities: LocalizedStringResource("basic workflow presets media documents ai writing design code",
+            comment: "Search words, separated by spaces"),
+        .filters: LocalizedStringResource("rules library test custom pin categories",
+            comment: "Search words, separated by spaces"),
+        .transforms: LocalizedStringResource("code steps library custom pin rules",
+            comment: "Search words, separated by spaces"),
+        .capture: LocalizedStringResource("capture clipboard proxies file references",
+            comment: "Search words, separated by spaces"),
+        .cleanup: LocalizedStringResource("delete records storage database pins filters wildcard",
+            comment: "Search words, separated by spaces"),
+        .security: LocalizedStringResource("privacy retention expiry secrets recording mask",
+            comment: "Search words, separated by spaces"),
+        .keyboard: LocalizedStringResource("shortcut save file",
+            comment: "Search words, separated by spaces"),
+        .permissions: LocalizedStringResource("accessibility folders file",
+            comment: "Search words, separated by spaces")
     ]
 
-    private static func keywords(_ section: SettingsSection) -> String {
-        return sectionKeywords[section] ?? ""
+    private static func keywords(_ section: SettingsSection) -> [String] {
+        return sectionKeywords[section].map(forms) ?? [""]
     }
 
     private static func sidebarSections(_ text: String, results: [Item],
@@ -306,11 +482,12 @@ struct SettingsSearch {
             if represented.contains(section) { return true }
             guard available.contains(section) else { return false }
             let keywords = Self.keywords(section)
+            let titles = forms(section.name)
             if let matcher {
-                return matcher.matches(section.title)
-                    || keywords.split(separator: " ").contains { matcher.matches(String($0)) }
+                return titles.contains { matcher.matches($0) }
+                    || keywords.flatMap { $0.split(separator: " ") }.contains { matcher.matches(String($0)) }
             }
-            return folded(section.title + " " + keywords).contains(normalized)
+            return titles.contains { title in keywords.contains { folded(title + " " + $0).contains(normalized) } }
         }
     }
 
@@ -412,7 +589,8 @@ struct SettingsSearchBar: View {
                 .buttonStyle(.plain)
                 .focused($clearFocused)
                 .focusEffectDisabled()
-                .accessibilityLabel("Clear search")
+                .accessibilityLabel(String(localized: "clear.search", defaultValue: "Clear search",
+                                           comment: "Button that empties the search field"))
                 .accessibilityIdentifier("settings.search.clear")
             }
         }
@@ -494,7 +672,7 @@ private struct SettingsQueryField: NSViewRepresentable {
         field.focusRingType = .none
         field.font = .systemFont(ofSize: 12.5)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        field.setAccessibilityLabel("Search settings")
+        field.setAccessibilityLabel(String(localized: "Search settings"))
         field.setAccessibilityIdentifier("settings.search")
         return field
     }
@@ -502,7 +680,8 @@ private struct SettingsQueryField: NSViewRepresentable {
     func updateNSView(_ field: Field, context: Context) {
         field.actions = self
         field.placeholderAttributedString = NSAttributedString(
-            string: String(localized: "Search settings"),
+            string: String(localized: "settings.search", defaultValue: "Search settings",
+                           comment: "Placeholder of the narrow search field in Settings. Use the word for Search alone where the whole text is longer than about 18 letters"),
             attributes: [.foregroundColor: NSColor(MutedInk().resolve(in: context.environment)),
                          .font: NSFont.systemFont(ofSize: 12.5)])
         if field.stringValue != query {

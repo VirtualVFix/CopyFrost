@@ -69,13 +69,13 @@ final class TourSession: NSObject {
         case .filters: tour.onEditFilter == nil ? nil : .editFilter
         case .transforms: tour.onEditPins == nil ? nil : .editPins
         case .layout: tour.onOpenHistory == nil ? nil : .openHistory
-        case .activities, .save, .appearance: nil
+        case .save, .appearance: nil
         }
     }
 
     func isEnabled(_ action: TourAction) -> Bool {
         switch action {
-        case .back: draft.slide != .activities
+        case .back: draft.slide != .filters
         case .next: draft.slide != .appearance
         default: true
         }
@@ -172,7 +172,7 @@ struct UpdateTourView<Footnote: View>: View {
             return .handled
         }
         .sheet(isPresented: $enlarged) {
-            SetupEnlargedPreview(note: "Only changes you apply take effect.", close: { enlarged = false }) { largeSample }
+            SetupEnlargedPreview(note: String(localized: "Only changes you apply take effect."), close: { enlarged = false }) { largeSample }
         }
     }
 
@@ -199,8 +199,8 @@ struct UpdateTourView<Footnote: View>: View {
                 Text(slide.label).font(.system(size: 12.5, weight: .semibold)).padding(.bottom, 2)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                if slide == .activities || slide.library != nil {
-                    chip("Basic", label: "Use Basic", selected: draft.selected == [draft.catalog.basic.id]) {
+                if slide.library != nil {
+                    chip(String(localized: "Basic"), label: String(localized: "Use Basic"), selected: draft.selected == [draft.catalog.basic.id]) {
                         session.draft.choose(draft.catalog.basic.id)
                     }
                 }
@@ -208,7 +208,9 @@ struct UpdateTourView<Footnote: View>: View {
             .frame(minHeight: 24).padding(.bottom, 8)
             tiles.padding(2)
             if let library = slide.library {
-                chip("Custom", label: "Custom \(library.rawValue)", symbol: slide.symbol, selected: draft.selected.isEmpty) {
+                chip(String(localized: "Custom"), label: library == .filters ? String(localized: "Custom filters")
+                         : String(localized: "Custom transforms"),
+                     symbol: slide.symbol, selected: draft.selected.isEmpty) {
                     session.draft.chooseCustom()
                 }.padding(.top, 6).padding(.leading, 1)
             }
@@ -221,7 +223,7 @@ struct UpdateTourView<Footnote: View>: View {
     private var tiles: some View {
         let shown = draft.choices.filter { $0.id != draft.catalog.basic.id }
         let tones: [UInt32] = switch slide {
-        case .activities, .filters, .transforms: []
+        case .filters, .transforms: []
         case .save: [0x087ceb, 0x728096, 0x178778]
         case .layout: [0x087ceb]
         case .appearance: [0x087ceb, 0xd18a08, 0x5f5ec7]
@@ -234,7 +236,6 @@ struct UpdateTourView<Footnote: View>: View {
         }
         let columns = slide == .layout ? 2 : 3
         let height: CGFloat = switch slide {
-        case .activities: 70.5
         case .filters, .transforms: 64.5
         case .layout: 91
         case .save, .appearance: 97
@@ -269,13 +270,10 @@ struct UpdateTourView<Footnote: View>: View {
     private var summary: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack {
-                Text(draft.choice?.name ?? "Custom").font(.system(size: 13, weight: .semibold))
+                Text(draft.choice?.name ?? String(localized: "Custom")).font(.system(size: 13, weight: .semibold))
                 Spacer()
-                if slide == .activities {
-                    SettingsBadge(text: "\(draft.preview.filters.ids.count) filters · "
-                                  + "\(draft.preview.transforms.ids.count) transforms", color: .accentColor)
-                } else if let library = slide.library {
-                    SettingsBadge(text: "\(draft.preview[library].ids.count) pinned", color: .accentColor)
+                if let library = slide.library {
+                    SettingsBadge(text: library.pinned(draft.preview[library].ids.count), color: .accentColor)
                 }
             }
             .frame(minHeight: 22)
@@ -290,8 +288,8 @@ struct UpdateTourView<Footnote: View>: View {
     }
 
     private var customNote: String {
-        slide.library.flatMap { draft.current[$0].custom } == nil ? "Start with the current pins."
-            : "Your last ordered selection."
+        slide.library.flatMap { draft.current[$0].custom } == nil ? String(localized: "Start with the current pins.")
+            : String(localized: "Your last ordered selection.")
     }
 
     private var applyRow: some View {
@@ -300,7 +298,8 @@ struct UpdateTourView<Footnote: View>: View {
                 action(link, title: title(of: link)).buttonStyle(.link).font(.system(size: 12, weight: .medium))
             }
             Spacer()
-            action(session.applyAction, title: session.commit.pending ? "Applying…" : draft.applied ? "Applied" : slide.action)
+            action(session.applyAction, title: session.commit.pending ? String(localized: "Applying…")
+                   : draft.applied ? String(localized: "Applied") : slide.action)
                 .buttonStyle(ReviewButtonStyle(primary: true))
                 .disabled(draft.applied || draft.change == nil)
         }
@@ -308,16 +307,16 @@ struct UpdateTourView<Footnote: View>: View {
 
     private func title(of link: TourAction) -> String {
         switch link {
-        case .editPins: return "Edit pins…"
-        case .openHistory: return "Open History"
+        case .editPins: return String(localized: "Edit pins…")
+        case .openHistory: return String(localized: "Open History")
         default:
-            return "Manage filters…"
+            return String(localized: "Manage filters…")
         }
     }
 
     private var pager: some View {
         HStack(spacing: 2) {
-            chevron(.back, symbol: "chevron.left", label: "Previous slide", identifier: TourAction.back.identifier)
+            chevron(.back, symbol: "chevron.left", label: String(localized: "Previous slide"), identifier: TourAction.back.identifier)
                 .keyboardShortcut("[", modifiers: .command)
             ForEach(session.navigation, id: \.self) { command in
                 if case .go(let page) = command {
@@ -332,7 +331,7 @@ struct UpdateTourView<Footnote: View>: View {
                 }
             }
             // The footer's Next keeps "updates.next".
-            chevron(.next, symbol: "chevron.right", label: "Next slide", identifier: "updates.pager.next")
+            chevron(.next, symbol: "chevron.right", label: String(localized: "Next slide"), identifier: "updates.pager.next")
         }
     }
 
@@ -362,7 +361,7 @@ struct UpdateTourView<Footnote: View>: View {
                     .buttonStyle(ReviewButtonStyle(minWidth: 156))
                     .accessibilityIdentifier(command.identifier)
                 case .next, .done:
-                    action(command, title: command == .done ? "Done" : "Next")
+                    action(command, title: command == .done ? String(localized: "Done") : String(localized: "Next"))
                         .buttonStyle(ReviewButtonStyle(primary: true, width: 94))
                         .keyboardShortcut(.defaultAction)
                 default: EmptyView()
@@ -404,10 +403,10 @@ struct UpdateTourView<Footnote: View>: View {
 
     private var caption: String {
         switch slide {
-        case .save: return "Text export · " + draft.preview.textFormat.choice.name
+        case .save: return String(localized: "Text export") + " · " + draft.preview.textFormat.choice.name
         case .appearance:
-            let system = draft.preview.settings.appAppearance == .system ? "System · " : ""
-            return system + (dark ? "Dark" : "Light") + " appearance"
+            let system = draft.preview.settings.appAppearance == .system ? String(localized: "System") + " · " : ""
+            return system + (dark ? String(localized: "Dark appearance") : String(localized: "Light appearance"))
         default: return history.scene.title
         }
     }

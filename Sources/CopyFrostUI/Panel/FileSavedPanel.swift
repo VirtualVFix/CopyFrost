@@ -12,9 +12,9 @@ public struct FileSavedSummary: Equatable, Sendable {
     public let note: String
 
     public init(destination: URL, protected: Bool) {
-        name = protected ? "Protected copy" : destination.lastPathComponent
+        name = protected ? String(localized: "Protected copy") : destination.lastPathComponent
         let folder = FileManager.default.displayName(atPath: destination.deletingLastPathComponent().path)
-        note = "Saved in \(folder). The History record stays in place."
+        note = String(localized: "Saved in \(folder). The History record stays in place.")
     }
 }
 
@@ -120,7 +120,7 @@ public final class FileSavedPanel {
         host.safeAreaRegions = []
         let sheet = NSWindow(contentViewController: host)
         sheet.styleMask = [.titled, .fullSizeContentView]
-        sheet.title = "File saved"
+        sheet.title = String(localized: "File saved")
         sheet.titleVisibility = .hidden
         sheet.titlebarAppearsTransparent = true
         sheet.isMovableByWindowBackground = true

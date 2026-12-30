@@ -19,7 +19,7 @@
 
 CopyFrost is a clipboard history for your Mac. It lives in the menu bar, keeps what you copy and finds it again when you need it. The history stays on your Mac, its contents are encrypted, and the app makes no network connections.
 
-> **Under development.** CopyFrost isn't released yet and has no download. You can [build it yourself](docs/building.md), but it isn't ready for daily use. The history and the settings can still change between versions.
+> **Under development.** CopyFrost isn't released yet and has no download. You can [build it yourself](docs/building.md), but it isn't ready for daily use. The history and the settings can still change between versions. The [`dev` branch](https://github.com/VirtualVFix/CopyFrost/blob/dev/README.md) has more features that aren't in this version yet, and the [instructions for AI tools](https://github.com/VirtualVFix/CopyFrost/blob/dev/docs/engineering/ai-workflow.md).
 
 ## How it looks
 The menu shows your recent items. You can copy, pin, protect or delete them right there.
@@ -49,6 +49,7 @@ The pictures show the real app with made-up items.
 - **Protects secrets.** Items it recognizes as passwords or keys are hidden, and they expire after 10 minutes. Copies that a password manager marks as confidential are never saved.
 - **Changes the format.** Turn a copy into plain text, format JSON, sort lines or convert a color. The original stays as it is unless you replace it.
 - **Leaves you in charge.** Pause saving, lock the history with ⌃⌥⌘L or ignore an app.
+- **Comes in twelve languages.** English, German, Japanese, French, Spanish, Simplified and Traditional Chinese, Korean, Russian, Italian, Portuguese (Brazil) and Dutch.
 
 ## Quick start
 1. Start CopyFrost and go through the setup, or choose **Skip setup**. Nothing is saved before that.

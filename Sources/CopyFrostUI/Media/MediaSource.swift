@@ -61,7 +61,7 @@ final class MediaSource: @unchecked Sendable {
             self.uti = uti
             ext = PasteboardUTI.fileExtension(forUTI: uti) ?? ""
             metadata = MediaMetadata(fileName: nil, byteCount: data.count,
-                                     format: ext.isEmpty ? "Media" : ext.uppercased())
+                                     format: ext.isEmpty ? String(localized: "Media") : ext.uppercased())
             reference = nil
             lease = nil
             bytes = data
@@ -85,7 +85,7 @@ final class MediaSource: @unchecked Sendable {
         ext = url.pathExtension.lowercased()
         uti = UTType(filenameExtension: ext)?.identifier ?? "public.data"
         metadata = MediaMetadata(fileName: url.lastPathComponent, byteCount: count,
-                                 format: ext.isEmpty ? "File" : ext.uppercased())
+                                 format: ext.isEmpty ? String(localized: "File") : ext.uppercased())
     }
 
     private static func verifiedSize(_ handle: FileHandle, lease: FilePreviewAccess) -> Int? {

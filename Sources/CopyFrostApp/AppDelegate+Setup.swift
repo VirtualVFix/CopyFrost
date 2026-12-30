@@ -163,7 +163,7 @@ extension AppDelegate {
             }
         }
         if proposed.weakensProtection(from: prior) {
-            guard await SystemAuthGate().authenticate(reason: "change your clipboard protection") else { return false }
+            guard await SystemAuthGate().authenticate(reason: String(localized: "change your clipboard protection")) else { return false }
         }
         guard canContinue() else { return false }
 
@@ -183,10 +183,12 @@ extension AppDelegate {
                 defer { scheduleCaptureTransition(rebaseline: true) }
                 removed = try await store.enforceCapacity(confirming: plan, ifCurrent: allowed)
             } catch ClipStore.ClearFailure.historyChanged {
-                await reportFailure(Self.staleLimitMessage)
+                await reportFailure(localized: Self.staleLimitMessage)
                 return false
             } catch {
-                if let remedy = await store.damagedRecordRemedy(for: error) { await reportFailure(remedy) }
+                if let remedy = await store.damagedRecordRemedy(for: error) {
+                    await reportFailure(remedy, logged: Self.damagedRecordsLog)
+                }
                 return false
             }
         }
@@ -201,7 +203,7 @@ extension AppDelegate {
                 }
                 await afterRemoval(removed)
                 if !blocked() && !Task.isCancelled {
-                    await reportFailure("The confirmed History cleanup finished. Review the other setup choices before applying them.")
+                    await reportFailure(localized: "The confirmed History cleanup finished. Review the other setup choices before applying them.")
                 }
             }
             return false

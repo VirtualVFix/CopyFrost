@@ -211,4 +211,64 @@ final class SampleHistoryTests: XCTestCase {
         XCTAssertEqual(host.accessibilityChildren()?.count, 0)
     }
 }
+
+/// The view a still picture holds, to lay it out again where accessibility can read it.
+@MainActor private protocol Rehostable { var picture: AnyView { get } }
+
+extension StillPicture.Host: Rehostable {
+    fileprivate var picture: AnyView { AnyView(rootView) }
+}
+
+@objc private protocol PictureElement {
+    @objc optional func accessibilityChildren() -> [Any]?
+    @objc optional func accessibilityLabel() -> String?
+    @objc optional func accessibilityValue() -> Any?
+    @objc optional func accessibilityFrame() -> NSRect
+}
+
+extension SampleHistoryTests {
+    /// The width of the open Transform menu. Its right edge stands 13 points inside the window, and the text
+    /// of its last line starts 39 points after its left edge.
+    @MainActor private func menuWidth(transform name: String) throws -> CGFloat {
+        func held(_ view: NSView) -> (any Rehostable)? {
+            (view as? any Rehostable) ?? view.subviews.lazy.compactMap { held($0) }.first
+        }
+        let catalog = PaperNestCatalog.make(available: TransformConfig.empty.availableTransforms())
+        let own = SetupChoice(id: "long", name: name, description: name, symbol: "star", sample: name, isCustom: true)
+        let choices = SetupCatalog(basic: catalog.basic, activities: catalog.activities, filters: catalog.filters,
+                                   transforms: catalog.transforms + [own])
+        var snapshot = SetupSnapshot(settings: .default, activities: [], filters: .init(ids: []),
+                                     transforms: .init(ids: []))
+        snapshot.select([], catalog: choices)
+        snapshot.transforms = .init(ids: ["long"])
+        let shown = SampleHistoryScene(snapshot, catalog: choices, subject: .transforms(nil), activity: "basic")
+        XCTAssertEqual(shown.menu?.map(\.name), [name])
+
+        let size = SetupSampleWindow.size
+        let still = LaidOutView(SampleHistory(snapshot: snapshot, scene: shown, canPaste: true), size: size)
+        defer { still.close() }
+        let view = LaidOutView(try XCTUnwrap(held(still.host)).picture, size: size)
+        defer { view.close() }
+
+        var queue: [AnyObject] = [view.host], seen: Set<ObjectIdentifier> = [], lines: [NSRect] = []
+        while let next = queue.popLast() {
+            guard seen.insert(ObjectIdentifier(next)).inserted else { continue }
+            let element = unsafeBitCast(next, to: PictureElement.self)
+            let text = (element.accessibilityValue?() ?? nil) as? String ?? element.accessibilityLabel?() ?? nil
+            if text == "Switch set…", let frame = element.accessibilityFrame?() { lines.append(frame) }
+            queue += (element.accessibilityChildren?() ?? nil)?.map { $0 as AnyObject } ?? []
+        }
+        XCTAssertEqual(lines.count, 1)
+        let window = try XCTUnwrap(view.host.window).frame
+        return window.maxX + 26 - (try XCTUnwrap(lines.first)).minX
+    }
+
+    @MainActor func testTheTransformMenuKeepsItsWidthAndGrowsOnlyToItsLimit() throws {
+        let enhanced = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
+        NSApplication.shared.accessibilitySetValue(true, forAttribute: enhanced)
+        defer { NSApplication.shared.accessibilitySetValue(false, forAttribute: enhanced) }
+        XCTAssertEqual(try menuWidth(transform: "Sign as Casey"), 262, accuracy: 1.5)
+        XCTAssertEqual(try menuWidth(transform: String(repeating: "n", count: 80)), 352, accuracy: 1.5)
+    }
+}
 #endif

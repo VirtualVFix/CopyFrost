@@ -50,9 +50,12 @@ let package = Package(
             name: "CopyFrostApp",
             dependencies: ["CopyFrostCore", "CopyFrostUI"],
             path: "Sources/CopyFrostApp",
-            exclude: ["Resources/Info.plist", "Resources/CopyFrost.entitlements", "Resources/PrivacyInfo.xcprivacy"],
+            exclude: ["Resources/Info.plist", "Resources/CopyFrost.entitlements", "Resources/PrivacyInfo.xcprivacy",
+                      "Resources/InfoPlist.xcstrings"],
             resources: [
-                .process("Resources/Assets.xcassets")
+                .process("Resources/Assets.xcassets"),
+                // All translations. Only Xcode compiles it, so `swift run` and the package tests show English.
+                .process("Resources/Localizable.xcstrings")
             ]
         ),
         // The interpreter belongs to the standalone XPC service. Only its unit tests link it here.

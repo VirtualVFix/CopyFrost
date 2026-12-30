@@ -12,24 +12,24 @@ enum TransformSettingsReview {
 
     var title: String {
         switch self {
-        case .restore: "Restore transform defaults?"
-        case .delete: "Delete transform?"
+        case .restore: String(localized: "Restore transform defaults?")
+        case .delete: String(localized: "Delete transform?")
         }
     }
 
     var message: String {
         switch self {
         case .restore:
-            "This removes all source app rules, turns on all built-in transforms and turns off your custom recipes without deleting them. It also resets formatting options and turns off “Restore layout on copy” for Terminal."
+            String(localized: "This removes all source app rules, turns on all built-in transforms and turns off your custom recipes without deleting them. It also resets formatting options and turns off “Restore layout on copy” for Terminal.")
         case .delete:
-            "This also removes its source app rules and any pin in your Custom transform list."
+            String(localized: "This also removes its source app rules and any pin in your Custom transform list.")
         }
     }
 
     var action: String {
         switch self {
-        case .restore: "Restore defaults"
-        case .delete: "Delete"
+        case .restore: String(localized: "Restore defaults")
+        case .delete: String(localized: "Delete")
         }
     }
 
@@ -144,13 +144,13 @@ public struct TransformsSettingsPane: View {
     }
 
     static func builtinsNote(repeatKey: String?) -> String {
-        let note = "Turn off a transform to hide it and pause its rules."
+        let note = String(localized: "Turn off a transform to hide it and pause its rules.")
         guard let repeatKey else { return note }
-        return note + " Use \(repeatKey) to repeat your last successful transform."
+        return [note, String(localized: "Use \(repeatKey) to repeat your last successful transform.")].asSentences
     }
 
     private var builtins: some View {
-        SettingsGroup("In the Transform menu", note: Self.builtinsNote(repeatKey: repeatKey), compact: true) {
+        SettingsGroup(String(localized: "In the Transform menu"), note: Self.builtinsNote(repeatKey: repeatKey), compact: true) {
             // Keep the text actions together in Settings. The active preset controls menu order.
             builtinRows(BuiltinTransform.basic.filter { $0 != .colorFormat } + [.colorFormat])
             DisclosureGroup("More built-in transforms") {
@@ -185,7 +185,7 @@ public struct TransformsSettingsPane: View {
     private static let customNote: String? = nil
 
     private var custom: some View {
-        SettingsGroup("My transforms", note: Self.customNote) {
+        SettingsGroup(String(localized: "My transforms"), note: Self.customNote) {
             ForEach(config.recipes) { recipe in
                 SettingsRow(recipe.name) {
                     if TransformEditorSession.allows(recipe.mode) {
@@ -216,29 +216,32 @@ public struct TransformsSettingsPane: View {
 
     private var terminal: some View {
         let disabled = config.disabledBuiltins.contains(BuiltinTransform.terminalLayout.id)
-        return SettingsGroup("Terminal copies", note: disabled
-            ? "Enable Restore terminal layout in the Transform menu first."
-            : "Separate list items, indent wrapped text and keep URLs intact. Missing breaks are estimated. The system clipboard stays unchanged.") {
-            SettingsSwitch("Restore layout on copy", note: "For new plain text from Terminal. Skip secrets, code and commands.",
+        return SettingsGroup(String(localized: "Terminal copies"), note: disabled
+            ? String(localized: "Enable Restore terminal layout in the Transform menu first.")
+            : String(localized: "Separate list items, indent wrapped text and keep URLs intact. Missing breaks are estimated. The system clipboard stays unchanged.")) {
+            SettingsSwitch(String(localized: "Restore layout on copy"),
+                           note: String(localized: "For new plain text from Terminal. Skip secrets, code and commands."),
                            isOn: $config.restoreTerminalOnCopy)
                 .disabled(disabled)
                 .accessibilityIdentifier("transforms.terminal.auto")
-            SettingsRow("Line width") {
+            SettingsRow(String(localized: "Line width")) {
                 TerminalWidthPicker(width: $config.options.terminalWidth)
             }
-            SettingsRow("Sample output") {
+            SettingsRow(String(localized: "Sample output")) {
                 Button("Simulate Terminal copy") { showingSample.toggle() }
                     .buttonStyle(ReviewButtonStyle(compact: true))
                     .accessibilityIdentifier("transforms.terminal.simulate")
             }
             if showingSample {
-                let sample = "To do: 1. Review the list. 2. Open https://example.invalid/reference for more information."
+                let address = "https://example.invalid/reference"
+                let sample = String(localized: "To do: 1. Review the list. 2. Open \(address) for more information.",
+                                    comment: "Made-up sample text. Keep line breaks, tabs and markers.")
                 let output = config.restoredTerminalText(sample, sourceBundleID: "com.apple.Terminal") ?? sample
                 TransformPreviewText(text: output, maxHeight: 138, terminal: true)
                     .accessibilityIdentifier("transforms.terminal.sample")
             }
             if let onReviewTerminal {
-                SettingsRow("Existing item", note: "Compare both versions before replacing stored text.") {
+                SettingsRow(String(localized: "Existing item"), note: String(localized: "Compare both versions before replacing stored text.")) {
                     Button("Review & replace…", action: onReviewTerminal)
                         .buttonStyle(ReviewButtonStyle(compact: true))
                         .disabled(disabled)
@@ -249,14 +252,14 @@ public struct TransformsSettingsPane: View {
     }
 
     private var color: some View {
-        SettingsGroup("Color format", note: "CMYK uses an approximate conversion without a printer profile. The color preview lets you change the format for one item.") {
-            SettingsRow("Default output") {
-                ColorFormatPicker(format: $config.options.colorFormat, title: "Default output",
+        SettingsGroup(String(localized: "Color format"), note: String(localized: "CMYK uses an approximate conversion without a printer profile. The color preview lets you change the format for one item.")) {
+            SettingsRow(String(localized: "Default output")) {
+                ColorFormatPicker(format: $config.options.colorFormat, title: String(localized: "Default output"),
                                   height: 25, fill: \.chrome)
             }
             HStack(spacing: 9.5) {
                 TransformSwatch(source: "#0A84FF")
-                Text("#0A84FF")
+                Text(verbatim: "#0A84FF")
                 Spacer()
                 Text(verbatim: (try? config.options.colorFormat.convert("#0A84FF")) ?? "")
                     .font(.system(size: 11.5, design: .monospaced))
@@ -266,28 +269,30 @@ public struct TransformsSettingsPane: View {
 
     private var examples: some View {
         let sample = Self.sample(for: example)
-        return SettingsGroup("Built-in examples", note: "Examples use sample text. The original clip stays unchanged.") {
-            SettingsRow("Sample") {
-                MenuField("Preview transform", selection: $example,
+        return SettingsGroup(String(localized: "Built-in examples"),
+                             note: String(localized: "Examples use sample text. The original clip stays unchanged.")) {
+            SettingsRow(String(localized: "Sample")) {
+                MenuField(String(localized: "Preview transform"), selection: $example,
                           choices: BuiltinTransform.allCases.map { ($0, $0.title) }, height: 25, fill: \.chrome)
                     .fixedSize().accessibilityIdentifier("transforms.example")
             }
             if example == .jsonPretty {
-                SettingsRow("Indentation") {
-                    MenuField("JSON indentation", selection: $config.options.jsonIndent,
-                              choices: JSONIndent.allCases.map { ($0, $0.rawValue) }, height: 25, fill: \.chrome)
+                SettingsRow(String(localized: "Indentation")) {
+                    MenuField(String(localized: "JSON indentation"), selection: $config.options.jsonIndent,
+                              choices: JSONIndent.allCases.map { ($0, $0.title) }, height: 25, fill: \.chrome)
                         .fixedSize().accessibilityIdentifier("transforms.indent")
                 }
             } else if example == .trimWhitespace {
-                SettingsRow("Collapse repeated spaces") {
+                SettingsRow(String(localized: "Collapse repeated spaces")) {
                     Toggle("Collapse spaces and tabs", isOn: $config.options.collapseWhitespace)
                         .labelsHidden().accessibilityIdentifier("transforms.collapse")
                 }
             }
             VStack(spacing: 0) {
-                exampleText("Original", text: sample.replacingOccurrences(of: "\u{1B}", with: #"\u001B"#))
+                exampleText(String(localized: "Original"), text: sample.replacingOccurrences(of: "\u{1B}", with: #"\u001B"#))
                 Divider()
-                exampleText("Result", text: (try? example.apply(sample, options: config.options)) ?? "No valid result",
+                exampleText(String(localized: "Result"),
+                            text: (try? example.apply(sample, options: config.options)) ?? String(localized: "No valid result"),
                             tint: palette.link)
                     .background(palette.preview)
             }
@@ -311,44 +316,47 @@ public struct TransformsSettingsPane: View {
 
     static func sample(for example: BuiltinTransform) -> String {
         switch example {
-        case .terminalLayout: "- Done. Reviewed the design. - Next. Verify the menu and shortcuts."
+        case .terminalLayout: String(localized: "- Done. Reviewed the design. - Next. Verify the menu and shortcuts.", comment: "Made-up sample text. Keep line breaks, tabs and markers.")
         case .trimWhitespace: "  Meet   at  noon.  "
         case .stripRichText, .base64Encode: "CopyFrost"
-        case .straightQuotes: "“A fresh start”"
+        case .straightQuotes: "“" + String(localized: "A fresh start", comment: "Made-up sample text. Keep line breaks, tabs and markers.") + "”"
         case .jsonPretty: #"{"tabs":3,"view":"list"}"#
         case .jsonMinify: "{\n  \"tabs\": 3,\n  \"view\": \"list\"\n}"
         case .base64Decode: "Q29weUZyb3N0"
         case .urlDecode: "Field%20notes%20%26%20ideas"
         case .colorFormat, .cssToken: "#0A84FF"
         case .fence: "let open = true"
-        case .ansi: "\u{1B}[32mBuild succeeded\u{1B}[0m"
-        case .prompt: "Prompt: Summarize\n## Format\nThree points"
-        case .context: "Harbor notes"
-        case .extract: "Sample\n~~~swift\nlet open = true\n~~~"
-        case .cleanmd: "## Review **captions**"
-        case .unwrap: "Check the first\nclip today."
-        case .hyphens: "sub-\ntitles"
-        case .bullets: "Intro\nCredits"
-        case .quote: "Review at noon"
+        case .ansi: "\u{1B}[32m" + String(localized: "Build succeeded", comment: "Made-up sample text. Keep line breaks, tabs and markers.") + "\u{1B}[0m"
+        case .prompt: String(localized: "Prompt: Summarize\n## Format\nThree points", comment: "Made-up sample text. Keep line breaks, tabs and markers.")
+        case .context: String(localized: "Harbor notes", comment: "Made-up sample text. Keep line breaks, tabs and markers.")
+        case .extract: String(localized: "Sample", comment: "Made-up sample text. Keep line breaks, tabs and markers.") + "\n~~~swift\nlet open = true\n~~~"
+        case .cleanmd: String(localized: "## Review **captions**", comment: "Made-up sample text. Keep line breaks, tabs and markers.")
+        case .unwrap: String(localized: "Check the first\nclip today.", comment: "Made-up sample text. Keep line breaks, tabs and markers.")
+        case .hyphens: String(localized: "sub-\ntitles", comment: "Made-up sample text. Keep line breaks, tabs and markers.")
+        case .bullets: String(localized: "Intro\nCredits", comment: "Made-up sample text. Keep line breaks, tabs and markers.")
+        case .quote: String(localized: "Review at noon", comment: "Made-up sample text. Keep line breaks, tabs and markers.")
         case .linkmd: "https://example.org"
-        case .cite: "Coastlines.pdf"
-        case .dedupe, .sort: "Pier\nPier\nBay"
-        case .csv, .tablemd: "Name\tTime\nHarbor\t02:14"
-        case .imageMd: "Evening sail.jpg"
-        case .fileName: "Movies/Harbor cut.mp4"
+        case .cite: String(localized: "Coastlines.pdf", comment: "Made-up sample text. Keep line breaks, tabs and markers.")
+        case .dedupe, .sort: String(localized: "Pier\nPier\nBay", comment: "Made-up sample text. Keep line breaks, tabs and markers.")
+        case .csv, .tablemd: String(localized: "Name\tTime\nHarbor\t02:14", comment: "Made-up sample text. Keep line breaks, tabs and markers.")
+        case .imageMd: String(localized: "Evening sail.jpg", comment: "Made-up sample text. Keep line breaks, tabs and markers.")
+        case .fileName: "Movies/" + String(localized: "Harbor cut.mp4", comment: "Made-up sample text. Keep line breaks, tabs and markers.")
         case .duration: "8 seconds"
         case .timecode: "00:00:02.400"
-        case .srt: "1\n00:00:02,400 --> 00:00:04,500\nHello"
-        case .untimed, .cueList: "00:02.400 --> 00:04.500\nWelcome."
+        case .srt: "1\n00:00:02,400 --> 00:00:04,500\n" + String(localized: "Hello", comment: "Made-up sample text. Keep line breaks, tabs and markers.")
+        case .untimed, .cueList: "00:02.400 --> 00:04.500\n" + String(localized: "Welcome.", comment: "Made-up sample text. Keep line breaks, tabs and markers.")
         }
     }
 
     private var rules: some View {
         let rows = SourceAppRule.rows(in: config)
-        return SettingsGroup("Rules by source app", note: "A rule previews the result on \(pastes ? "Paste" : "Copy"). A manual choice takes priority. Secrets and items without text are skipped.") {
+        let note = pastes
+            ? String(localized: "A rule previews the result on Paste. A manual choice takes priority. Secrets and items without text are skipped.")
+            : String(localized: "A rule previews the result on Copy. A manual choice takes priority. Secrets and items without text are skipped.")
+        return SettingsGroup(String(localized: "Rules by source app"), note: note) {
             ForEach(rows) { rule in
                 SettingsRow(rule.name, note: rule.note) {
-                    MenuField(title: "Transform for " + rule.name, value: title(of: rule.transform), height: 25,
+                    MenuField(title: String(localized: "Transform for \(rule.name)"), value: title(of: rule.transform), height: 25,
                               fill: \.chrome) {
                         ForEach(config.availableTransforms(), id: \.id) { transform in
                             Button(transform.displayTitle) { config.setRule(transform.id, for: rule.id) }
@@ -357,10 +365,10 @@ public struct TransformsSettingsPane: View {
                     .fixedSize()
                     Button { config.removeRule(for: rule.id) } label: { Image(systemName: "minus.circle") }
                         .buttonStyle(ReviewIconStyle())
-                        .accessibilityLabel("Remove rule for " + rule.name)
+                        .accessibilityLabel(String(localized: "Remove rule for \(rule.name)"))
                 }
             }
-            SettingsRow(rows.isEmpty ? "No automatic rules" : "Source apps") {
+            SettingsRow(rows.isEmpty ? String(localized: "No automatic rules") : String(localized: "Source apps")) {
                 Button("+ Add rule…") { addingRule = true }
                     .buttonStyle(ReviewButtonStyle(compact: true))
                     .disabled(config.availableTransforms().isEmpty)
@@ -375,6 +383,6 @@ public struct TransformsSettingsPane: View {
     private func title(of id: TransformID) -> String {
         config.transform(withID: id)?.displayTitle
             ?? BuiltinTransform.allCases.first { $0.id == id }?.title
-            ?? config.recipes.first { $0.transformID == id }?.name ?? "Unavailable"
+            ?? config.recipes.first { $0.transformID == id }?.name ?? String(localized: "Unavailable")
     }
 }

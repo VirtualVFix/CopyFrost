@@ -28,19 +28,22 @@ extension AppDelegate {
                 modalDepth += 1
                 defer { modalDepth -= 1 }
                 let why = switch plan.origin {
-                case .manual: "You marked this item as a Secret."
-                case .automatic: "CopyFrost detected sensitive content. Move it only if this was a mistake."
-                case .legacy: "This older record has no verified original category."
+                case .manual: String(localized: "You marked this item as a Secret.")
+                case .automatic: String(localized: "CopyFrost detected sensitive content. Move it only if this was a mistake.")
+                case .legacy: String(localized: "This older record has no verified original category.")
                 }
-                let effect = "Its contents will be visible in previews and search. Pin and expiration are preserved. Authentication is required."
-                let alert = NSAlert.question("Move out of Secrets?", ["Protected item", why, effect].joined(separator: "\n\n"),
-                                             choices: ["Move…"])
+                let effect = String(localized: "Its contents will be visible in previews and search. Pin and expiration are preserved. Authentication is required.")
+                let alert = NSAlert.question(String(localized: "Move out of Secrets?"),
+                                             [String(localized: "Protected item"), why, effect].joined(separator: "\n\n"),
+                                             choices: [String(localized: "Move…")])
+                let originalMark = " · " + String(localized: "category.original", defaultValue: "Original",
+                                                  comment: "Marks the category a record had before it became a Secret")
                 let choices = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 250, height: 28))
                 for type in plan.destinations {
                     let label = CategoryFilter.allCases.first { $0.primaryType == type }?.label ?? type.rawValue.capitalized
-                    choices.addItem(withTitle: label + (plan.original == type ? " · Original" : ""))
+                    choices.addItem(withTitle: label + (plan.original == type ? originalMark : ""))
                 }
-                choices.setAccessibilityLabel("Move to category")
+                choices.setAccessibilityLabel(String(localized: "Move to category"))
                 alert.accessoryView = choices
                 // A new revision is another record. The dialog answers Cancel for it.
                 let watch = panelVM?.$rows.sink { [contentDialog] rows in
@@ -51,7 +54,7 @@ extension AppDelegate {
                       plan.destinations.indices.contains(choices.indexOfSelectedItem) else { return }
                 let destination = plan.destinations[choices.indexOfSelectedItem]
                 let changed = try await store.correctSecret(confirming: plan, destination: destination, authenticate: {
-                    await SystemAuthGate().authenticate(reason: "move this item out of Secrets")
+                    await SystemAuthGate().authenticate(reason: String(localized: "move this item out of Secrets"))
                 }, ifCurrent: current)
                 guard changed else { return }
                 panelVM?.clearMenuReveal()
@@ -62,7 +65,7 @@ extension AppDelegate {
             } catch is CancellationError {
                 return
             } catch {
-                if selected() { await reportFailure("The item could not be moved. Review its current status and try again.") }
+                if selected() { await reportFailure(localized: "The item could not be moved. Review its current status and try again.") }
             }
         }
     }
@@ -125,7 +128,7 @@ extension AppDelegate {
                                                     secretRetention: settings.categoryTTLs[.credential] ?? .minutes(10),
                                                     ifCurrent: current)
             guard saved else {
-                if current() { await reportFailure("The content changed, duplicates another item or is not valid for this type.") }
+                if current() { await reportFailure(localized: "The content changed, duplicates another item or is not valid for this type.") }
                 return false
             }
             panelVM?.refreshAfterSave(row.id, replacing: revision)
@@ -134,7 +137,7 @@ extension AppDelegate {
         } catch is CancellationError {
             return false
         } catch {
-            if current() { await reportFailure("The change could not be saved. Check the original and try again.") }
+            if current() { await reportFailure(localized: "The change could not be saved. Check the original and try again.") }
             return false
         }
     }
@@ -152,7 +155,7 @@ extension AppDelegate {
             guard let row = vm.rows.first(where: {
                 $0.sourceBundleID == "com.apple.Terminal" && $0.hasPlainText && !$0.isProtected && $0.isAvailable
             }) else {
-                await reportFailure("No eligible Terminal text is available. You can still run a test in Transforms.")
+                await reportFailure(localized: "No eligible Terminal text is available. You can still run a test in Transforms.")
                 return
             }
             vm.select(row.id)

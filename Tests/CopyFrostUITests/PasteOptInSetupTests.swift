@@ -121,4 +121,30 @@ final class PasteOptInSetupTests: XCTestCase {
                        "Copy for ⌘V")
     }
 }
+/// The title bar cuts what is wider than the holder of the label.
+extension PasteOptInSetupTests {
+    func testTheStepCountKeepsItsWholeTextInTheTitleBar() throws {
+        let window = SetupWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 560),
+                                 styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.addStepCount()
+        defer { window.close() }
+        window.orderFrontRegardless()
+        let holder = try XCTUnwrap(window.titlebarAccessoryViewControllers.first?.view)
+        let label = try XCTUnwrap(holder.subviews.first as? NSTextField)
+        XCTAssertEqual(label.accessibilityIdentifier(), "setup.stepCount")
+        for text in ["Step 3 of 7", "Passaggio 7 di 7", "Passaggio 7 di 7 della configurazione guidata", "Step 3 of 7"] {
+            window.showStepCount(text, color: .labelColor)
+            window.layoutIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+            // A text field's frame is 2 points wider on each side than what constraints place.
+            let shown = label.alignmentRect(forFrame: label.frame)
+            XCTAssertGreaterThanOrEqual(shown.width, label.intrinsicContentSize.width, text)
+            XCTAssertTrue(holder.bounds.contains(shown), "\(text): \(shown) in \(holder.bounds)")
+            let place = holder.convert(holder.bounds, to: nil)
+            XCTAssertTrue(NSRect(origin: .zero, size: window.frame.size).contains(place), "\(text): \(place)")
+        }
+        XCTAssertEqual(holder.frame.width, 100)
+    }
+}
 #endif

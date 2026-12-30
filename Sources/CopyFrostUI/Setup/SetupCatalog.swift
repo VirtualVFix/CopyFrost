@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import CopyFrostCore
+import Foundation
 
 /// Supply display metadata and synthetic examples only. A preview never evaluates a rule or recipe.
 public struct SetupChoice: Identifiable, Equatable, Sendable {
@@ -46,7 +47,14 @@ public struct SetupActivity: Identifiable, Equatable, Sendable {
 enum SetupLibrary: String, CaseIterable {
     case filters, transforms
 
-    var title: String { self == .filters ? "History filters" : "Transforms" }
+    var title: String { self == .filters ? String(localized: "History filters") : String(localized: "Transforms") }
+
+    /// Two texts, because "pinned" agrees with the noun in many languages.
+    func pinned(_ count: Int) -> String {
+        self == .filters
+            ? String(localized: "filters.pinned", defaultValue: "\(count) pinned", comment: "Number of filters that are pinned")
+            : String(localized: "transforms.pinned", defaultValue: "\(count) pinned", comment: "Number of transforms that are pinned")
+    }
 }
 
 public struct SetupCatalog: Sendable {
@@ -73,8 +81,9 @@ public struct SetupCatalog: Sendable {
                                           sample: name, matches: $0.matches, isCustom: true) : $0
             }
         }
-        return SetupCatalog(basic: basic, activities: activities, filters: hidden(filters, as: "Custom filter"),
-                            transforms: hidden(transforms, as: "Custom transform"))
+        return SetupCatalog(basic: basic, activities: activities,
+                            filters: hidden(filters, as: String(localized: "Custom filter")),
+                            transforms: hidden(transforms, as: String(localized: "Custom transform")))
     }
 
     public func activity(_ id: String) -> SetupActivity? {
@@ -174,8 +183,8 @@ public enum SetupTextFormat: String, Codable, CaseIterable, Sendable {
 
     var title: String {
         switch self {
-        case .match: "Match content"
-        case .plain: "Plain text"
+        case .match: String(localized: "Match content")
+        case .plain: String(localized: "Plain text")
         case .markdown: "Markdown"
         }
     }
@@ -203,12 +212,17 @@ public enum SetupLayout: String, Codable, CaseIterable, Sendable {
     var choice: SetupChoice {
         let info: (String, String, String)
         switch self {
-        case .side: info = ("Side preview", "sidebar.left", "Select a row to read it beside the list.")
-        case .peek: info = ("Space peek", "eye", "Click or use ↑ ↓ to expand one item at a time.")
-        case .list: info = ("List only", "list.bullet", "Press Space when you want a preview.")
-        case .strip: info = ("Quick strip", "rectangle.split.3x1", "Browse cards and press Space to peek.")
+        case .side: info = (String(localized: "Side preview"), "sidebar.left",
+                            String(localized: "Select a row to read it beside the list."))
+        case .peek: info = (String(localized: "Space peek"), "eye",
+                            String(localized: "Click or use ↑ ↓ to expand one item at a time."))
+        case .list: info = (String(localized: "List only"), "list.bullet",
+                            String(localized: "Press Space when you want a preview."))
+        case .strip: info = (String(localized: "Quick strip"), "rectangle.split.3x1",
+                             String(localized: "Browse cards and press Space to peek."))
         }
-        return SetupChoice(id: rawValue, name: info.0, description: info.2, symbol: info.1, sample: "Review notes")
+        return SetupChoice(id: rawValue, name: info.0, description: info.2, symbol: info.1,
+                           sample: String(localized: "Review notes", comment: "Made-up sample record in Setup"))
     }
 }
 

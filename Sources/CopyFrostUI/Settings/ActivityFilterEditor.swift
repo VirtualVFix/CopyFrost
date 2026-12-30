@@ -19,7 +19,7 @@ public struct ActivityFilterEditor: View {
     private let onRemove: (() -> Void)?
 
     /// `filterSet` names the set that a new filter joins.
-    public init(rule: ActivityFilterRule? = nil, existingNames: [String], filterSet: String = "Custom",
+    public init(rule: ActivityFilterRule? = nil, existingNames: [String], filterSet: String = String(localized: "Custom"),
                 onSave: @escaping (ActivityFilterRule) -> Void, onCancel: @escaping () -> Void,
                 onRemove: (() -> Void)? = nil) {
         let others = existingNames.filter { $0 != rule?.name }
@@ -34,8 +34,8 @@ public struct ActivityFilterEditor: View {
 
     /// Verbatim, because Markdown would take the backslashes away.
     static var patternHint: Text {
-        Text(verbatim: #"* matches any number of characters. ? matches one. Use \* or \? for a literal symbol. "#
-            + "Example: *review*.")
+        Text(verbatim: String(
+            localized: #"* matches any number of characters. ? matches one. Use \* or \? for a literal symbol. Example: *review*."#))
     }
 
     static let tint = Color(red: 0x32 / 255, green: 0x73 / 255, blue: 0xd9 / 255)
@@ -46,14 +46,14 @@ public struct ActivityFilterEditor: View {
                     end: results, onClose: onCancel, onRun: { draft.run() }) {
         } content: {
             EditorNameRow(name: "filter.editor", placeholder: "Name your filter", text: $draft.rule.name,
-                          example: draft.example?.rawValue ?? "Custom",
-                          issue: nameIssue ? "Choose a unique name of up to 44 characters." : nil,
+                          example: draft.example?.title ?? String(localized: "Custom"),
+                          issue: nameIssue ? String(localized: "Choose a unique name of up to 44 characters.") : nil,
                           issueID: "filter.editor.nameError", examplesID: "filter.editor.example") {
                 ForEach(ActivityFilterDraft.Example.allCases, id: \.self) { example in
-                    Button(example.rawValue) { draft.apply(example, editing: editing) }
+                    Button(example.title) { draft.apply(example, editing: editing) }
                 }
             }
-            EditorSourceHeading(name: "filter.editor", title: testingCode ? "Code" : "Conditions", limits: $showLimits)
+            EditorSourceHeading(name: "filter.editor", title: testingCode ? String(localized: "Code") : String(localized: "Conditions"), limits: $showLimits)
             conditions
             EditorTest(name: "filter.editor", sample: $draft.sample.text, onAnother: { draft.tryAnother() },
                        onRun: { draft.run() }) {
@@ -68,7 +68,7 @@ public struct ActivityFilterEditor: View {
     }
 
     private var title: String {
-        return "Edit filter"
+        return String(localized: "Edit filter")
     }
 
     private var testingCode: Bool {
@@ -77,14 +77,17 @@ public struct ActivityFilterEditor: View {
 
     @ViewBuilder private var conditions: some View {
         HStack(spacing: 8) {
-            Text("Match")
-            MenuField("Match conditions", selection: $draft.rule.logic, choices: [(.all, "all"), (.any, "any")],
-                      height: 24)
-                .frame(width: 62)
+            Text(verbatim: String(localized: "filter.match", defaultValue: "Match",
+                                  comment: "Verb in the sentence: Match all/any conditions"))
+            MenuField(String(localized: "Match conditions"), selection: $draft.rule.logic, choices: [
+                (.all, String(localized: "all", comment: "In the sentence: Match all conditions")),
+                (.any, String(localized: "any", comment: "In the sentence: Match any conditions"))
+            ], height: 24)
+                .frame(minWidth: 62).fixedSize(horizontal: true, vertical: false)
                 .accessibilityIdentifier("filter.editor.logic")
-            Text("conditions")
+            Text("conditions", comment: "Last word of the sentence: Match all/any conditions")
             Spacer(minLength: 0)
-            EditorLink(title: "Condition", symbol: "plus", size: 12, id: "filter.editor.add") {
+            EditorLink(title: String(localized: "Condition"), symbol: "plus", size: 12, id: "filter.editor.add") {
                 draft.rule.conditions.append(.init(.type, "text"))
             }
             .accessibilityLabel("Add condition")
@@ -113,7 +116,7 @@ public struct ActivityFilterEditor: View {
     private var sampleFields: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                MenuField("Sample type", selection: $draft.sample.typeID,
+                MenuField(String(localized: "Sample type"), selection: $draft.sample.typeID,
                           choices: ActivityFilterRule.types.map { ($0.id, $0.name) }, height: 25, fill: \.plate)
                     .frame(width: 79)
                     .accessibilityIdentifier("filter.editor.sample.type")
@@ -146,12 +149,12 @@ public struct ActivityFilterEditor: View {
         if let error = draft.error {
             EditorOutcome(kind: .failure, text: error, id: "filter.editor.result")
         } else if let match = draft.result {
-            EditorOutcome(kind: match ? .pass : .neutral, word: match ? "Match" : "No match",
-                          text: match ? "This sample would appear." : "This sample would stay in All.",
+            EditorOutcome(kind: match ? .pass : .neutral, word: match ? String(localized: "Match") : String(localized: "No match"),
+                          text: match ? String(localized: "This sample would appear.") : String(localized: "This sample would stay in All."),
                           id: "filter.editor.result")
         } else {
-            EditorHint(text: testingCode ? "Test the code to see a match or a non-match."
-                                         : "Test the conditions to see a match or a non-match.",
+            EditorHint(text: testingCode ? String(localized: "Test the code to see a match or a non-match.")
+                                         : String(localized: "Test the conditions to see a match or a non-match."),
                        id: "filter.editor.result")
         }
     }
@@ -174,7 +177,7 @@ public struct ActivityFilterEditor: View {
             Text(verbatim: filterSet).font(.system(size: 10.5, weight: .medium)).foregroundStyle(palette.dim)
                 .lineLimit(1).padding(.horizontal, 6).frame(height: 17)
                 .background(palette.subtle, in: RoundedRectangle(cornerRadius: 5))
-                .accessibilityLabel("Filter set " + filterSet)
+                .accessibilityLabel(String(localized: "Filter set \(filterSet)"))
                 .accessibilityIdentifier("filter.editor.set")
         }
         if let onRemove {
@@ -186,7 +189,7 @@ public struct ActivityFilterEditor: View {
         Button("Cancel", action: onCancel)
             .buttonStyle(ReviewButtonStyle(minWidth: 76)).keyboardShortcut(.cancelAction)
             .accessibilityIdentifier("filter.editor.cancel")
-        Button(editing ? "Save changes" : "Save & pin") {
+        Button(editing ? String(localized: "Save changes") : String(localized: "Save & pin")) {
             if let rule = draft.validatedRule(excluding: otherNames) { onSave(rule) }
         }
         .buttonStyle(ReviewButtonStyle(primary: true))
@@ -202,9 +205,10 @@ private struct ActivityFilterConditionRow: View {
     let remove: () -> Void
 
     private static let fields: [(value: ActivityFilterRule.Field, name: String)] = [
-        (.text, "Text"), (.startsWith, "Text starts with"), (.endsWith, "Text ends with"),
-        (.fileName, "File name"), (.type, "Type is"), (.fileExtension, "Extension"), (.app, "Source app"),
-        (.proxy, "Is a proxy"), (.pinned, "Is pinned")
+        (.text, String(localized: "Text")), (.startsWith, String(localized: "Text starts with")),
+        (.endsWith, String(localized: "Text ends with")), (.fileName, String(localized: "File name")),
+        (.type, String(localized: "Type is")), (.fileExtension, String(localized: "Extension")),
+        (.app, String(localized: "Source app")), (.proxy, String(localized: "Is a proxy")), (.pinned, String(localized: "Is pinned"))
     ]
 
     private var field: Binding<ActivityFilterRule.Field> {
@@ -220,27 +224,27 @@ private struct ActivityFilterConditionRow: View {
 
     var body: some View {
         EditorRow(index: index) {
-            MenuField("Condition \(index + 1)", selection: field, choices: Self.fields, fill: \.plate)
+            MenuField(String(localized: "Condition \((index + 1).formatted())"), selection: field, choices: Self.fields, fill: \.plate)
                 .frame(width: 150)
                 .accessibilityIdentifier("filter.editor.field.\(index)")
             Group {
                 switch condition.field {
                 case .type:
-                    MenuField("Record type", selection: $condition.value,
+                    MenuField(String(localized: "Record type"), selection: $condition.value,
                               choices: ActivityFilterRule.types.map { ($0.id, $0.name) }, fill: \.plate)
                         .frame(width: 90)
                 case .pinned, .proxy:
-                    MenuField("Condition value", selection: $condition.value,
-                              choices: [("yes", "Yes"), ("no", "No")], fill: \.plate)
+                    MenuField(String(localized: "Condition value"), selection: $condition.value,
+                              choices: [("yes", String(localized: "Yes")), ("no", String(localized: "No"))], fill: \.plate)
                         .frame(width: 90)
                 default:
                     TextField("Value", text: $condition.value).editorField(height: 27).frame(width: 251.5)
-                        .accessibilityLabel("Value \(index + 1)")
+                        .accessibilityLabel("Value \((index + 1).formatted())")
                 }
             }
             .accessibilityIdentifier("filter.editor.value.\(index)")
             Spacer(minLength: 0)
-            EditorRowButton(symbol: "xmark", title: "Remove condition", id: "filter.editor.remove.\(index)",
+            EditorRowButton(symbol: "xmark", title: String(localized: "Remove condition"), id: "filter.editor.remove.\(index)",
                             action: remove)
                 .disabled(count == 1)
         }

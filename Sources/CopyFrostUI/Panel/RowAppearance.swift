@@ -47,7 +47,7 @@ struct QuickNumberBadge: View {
     var overMedia = false
     @Environment(\.paperNestPalette) private var palette
     var body: some View {
-        Text("\(number)")
+        Text(verbatim: "\(number)")
             .font(.system(size: 11, weight: .medium, design: .monospaced))
             .foregroundStyle(overMedia ? Color.white : selected ? palette.link : palette.dim)
             .frame(width: boxed ? 18 : 15, height: boxed ? 20 : 15)

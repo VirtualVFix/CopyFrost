@@ -57,7 +57,7 @@ struct ComingSoonView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SupportHeading(symbol: page.symbol, tint: 0x387ED5, title: "Link coming soon", detail: page.detail)
+            SupportHeading(symbol: page.symbol, tint: 0x387ED5, title: String(localized: "Link coming soon"), detail: page.detail)
             SupportFooter {
                 Spacer()
                 Button("Done", action: close)

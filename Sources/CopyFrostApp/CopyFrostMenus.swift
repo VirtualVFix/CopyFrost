@@ -17,6 +17,7 @@ final class CopyFrostMenus: NSObject, NSMenuDelegate, NSMenuItemValidation {
     private let bar = NSMenu()
     private var custom: [String: NSMenuItem] = [:]
     private var installed = false
+    private static let transformMenu = NSUserInterfaceItemIdentifier("transform-text")
 
     init(owner: AppDelegate) { self.owner = owner; super.init() }
 
@@ -27,70 +28,71 @@ final class CopyFrostMenus: NSObject, NSMenuDelegate, NSMenuItemValidation {
         }
         installed = true
         let app = menu("CopyFrost")
-        add(app, "About CopyFrost", "about")
-        add(app, "What’s New", "updates")
-        add(app, "Set Up CopyFrost…", "setup")
+        add(app, String(localized: "About CopyFrost"), "about")
+        add(app, String(localized: "What’s New"), "updates")
+        add(app, String(localized: "Set Up CopyFrost…"), "setup")
         app.addItem(.separator())
-        add(app, "Settings…", "settings", key: ",")
-        let services = NSMenu(title: "Services")
-        let parent = app.addItem(withTitle: "Services", action: nil, keyEquivalent: "")
+        add(app, String(localized: "Settings…"), "settings", key: ",")
+        let services = NSMenu(title: String(localized: "Services"))
+        let parent = app.addItem(withTitle: String(localized: "Services"), action: nil, keyEquivalent: "")
         parent.submenu = services
         NSApp.servicesMenu = services
         app.addItem(.separator())
-        add(app, "Hide CopyFrost", "hide", key: "h")
+        add(app, String(localized: "Hide CopyFrost"), "hide", key: "h")
         app.addItem(.separator())
-        add(app, "Quit CopyFrost", "quit", key: "q")
+        add(app, String(localized: "Quit CopyFrost"), "quit", key: "q")
 
-        let file = menu("File")
-        add(file, "Open History", "history")
-        add(file, "Open Quick Strip", "strip")
+        let file = menu(String(localized: "menu.file", defaultValue: "File", comment: "Menu bar title"))
+        add(file, String(localized: "Open History"), "history")
+        add(file, String(localized: "Open Quick Strip"), "strip")
         file.addItem(.separator())
-        add(file, "Show in Finder", "folder")
-        add(file, "Item Details…", "details")
+        add(file, String(localized: "Show in Finder"), "folder")
+        add(file, String(localized: "Item Details…"), "details")
         file.addItem(.separator())
-        add(file, "Save to File…", "export", key: "s", modifiers: [.command, .shift])
-        add(file, "Save Changes", "save", key: "s")
+        add(file, String(localized: "Save to File…"), "export", key: "s", modifiers: [.command, .shift])
+        add(file, String(localized: "Save Changes"), "save", key: "s")
         file.addItem(.separator())
-        add(file, "Clean Up History…", "cleanup")
-        add(file, "Close Window", "close", key: "w")
+        add(file, String(localized: "Clean Up History…"), "cleanup")
+        add(file, String(localized: "Close Window"), "close", key: "w")
 
-        let edit = menu("Edit")
-        add(edit, "Undo", "undo", key: "z")
-        add(edit, "Redo", "redo", key: "z", modifiers: [.command, .shift])
+        let edit = menu(String(localized: "menu.edit", defaultValue: "Edit", comment: "Menu bar title"))
+        add(edit, String(localized: "Undo"), "undo", key: "z")
+        add(edit, String(localized: "Redo"), "redo", key: "z", modifiers: [.command, .shift])
         edit.addItem(.separator())
         for (title, action, key) in [
-            ("Cut", #selector(NSText.cut(_:)), "x"),
-            ("Copy", #selector(NSText.copy(_:)), "c"),
-            ("Paste", #selector(NSText.paste(_:)), "v"),
-            ("Select All", #selector(NSText.selectAll(_:)), "a")
+            (String(localized: "Cut"), #selector(NSText.cut(_:)), "x"),
+            (String(localized: "Copy"), #selector(NSText.copy(_:)), "c"),
+            (String(localized: "Paste"), #selector(NSText.paste(_:)), "v"),
+            (String(localized: "Select All"), #selector(NSText.selectAll(_:)), "a")
         ] { edit.addItem(withTitle: title, action: action, keyEquivalent: key) }
         edit.addItem(.separator())
-        add(edit, "Edit Item…", "edit")
-        let transforms = NSMenu(title: "Transform Text")
+        add(edit, String(localized: "Edit Item…"), "edit")
+        let transforms = NSMenu(title: String(localized: "Transform Text"))
+        transforms.identifier = Self.transformMenu
         transforms.delegate = self
-        let command = edit.addItem(withTitle: "Transform Text", action: nil, keyEquivalent: "")
+        let command = edit.addItem(withTitle: String(localized: "Transform Text"), action: nil, keyEquivalent: "")
         command.submenu = transforms
-        add(edit, AppSettings.offersAutoPaste ? "Copy Without Pasting" : "Copy", "copy")
+        add(edit, AppSettings.offersAutoPaste ? String(localized: "Copy Without Pasting") : String(localized: "Copy"), "copy")
         edit.addItem(.separator())
-        add(edit, "Find in History…", "find")
+        add(edit, String(localized: "Find in History…"), "find")
 
-        let view = menu("View")
-        add(view, "Preview Pane", "pane")
-        add(view, "Space Peek on Click", "peek")
-        add(view, "Image Thumbnails", "thumbnails")
+        let view = menu(String(localized: "menu.view", defaultValue: "View", comment: "Menu bar title"))
+        add(view, String(localized: "Preview Pane"), "pane")
+        add(view, String(localized: "Space Peek on Click"), "peek")
+        add(view, String(localized: "Image Thumbnails"), "thumbnails")
         view.addItem(.separator())
-        add(view, "Proxies Only", "proxies")
-        add(view, "View Options…", "options")
+        add(view, String(localized: "Proxies Only"), "proxies")
+        add(view, String(localized: "View Options…"), "options")
 
-        let window = menu("Window")
-        add(window, "Full History", "full")
-        add(window, "Quick Strip", "quick")
-        add(window, "Settings", "window-settings")
+        let window = menu(String(localized: "Window"))
+        add(window, String(localized: "Full History"), "full")
+        add(window, String(localized: "Quick Strip"), "quick")
+        add(window, String(localized: "Settings"), "window-settings")
         window.addItem(.separator())
-        add(window, "Restore History Size", "reset-size")
+        add(window, String(localized: "Restore History Size"), "reset-size")
         NSApp.windowsMenu = window
 
-        let help = menu("Help")
+        let help = menu(String(localized: "Help"))
         for entry in HelpMenu.entries() {
             switch entry {
             case .page(let page): add(help, entry.title, "page-" + page.rawValue)
@@ -135,12 +137,12 @@ final class CopyFrostMenus: NSObject, NSMenuDelegate, NSMenuItemValidation {
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        guard menu.title == "Transform Text", let owner else { return }
+        guard menu.identifier == Self.transformMenu, let owner else { return }
         menu.removeAllItems()
         guard let vm = owner.panelVM, let row = selected, let revision = row.revision,
               row.hasPlainText, !row.isProtected, !row.isProxy, !row.hasFileURL, row.isAvailable,
               !owner.previewController.isEditing, !owner.recording.isMasked(owner.settings) else {
-            menu.addItem(withTitle: "Select visible text", action: nil, keyEquivalent: "")
+            menu.addItem(withTitle: String(localized: "Select visible text"), action: nil, keyEquivalent: "")
             return
         }
         for item in vm.rowTextTransforms(for: row) {
@@ -148,15 +150,17 @@ final class CopyFrostMenus: NSObject, NSMenuDelegate, NSMenuItemValidation {
             action.representedObject = TransformCommand(rowID: row.id, revision: revision, choice: item.id)
             action.target = self
         }
-        if menu.items.isEmpty { menu.addItem(withTitle: "No enabled transforms", action: nil, keyEquivalent: "") }
+        if menu.items.isEmpty {
+            menu.addItem(withTitle: String(localized: "No enabled transforms"), action: nil, keyEquivalent: "")
+        }
     }
 
     func menuWillOpen(_ menu: NSMenu) {
-        if menu.title == "Transform Text" { OpenMenus.shared.menuBarShowsNames = true }
+        if menu.identifier == Self.transformMenu { OpenMenus.shared.menuBarShowsNames = true }
     }
 
     func menuDidClose(_ menu: NSMenu) {
-        if menu.title == "Transform Text" { OpenMenus.shared.menuBarShowsNames = false }
+        if menu.identifier == Self.transformMenu { OpenMenus.shared.menuBarShowsNames = false }
     }
 
     private var selected: HistoryRow? {
@@ -202,7 +206,8 @@ final class CopyFrostMenus: NSObject, NSMenuDelegate, NSMenuItemValidation {
         case "close": return owner.panel?.isKeyWindow == true || NSApp.keyWindow != nil
         case "quit", "hide": return !owner.previewController.isSaving
         case "folder":
-            item.title = row?.isProxy == true && row?.isAvailable == false ? "Locate Original…" : "Show in Finder"
+            item.title = row?.isProxy == true && row?.isAvailable == false
+                ? String(localized: "Locate Original…") : String(localized: "Show in Finder")
             return !editing && row?.isProtected == false && (row?.isProxy == true || row?.hasFileURL == true)
         case "details": return !editing && row != nil
         case "edit":
@@ -220,7 +225,7 @@ final class CopyFrostMenus: NSObject, NSMenuDelegate, NSMenuItemValidation {
                 (vm?.activeFilter == .proxies || (vm?.count(for: .proxies) ?? 0) > 0)
         case "find":
             let inSettings = owner.settingsWindow?.isKeyWindow == true
-            item.title = inSettings ? "Find in Settings…" : "Find in History…"
+            item.title = inSettings ? String(localized: "Find in Settings…") : String(localized: "Find in History…")
             return inSettings || (!editing && !owner.session.isLocked)
         case "full": item.state = history && vm?.displayMode == .full ? .on : .off
         case "quick": item.state = history && vm?.displayMode == .strip ? .on : .off

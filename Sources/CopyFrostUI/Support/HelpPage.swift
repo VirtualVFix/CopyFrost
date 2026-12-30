@@ -10,12 +10,12 @@ public enum HelpPage: String, CaseIterable, Sendable {
 
     public var menuTitle: String {
         switch self {
-        case .guide: "Getting Started"
-        case .faq: "Frequently Asked Questions"
-        case .rate: "Rate on the App Store…"
-        case .support: "Support"
-        case .privacy: "Privacy Policy"
-        case .website: "Website"
+        case .guide: String(localized: "Getting Started")
+        case .faq: String(localized: "Frequently Asked Questions")
+        case .rate: String(localized: "Rate on the App Store…")
+        case .support: String(localized: "Support")
+        case .privacy: String(localized: "Privacy Policy")
+        case .website: String(localized: "Website")
         }
     }
 
@@ -24,11 +24,11 @@ public enum HelpPage: String, CaseIterable, Sendable {
     /// Shown while the page has no address.
     var detail: String {
         switch self {
-        case .guide: "This will open the Getting Started guide on the CopyFrost website."
-        case .faq: "This will open the FAQ on the CopyFrost website."
-        case .rate: "This will open the CopyFrost app page in the App Store once the listing is available."
+        case .guide: String(localized: "This will open the Getting Started guide on the CopyFrost website.")
+        case .faq: String(localized: "This will open the FAQ on the CopyFrost website.")
+        case .rate: String(localized: "This will open the CopyFrost app page in the App Store once the listing is available.")
         case .support, .privacy: "" // Both always have an address.
-        case .website: "This will open the CopyFrost website when it is available."
+        case .website: String(localized: "This will open the CopyFrost website when it is available.")
         }
     }
 
@@ -61,8 +61,8 @@ public enum HelpMenu {
         public var title: String {
             switch self {
             case .page(let page): page.menuTitle
-            case .source: "Source Code"
-            case .about: "About CopyFrost"
+            case .source: String(localized: "Source Code")
+            case .about: String(localized: "About CopyFrost")
             case .separator: ""
             }
         }

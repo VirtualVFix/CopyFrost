@@ -36,8 +36,8 @@ struct TransformEditorSession {
     }
 
     func saveTitle(canPin: Bool) -> String {
-        if editing { return "Save changes" }
-        return canPin && draft.enabled ? "Save & pin" : "Save transform"
+        if editing { return String(localized: "Save changes") }
+        return canPin && draft.enabled ? String(localized: "Save & pin") : String(localized: "Save transform")
     }
 
     func pinCandidate(in saved: TransformConfig) -> TransformID? {
@@ -47,10 +47,10 @@ struct TransformEditorSession {
     }
 
     var status: String {
-        if runID != nil { return "Running…" }
-        if draft.output != nil { return "Passed" }
-        if errorText != nil { return "Failed" }
-        return hasRun ? "Run again" : "Not tested"
+        if runID != nil { return String(localized: "Running…") }
+        if draft.output != nil { return String(localized: "Passed") }
+        if errorText != nil { return String(localized: "Failed") }
+        return hasRun ? String(localized: "Run again") : String(localized: "Not tested")
     }
 
     var name: String {
@@ -128,7 +128,7 @@ struct TransformEditorSession {
             tested.enabled = draft.enabled
             draft = tested
         case .failure(let error):
-            errorText = (error as? TransformFailure).map { message(for: $0) } ?? "The test could not finish."
+            errorText = (error as? TransformFailure).map { message(for: $0) } ?? String(localized: "The test could not finish.")
         }
     }
 
@@ -137,12 +137,12 @@ struct TransformEditorSession {
         guard steps != nil, let line = failure.line else { return failure.presentationMessage }
         let row = draft.source.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).prefix(line)
             .filter { !$0.allSatisfy(\.isWhitespace) }.count
-        return "Step \(row) · \(failure.reason)"
+        return String(localized: "Step \(row)") + " · " + failure.shownReason
     }
 
     mutating func rejectSave() {
         invalidate()
-        errorText = "Check the name and run the test again."
+        errorText = String(localized: "Check the name and run the test again.")
     }
 
     mutating func clear() {
@@ -198,17 +198,26 @@ struct TransformExample: Equatable {
         }
     }
 
+    /// Keeps the spaces and markers of a sample out of its translation.
+    private static func framed(_ before: String, _ text: String, _ after: String = "") -> String {
+        before + text + after
+    }
+
     private static let steps: [Self] = [
-        Self(title: "Tidy heading", source: "trim()\nuppercase()",
-             sample: "  harbor light  ", counter: "  Second draft "),
-        Self(title: "Quote a line", source: "trim()\nprefix(\"> \")",
-             sample: "  A good day for sailing. ", counter: "Notes from the pier"),
-        Self(title: "Review label", source: #"replaceAll("TODO", "Review")"#,
-             sample: "TODO: Verify three saved files.", counter: "TODO: Send updated notes."),
-        Self(title: "Clean lines", source: "removeBlankLines()",
-             sample: "Harbor\n\nShore\n\nDunes", counter: "Alpha\n\nBeta")
+        Self(title: String(localized: "Tidy heading"), source: "trim()\nuppercase()",
+             sample: framed("  ", String(localized: "harbor light", comment: "Made-up sample text. Keep line breaks, tabs and markers."), "  "),
+             counter: framed("  ", String(localized: "Second draft", comment: "Made-up sample text. Keep line breaks, tabs and markers."), " ")),
+        Self(title: String(localized: "Quote a line"), source: "trim()\nprefix(\"> \")",
+             sample: framed("  ", String(localized: "A good day for sailing.", comment: "Made-up sample text. Keep line breaks, tabs and markers."), " "),
+             counter: String(localized: "Notes from the pier", comment: "Made-up sample text. Keep line breaks, tabs and markers.")),
+        Self(title: String(localized: "Review label"), source: #"replaceAll("TODO", "Review")"#,
+             sample: framed("TODO: ", String(localized: "Verify three saved files.", comment: "Made-up sample text. Keep line breaks, tabs and markers.")),
+             counter: framed("TODO: ", String(localized: "Send updated notes.", comment: "Made-up sample text. Keep line breaks, tabs and markers."))),
+        Self(title: String(localized: "Clean lines"), source: "removeBlankLines()",
+             sample: String(localized: "Harbor\n\nShore\n\nDunes", comment: "Made-up sample text. Keep line breaks, tabs and markers."),
+             counter: "Alpha\n\nBeta")
     ] + TransformColorFormat.allCases.map { format in
-        Self(title: "Color to \(format.rawValue)", source: "color(\"\(format.rawValue)\")",
+        Self(title: String(localized: "Color to \(format.rawValue)"), source: "color(\"\(format.rawValue)\")",
              sample: "#0A84FF", counter: "#FFB13A")
     }
 

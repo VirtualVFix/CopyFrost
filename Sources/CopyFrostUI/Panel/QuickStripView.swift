@@ -330,21 +330,22 @@ public struct QuickStripView: View {
                 }
             }
             if selected != nil {
-                StripHeaderLink(title: "Peek", binding: style.hints ? viewModel.settings.shortcuts[.peek].label : nil,
+                StripHeaderLink(title: String(localized: "Peek"), binding: style.hints ? viewModel.settings.shortcuts[.peek].label : nil,
                                 link: link) {
                     if !drag.blocksActivation { viewModel.togglePeek() }
                 }
-                .help(expanded ? "Collapse" : "Peek")
+                .help(expanded ? String(localized: "Collapse") : String(localized: "Peek"))
                 .accessibilityLabel("Peek")
-                .accessibilityValue(expanded ? "Expanded" : "Collapsed")
-                .accessibilityHint(expanded ? "Escape also closes the preview" : "Shows a preview of the selected item")
+                .accessibilityValue(expanded ? String(localized: "Expanded") : String(localized: "Collapsed"))
+                .accessibilityHint(expanded ? String(localized: "Escape also closes the preview")
+                    : String(localized: "Shows a preview of the selected item"))
                 .accessibilityIdentifier("strip.togglePeek")
                 .modifier(StripControlFocus())
             }
             Spacer(minLength: 0)
             StripOptionsButton(viewModel: viewModel, options: panelOptions ?? $standaloneOptions)
                 .disabled(editing)
-            StripHeaderLink(title: compact ? nil : "Full history", symbol: compact ? "list.bullet" : nil,
+            StripHeaderLink(title: compact ? nil : String(localized: "Full history"), symbol: compact ? "list.bullet" : nil,
                             binding: style.hints ? GlobalHotkey.historyLabel : nil, bindingTrails: true, link: link) {
                 // An unsaved draft asks first.
                 if previewController?.requestClose() != false { viewModel.expandToFull() }
@@ -365,20 +366,23 @@ public struct QuickStripView: View {
                 onNumberedShortcuts?()
             }
             .disabled(onNumberedShortcuts == nil || editing)
-            .help(pastes ? "Numbered paste shortcuts" : "Numbered copy shortcuts")
-            .accessibilityLabel(pastes ? "Numbered paste shortcuts" : "Numbered copy shortcuts")
+            .help(pastes ? String(localized: "Numbered paste shortcuts")
+                : String(localized: "Numbered copy shortcuts"))
+            .accessibilityLabel(pastes ? String(localized: "Numbered paste shortcuts")
+                : String(localized: "Numbered copy shortcuts"))
             .accessibilityIdentifier("strip.numberedShortcuts")
             .modifier(StripControlFocus())
             // A protected card offers delivery only while it is revealed.
             // A missing original has nothing to deliver.
             if let selected, selected.isAvailable, !selected.isProtected || viewModel.isRevealed(selected.id) {
-                StripHeaderLink(title: pastes ? "Paste" : "Copy", binding: viewModel.settings.shortcuts[.paste].label,
+                StripHeaderLink(title: pastes ? String(localized: "Paste") : String(localized: "Copy"), binding: viewModel.settings.shortcuts[.paste].label,
                                 link: link) {
                     guard !drag.blocksActivation, viewModel.permits(viewModel.actionTarget(for: selected)) else { return }
                     viewModel.pasteRow(id: selected.id, asPlainText: false)
                 }
-                .help(pastes ? "Paste selected item" : "Copy selected item")
-                .accessibilityLabel(pastes ? "Paste selected item" : "Copy selected item")
+                .help(pastes ? String(localized: "Paste selected item") : String(localized: "Copy selected item"))
+                .accessibilityLabel(pastes ? String(localized: "Paste selected item")
+                    : String(localized: "Copy selected item"))
                 .accessibilityIdentifier("strip.useSelection")
                 .modifier(StripControlFocus())
             }
@@ -520,7 +524,7 @@ public struct QuickStripView: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(before ? "Earlier items" : "More items")
+        .accessibilityLabel(before ? String(localized: "Earlier items") : String(localized: "More items"))
         .accessibilityIdentifier(before ? "strip.previous" : "strip.next")
         .modifier(StripControlFocus())
         .padding(horizontal ? .horizontal : .vertical, 2)
@@ -676,7 +680,7 @@ private struct StripNumberBadge: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 4)
-        Text("\(number)")
+        Text(verbatim: "\(number)")
             .font(.system(size: 10, design: .monospaced))
             .foregroundStyle(overMedia ? Color.white : Color.primary)
             .frame(width: 16, height: 16)
@@ -759,7 +763,7 @@ private struct StripCell: View {
     private var selected: Bool { viewModel.selectedID == row.id }
     private var revealed: Bool { viewModel.isRevealed(row.id) }
     private var masked: Bool { viewModel.isMaskedForRecording && !revealed }
-    private var proxy: String? { row.proxyLabel(masked: masked) }
+    private var proxy: String? { row.proxyLabel(masked: masked, strip: true) }
     private var thumbnail: Bool {
         row.showsThumbnail(enabled: true, masked: masked)
     }
@@ -861,8 +865,10 @@ private struct StripCell: View {
                         RoundedRectangle(cornerRadius: 6).strokeBorder(pinRing).allowsHitTesting(false)
                     }
                 }
-                .accessibilityLabel(row.isDamaged ? "Delete" : row.pinned ? "Unpin" : "Pin")
-                .help(row.isDamaged ? "Delete" : row.pinned ? "Unpin" : "Pin")
+                .accessibilityLabel(row.isDamaged ? String(localized: "Delete")
+                    : row.pinned ? String(localized: "Unpin") : String(localized: "Pin"))
+                .help(row.isDamaged ? String(localized: "Delete")
+                    : row.pinned ? String(localized: "Unpin") : String(localized: "Pin"))
             }
         }
         .padding(StripLayout.cardPadding)
@@ -882,7 +888,8 @@ private struct StripCell: View {
         // The title area takes clicks only on its own buttons.
         .overlay(alignment: .top) {
             if poster && (row.primaryType == .video || row.primaryType == .music) {
-                playButton(row.primaryType == .video ? "Play video preview" : "Open music player", target: target)
+                playButton(row.primaryType == .video ? String(localized: "Play video preview")
+                               : String(localized: "Open music player"), target: target)
                     .padding(.top, StripLayout.cardPadding + (69 - 20) / 2)
             }
         }
@@ -963,7 +970,7 @@ private struct StripCell: View {
     }
 
     private func revealButton(_ target: RowActionTarget) -> some View {
-        let title = revealed ? "Hide item" : "Reveal item"
+        let title = revealed ? String(localized: "Hide item") : String(localized: "Reveal item")
         return Button {
             if !drag.blocksActivation { viewModel.toggleReveal(target) }
         } label: {
@@ -1021,7 +1028,7 @@ private struct StripCell: View {
     }
 
     private func proxyButton(_ label: String, target: RowActionTarget) -> some View {
-        let title = row.originalUnavailable ? "Locate original…" : "Go to Folder"
+        let title = row.originalUnavailable ? String(localized: "Locate original…") : String(localized: "Go to Folder")
         return Button {
             guard !drag.blocksActivation, viewModel.permits(target) else { return }
             if row.originalUnavailable { viewModel.relinkProxy(rowID: row.id) }
@@ -1034,7 +1041,7 @@ private struct StripCell: View {
         .buttonStyle(.plain)
         .help(title)
         .accessibilityLabel(title)
-        .accessibilityValue(label)
+        .accessibilityValue(row.proxyLabel(masked: masked) ?? label)
         .accessibilityIdentifier("strip.row.proxy")
         .modifier(StripControlFocus())
     }

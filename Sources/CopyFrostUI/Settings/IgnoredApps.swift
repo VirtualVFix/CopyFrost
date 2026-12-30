@@ -36,7 +36,7 @@ struct IgnoredApp: Identifiable, Equatable {
             let known = knownNames[identifiers[0]]
             let name = known ?? CaptureTab.appDisplayName(forBundleID: key, lookup: lookup)
             return IgnoredApp(name: name, identifiers: identifiers,
-                              note: known == nil && name == key ? "Not installed" : nil)
+                              note: known == nil && name == key ? String(localized: "Not installed") : nil)
         }
         .sorted {
             let order = $0.name.localizedCaseInsensitiveCompare($1.name)

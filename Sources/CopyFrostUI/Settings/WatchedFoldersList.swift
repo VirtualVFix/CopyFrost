@@ -9,11 +9,18 @@ import AppKit
 import CopyFrostCore
 
 extension WatchedMedia {
-    /// The plural used in the folder rows, labels and the access prompt.
-    var noun: String { self == .images ? "images" : "videos" }
-
     var accessMessage: String {
-        "Choose a folder for \(noun). Grant access for new and changed \(noun) only. Existing files are skipped."
+        self == .images
+            ? String(localized: "Choose a folder for images. Grant access for new and changed images only. Existing files are skipped.")
+            : String(localized: "Choose a folder for videos. Grant access for new and changed videos only. Existing files are skipped.")
+    }
+
+    var addFolderLabel: String {
+        self == .images ? String(localized: "Add folder for images") : String(localized: "Add folder for videos")
+    }
+
+    func stopWatchingLabel(_ folder: String) -> String {
+        self == .images ? String(localized: "Stop watching \(folder) for images") : String(localized: "Stop watching \(folder) for videos")
     }
 }
 
@@ -53,11 +60,11 @@ public struct WatchedFoldersList: View {
                         settings.removeWatchedFolder(id: folder.id, from: media)
                     } label: { Image(systemName: "minus.circle") }
                         .buttonStyle(ReviewIconStyle())
-                        .accessibilityLabel("Stop watching \(folder.displayName) for \(media.noun)")
+                        .accessibilityLabel(media.stopWatchingLabel(folder.displayName))
                 }
                 Divider()
             }
-            SettingsRow(folders.isEmpty ? "No folders selected" : "Watched folders") {
+            SettingsRow(folders.isEmpty ? String(localized: "No folders selected") : String(localized: "Watched folders")) {
                 Button {
                     Task { await addFolder() }
                 } label: {
@@ -65,14 +72,14 @@ public struct WatchedFoldersList: View {
                 }
                 .buttonStyle(ReviewButtonStyle(.settingsSmall))
                 .disabled(isPickingFolder)
-                .accessibilityLabel("Add folder for \(media.noun)")
+                .accessibilityLabel(media.addFolderLabel)
                 .accessibilityIdentifier("capture.folders.\(media.rawValue).add")
             }
         }
         .question(isPresented: $grantFailed, ask: {
-            .question("Couldn’t save folder access",
-                      "Choose the folder again and check that CopyFrost has permission to read it.",
-                      cancel: "OK", choices: [])
+            .question(String(localized: "Couldn’t save folder access"),
+                      String(localized: "Choose the folder again and check that CopyFrost has permission to read it."),
+                      cancel: String(localized: "OK"), choices: [])
         }, onConfirm: {})
     }
 

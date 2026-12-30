@@ -32,9 +32,9 @@ enum StripClickChoice: CaseIterable {
 
     func title(in settings: AppSettings, allowed: Bool) -> String {
         switch self {
-        case .select: "Select only"
+        case .select: String(localized: "Select only")
         case .paste: settings.rowClickTitle(allowed: allowed)
-        case .peek: "Automatic Peek"
+        case .peek: String(localized: "Automatic Peek")
         }
     }
 }
@@ -51,10 +51,10 @@ enum HistoryLayoutChoice: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .side: "Side preview"
-        case .peek: "Space peek"
-        case .list: "List only"
-        case .strip: "Quick strip"
+        case .side: String(localized: "Side preview")
+        case .peek: String(localized: "Space peek")
+        case .list: String(localized: "List only")
+        case .strip: String(localized: "Quick strip")
         }
     }
 
@@ -69,11 +69,11 @@ enum HistoryLayoutChoice: String, CaseIterable {
 
     func settingsDescription(in settings: AppSettings, allowed: Bool = true) -> String {
         switch self {
-        case .side: "Select a row to read it beside the list."
-        case .peek: settings.pasteOnSelect ? settings.peekRestriction(allowed: allowed) :
-            "Click or use ↑ ↓ to expand one item at a time."
-        case .list: "Press \(settings.shortcuts[.peek].label) when you want a preview."
-        case .strip: "Browse cards and press \(settings.shortcuts[.peek].label) to peek."
+        case .side: String(localized: "Select a row to read it beside the list.")
+        case .peek: settings.pasteOnSelect ? settings.peekRestriction(allowed: allowed)
+            : String(localized: "Click or use ↑ ↓ to expand one item at a time.")
+        case .list: String(localized: "Press \(settings.shortcuts[.peek].label) when you want a preview.")
+        case .strip: String(localized: "Browse cards and press \(settings.shortcuts[.peek].label) to peek.")
         }
     }
 
@@ -128,10 +128,10 @@ struct HistoryLayoutChoices: View {
     private var hint: String {
         if settings.pasteOnSelect { return settings.peekRestriction(allowed: canPaste) }
         switch current {
-        case .side: return "Drag the divider to adjust the preview."
-        case .peek: return "Click a row or press \(settings.shortcuts[.peek].label) to expand or collapse it."
-        case .list: return "Use ↑ and ↓ to select an item."
-        case .strip: return "Use the arrow keys to select. \(settings.shortcuts[.peek].label) opens or closes the preview."
+        case .side: return String(localized: "Drag the divider to adjust the preview.")
+        case .peek: return String(localized: "Click a row or press \(settings.shortcuts[.peek].label) to expand or collapse it.")
+        case .list: return String(localized: "Use ↑ and ↓ to select an item.")
+        case .strip: return String(localized: "Use the arrow keys to select. \(settings.shortcuts[.peek].label) opens or closes the preview.")
         }
     }
 
@@ -383,9 +383,9 @@ struct ViewSettingsControls: View {
     private var appearanceNote: String {
         switch settings.appAppearance {
         case .system:
-            scheme == .dark ? "Follows macOS. Currently Dark." : "Follows macOS. Currently Light."
-        case .dark: "CopyFrost stays Dark when macOS changes."
-        case .light: "CopyFrost stays Light when macOS changes."
+            scheme == .dark ? String(localized: "Follows macOS. Currently Dark.") : String(localized: "Follows macOS. Currently Light.")
+        case .dark: String(localized: "CopyFrost stays Dark when macOS changes.")
+        case .light: String(localized: "CopyFrost stays Light when macOS changes.")
         }
     }
 
@@ -394,33 +394,39 @@ struct ViewSettingsControls: View {
     }
 
     var wrapSwitch: SettingsSwitch {
-        SettingsSwitch("Wrap filters", isOn: $settings.wrapFilters)
+        SettingsSwitch(String(localized: "Wrap filters"), isOn: $settings.wrapFilters)
     }
 
-    private func stylePickers(pickerWidth: CGFloat?) -> some View {
-        Group {
-            SettingsRow("Row density") {
-                MenuField("Row density", selection: $settings.rowDensity,
-                          choices: [(.compact, "Compact"), (.comfortable, "Comfortable"), (.rich, "Rich")])
-                    .frame(width: pickerWidth)
+    private func stylePickers(pickerWidth: CGFloat) -> some View {
+        let densities: [(value: RowDensity, name: String)] = [
+            (.compact, String(localized: "Compact")), (.comfortable, String(localized: "Comfortable")), (.rich, String(localized: "Rich"))
+        ]
+        let indicators: [(value: TypeIndicator, name: String)] = [
+            (.chip, String(localized: "Icon chip")), (.bar, String(localized: "Color bar")), (.none, String(localized: "None"))
+        ]
+        return Group {
+            SettingsRow(String(localized: "Row density")) {
+                MenuField(String(localized: "Row density"), selection: $settings.rowDensity,
+                          choices: densities, alsoFits: indicators.map(\.name))
+                    .popupWidth(pickerWidth)
                     .accessibilityIdentifier("view.density")
             }
-            SettingsRow("Type indicator") {
-                MenuField("Type indicator", selection: $settings.typeIndicator,
-                          choices: [(.chip, "Icon chip"), (.bar, "Color bar"), (.none, "None")])
-                    .frame(width: pickerWidth)
+            SettingsRow(String(localized: "Type indicator")) {
+                MenuField(String(localized: "Type indicator"), selection: $settings.typeIndicator,
+                          choices: indicators, alsoFits: densities.map(\.name))
+                    .popupWidth(pickerWidth)
                     .accessibilityIdentifier("view.typeIndicator")
             }
         }
     }
 
-    func appearanceRows(pickerWidth: CGFloat? = nil) -> some View {
+    func appearanceRows(pickerWidth: CGFloat) -> some View {
         Group {
             stylePickers(pickerWidth: pickerWidth)
             wrapSwitch.accessibilityIdentifier("view.wrap-filters")
-            SettingsSwitch("Image thumbnails", isOn: $settings.showImageThumbnails)
+            SettingsSwitch(String(localized: "Image thumbnails"), isOn: $settings.showImageThumbnails)
                 .accessibilityIdentifier("view.thumbnails")
-            SettingsSwitch("Inline actions", isOn: $settings.inlineActions)
+            SettingsSwitch(String(localized: "Inline actions"), isOn: $settings.inlineActions)
         }
     }
 
@@ -436,21 +442,21 @@ struct ViewSettingsControls: View {
     }
 
     @ViewBuilder private var layout: some View {
-        SettingsGroup("App appearance", compact: true) {
+        SettingsGroup(String(localized: "App appearance"), compact: true) {
             SettingsRow(appearanceNote) {
-                appearancePicker.frame(width: 181)
+                appearancePicker.frame(minWidth: 181).fixedSize(horizontal: true, vertical: false)
             }
         }
         // The design gives this single row the taller inset of a captioned one.
         .transformEnvironment(\.settingsFormSpacing) { if $0 != nil { $0 = .captioned } }
-        SettingsGroup("Open History in", note: layoutHint, compact: true) {
+        SettingsGroup(String(localized: "Open History in"), note: layoutHint, compact: true) {
             HistoryLayoutChoices(settings: $settings, canPaste: canPaste).settingsCards
                 .padding(.vertical, 5)
             if settings.quickStripMode {
                 HStack {
                     stripRows.accessibilityIdentifier("view.layout.rows")
                     Spacer(minLength: 8)
-                    SettingsSwitch("Show icons", isOn: $settings.quickStripShowsIcons)
+                    SettingsSwitch(String(localized: "Show icons"), isOn: $settings.quickStripShowsIcons)
                         .accessibilityIdentifier("view.layout.icons")
                 }
             }
@@ -465,19 +471,19 @@ struct ViewSettingsControls: View {
         }
         // The layout tiles already have ten points of inset including the compact group padding.
         .environment(\.settingsFormSpacing, nil)
-        SettingsGroup("History filters", compact: true) {
-            SettingsSwitch("Wrap filters", note: "Use multiple lines to show every filter. With this off, scroll horizontally.",
+        SettingsGroup(String(localized: "History filters"), compact: true) {
+            SettingsSwitch(String(localized: "Wrap filters"), note: String(localized: "Use multiple lines to show every filter. With this off, scroll horizontally."),
                            isOn: $settings.wrapFilters)
                 .accessibilityIdentifier("view.wrap-filters")
         }
-        .modifier(SettingsSearchDestination(heading: "History appearance"))
-        SettingsGroup("Ice Fold", compact: true) {
-            SettingsRow("Icon appearance") {
-                MenuField("Icon appearance", selection: $settings.iconAppearance,
-                          choices: [(.system, "Match app"), (.light, "Light"), (.dark, "Dark")])
+        .modifier(SettingsSearchDestination(heading: String(localized: "History appearance")))
+        SettingsGroup(String(localized: "Ice Fold"), compact: true) {
+            SettingsRow(String(localized: "Icon appearance")) {
+                MenuField(String(localized: "Icon appearance"), selection: $settings.iconAppearance,
+                          choices: [(.system, String(localized: "Match app")), (.light, String(localized: "Light")), (.dark, String(localized: "Dark"))])
                     .accessibilityIdentifier("view.iconAppearance")
             }
-            SettingsRow("Compare Light and Dark") {
+            SettingsRow(String(localized: "Compare Light and Dark")) {
                 ViewIconComparison()
             }
         }
@@ -486,14 +492,14 @@ struct ViewSettingsControls: View {
     var layoutHint: String {
         let hint: String
         switch HistoryLayoutChoice(settings) {
-        case .side: hint = "Drag the divider to adjust the preview."
-        case .peek: hint = "Click or use ↑ and ↓ to expand a row. \(settings.shortcuts[.peek].label) opens or closes it."
-        case .list: hint = "Use ↑ and ↓ to select. \(settings.shortcuts[.peek].label) opens or closes the preview."
-        case .strip: hint = "Use the arrow keys to select. \(settings.shortcuts[.peek].label) opens or closes the preview."
+        case .side: hint = String(localized: "Drag the divider to adjust the preview.")
+        case .peek: hint = String(localized: "Click or use ↑ and ↓ to expand a row. \(settings.shortcuts[.peek].label) opens or closes it.")
+        case .list: hint = String(localized: "Use ↑ and ↓ to select. \(settings.shortcuts[.peek].label) opens or closes the preview.")
+        case .strip: hint = String(localized: "Use the arrow keys to select. \(settings.shortcuts[.peek].label) opens or closes the preview.")
         }
-        if settings.quickStripMode { return hint + " " + stripClickHint }
-        let peekHelp = settings.pasteOnSelect ? " " + settings.peekRestriction(allowed: canPaste) : ""
-        return hint + " " + clickHint + peekHelp
+        if settings.quickStripMode { return [hint, stripClickHint].asSentences }
+        let peekHelp = settings.pasteOnSelect ? [settings.peekRestriction(allowed: canPaste)] : []
+        return ([hint, clickHint] + peekHelp).asSentences
     }
 
     private var pastes: Bool { settings.pastes(allowed: canPaste) }
@@ -510,13 +516,21 @@ struct ViewSettingsControls: View {
     var clickHint: String {
         let key = pasteKeyName
         if settings.pasteOnSelect {
-            return pastes
-                ? "Click or press \(key) to paste into the last app. Arrows only select."
-                : "Click or press \(key) to copy for ⌘V. Arrows only select."
+            return pressHint(key)
         }
-        return pastes
-            ? "Click to select. \(key) pastes into the last app."
-            : "Click to select. \(key) copies for ⌘V."
+        return selectHint(key)
+    }
+
+    private func pressHint(_ key: String) -> String {
+        pastes
+            ? String(localized: "Click or press \(key) to paste into the last app. Arrows only select.")
+            : String(localized: "Click or press \(key) to copy for ⌘V. Arrows only select.")
+    }
+
+    private func selectHint(_ key: String) -> String {
+        pastes
+            ? String(localized: "Click to select. \(key) pastes into the last app.")
+            : String(localized: "Click to select. \(key) copies for ⌘V.")
     }
 
     private func stripClickRow(symbol: String?) -> some View {
@@ -526,22 +540,23 @@ struct ViewSettingsControls: View {
     }
 
     func automaticPeekSwitch(note: String? = nil) -> some View {
-        SettingsSwitch("Automatic Peek", note: note, isOn: $settings.stripAutomaticPeek)
+        SettingsSwitch(String(localized: "Automatic Peek"), note: note, isOn: $settings.stripAutomaticPeek)
     }
 
     /// A sentence names the Return key, its glyph belongs on a key cap.
     private var pasteKeyName: String {
-        settings.shortcuts[.paste].label.replacingOccurrences(of: "↩", with: "Return")
+        settings.shortcuts[.paste].label.replacingOccurrences(
+            of: "↩", with: String(localized: "Return", comment: "The Return key, named in a sentence"))
     }
 
     var stripClickHint: String {
         let key = pasteKeyName
-        let delivery = pastes ? "pastes into the last app." : "copies for ⌘V."
-        if settings.stripAutomaticPeek { return "Click or use arrow keys to preview. \(key) \(delivery)" }
-        guard settings.stripPasteOnClick else { return "Click to select. \(key) \(delivery)" }
-        return pastes
-            ? "Click or press \(key) to paste into the last app. Arrows only select."
-            : "Click or press \(key) to copy for ⌘V. Arrows only select."
+        if settings.stripAutomaticPeek {
+            return pastes
+                ? String(localized: "Click or use arrow keys to preview. \(key) pastes into the last app.")
+                : String(localized: "Click or use arrow keys to preview. \(key) copies for ⌘V.")
+        }
+        return settings.stripPasteOnClick ? pressHint(key) : selectHint(key)
     }
 
     var stripAction: Binding<StripClickChoice> {
@@ -554,39 +569,40 @@ struct ViewSettingsControls: View {
     }
 
     @ViewBuilder private var rowActions: some View {
-        SettingsGroup("On row click", compact: true) {
-            actionPicker("History", selection: historyAction,
+        SettingsGroup(String(localized: "On row click"), compact: true) {
+            actionPicker(String(localized: "History"), selection: historyAction,
                          deferredTitle: settings.deferredRowClickTitle(menu: false, allowed: canPaste), id: "view.history-action")
-            SettingsRow("Quick strip") {
-                MenuField("Quick strip click action", selection: stripAction,
-                          choices: StripClickChoice.allCases.map { ($0, $0.title(in: settings, allowed: canPaste)) })
-                    .frame(width: 150)
+            SettingsRow(String(localized: "Quick strip")) {
+                MenuField(String(localized: "Quick strip click action"), selection: stripAction,
+                          choices: StripClickChoice.allCases.map { ($0, $0.title(in: settings, allowed: canPaste)) },
+                          alsoFits: clickTitles)
+                    .popupWidth(150)
                     .accessibilityIdentifier("view.strip-action")
             }
-            actionPicker("Menu", selection: $settings.menuPasteOnSelect,
+            actionPicker(String(localized: "Menu"), selection: $settings.menuPasteOnSelect,
                          deferredTitle: settings.deferredRowClickTitle(menu: true, allowed: canPaste), id: "view.menu-action")
-            SettingsSwitch("Inline actions", note: "Show eligible commands on History rows.", isOn: $settings.inlineActions)
+            SettingsSwitch(String(localized: "Inline actions"), note: String(localized: "Show eligible commands on History rows."), isOn: $settings.inlineActions)
                 .accessibilityIdentifier("view.inline")
-                .modifier(SettingsSearchDestination(heading: "History appearance"))
+                .modifier(SettingsSearchDestination(heading: String(localized: "History appearance")))
         }
-        .modifier(SettingsSearchDestination(heading: "Row actions"))
+        .modifier(SettingsSearchDestination(heading: String(localized: "Row actions")))
         ViewRowButtonControls(settings: $settings, canPaste: canPaste)
     }
 
     @ViewBuilder private var content: some View {
-        SettingsGroup("History appearance", compact: true) {
+        SettingsGroup(String(localized: "History appearance"), compact: true) {
             stylePickers(pickerWidth: 150)
-            SettingsSwitch("Image thumbnails", note: "Show images, video and PDFs at every density.",
+            SettingsSwitch(String(localized: "Image thumbnails"), note: String(localized: "Show images, video and PDFs at every density."),
                            isOn: $settings.showImageThumbnails)
                 .accessibilityIdentifier("view.thumbnails")
-            SettingsRow("Markdown", note: "View original text or a formatted preview.") {
+            SettingsRow("Markdown", note: String(localized: "View original text or a formatted preview.")) {
                 markdownPicker.accessibilityIdentifier("view.markdown")
             }
         }
-        SettingsGroup("Full History", compact: true) {
-            SettingsSwitch("Preview pane", note: "Read the selected item beside the list.", isOn: fullLayout(.side))
+        SettingsGroup(String(localized: "Full History"), compact: true) {
+            SettingsSwitch(String(localized: "Preview pane"), note: String(localized: "Read the selected item beside the list."), isOn: fullLayout(.side))
                 .accessibilityIdentifier("view.content.preview-pane")
-            SettingsSwitch("Space peek", note: peekNote, isOn: fullLayout(.peek))
+            SettingsSwitch(String(localized: "Space peek"), note: peekNote, isOn: fullLayout(.peek))
                 .disabled(settings.pasteOnSelect)
                 .accessibilityIdentifier("view.content.space-peek")
         }
@@ -595,7 +611,7 @@ struct ViewSettingsControls: View {
 
     private var peekNote: String {
         if settings.pasteOnSelect { return settings.peekRestriction(allowed: canPaste) }
-        return "Click or use ↑ and ↓ to expand a row. Without a side preview, \(settings.shortcuts[.peek].label) opens or closes it."
+        return String(localized: "Click or use ↑ and ↓ to expand a row. Without a side preview, \(settings.shortcuts[.peek].label) opens or closes it.")
     }
 
     // Changing the full list layout must leave the preferred startup mode intact.
@@ -611,35 +627,43 @@ struct ViewSettingsControls: View {
     }
 
     private var stripRows: some View {
-        MenuField("Quick strip rows", selection: $settings.quickStripRows,
-                  choices: [(1, "One row")] + (2...4).map { ($0, "Up to \($0) rows") })
+        MenuField(String(localized: "Quick strip rows"), selection: $settings.quickStripRows,
+                  choices: [(1, String(localized: "One row"))] + (2...4).map { ($0, String(localized: "Up to \($0) rows")) })
             .fixedSize()
     }
 
     @ViewBuilder private var strip: some View {
-        SettingsGroup("Quick strip", note: "Only occupied rows take space. Scroll sideways with one row and vertically with multiple rows. A faded edge indicates more items.", compact: true) {
-            SettingsSwitch("Open as Quick strip", note: "Press the History shortcut again to open the full list.",
+        SettingsGroup(String(localized: "Quick strip"),
+                      note: String(localized: "Only occupied rows take space. Scroll sideways with one row and vertically with multiple rows. A faded edge indicates more items."),
+                      compact: true) {
+            SettingsSwitch(String(localized: "Open as Quick strip"), note: String(localized: "Press the History shortcut again to open the full list."),
                            isOn: $settings.quickStripMode)
                 .accessibilityIdentifier("view.strip.open")
-            SettingsRow("Row limit") {
+            SettingsRow(String(localized: "Row limit")) {
                 stripRows.accessibilityIdentifier("view.strip.rows")
             }
             SettingsSwitch(settings.rowClickTitle(allowed: canPaste), note: stripClickHint, isOn: $settings.stripPasteOnClick)
                 .accessibilityIdentifier("view.strip.paste")
-            automaticPeekSwitch(note: "Preview a card when you click it or move to it with the arrow keys. This turns off \(settings.rowClickTitle(allowed: canPaste)).")
+            automaticPeekSwitch(note: String(localized: "Preview a card when you click it or move to it with the arrow keys. This turns off \(settings.rowClickTitle(allowed: canPaste))."))
                 .accessibilityIdentifier("view.strip.peek")
-            SettingsSwitch("Show item icons", note: "Media previews and numbers remain visible.",
+            SettingsSwitch(String(localized: "Show item icons"), note: String(localized: "Media previews and numbers remain visible."),
                            isOn: $settings.quickStripShowsIcons)
                 .accessibilityIdentifier("view.strip.icons")
         }
         ViewStripPreview(settings: settings, canPaste: canPaste, onOpenQuickStrip: onOpenQuickStrip)
     }
 
+    private var clickTitles: [String] {
+        StripClickChoice.allCases.map { $0.title(in: settings, allowed: canPaste) }
+            + [false, true].map { settings.deferredRowClickTitle(menu: $0, allowed: canPaste) }
+    }
+
     private func actionPicker(_ title: String, selection: Binding<Bool>, deferredTitle: String, id: String) -> some View {
         SettingsRow(title) {
             MenuField(title, selection: selection,
-                      choices: [(false, deferredTitle), (true, settings.rowClickTitle(allowed: canPaste))])
-                .frame(width: 150)
+                      choices: [(false, deferredTitle), (true, settings.rowClickTitle(allowed: canPaste))],
+                      alsoFits: clickTitles)
+                .popupWidth(150)
                 .accessibilityIdentifier(id)
         }
     }
@@ -667,8 +691,9 @@ struct ViewTab: View {
             ViewSettingsControls(settings: $settings, canPaste: canPaste, onOpenQuickStrip: onOpenQuickStrip)
             if part == nil || part == "font" {
                 if let onRestoreSize {
-                    SettingsGroup("Window layout", compact: true) {
-                        SettingsRow("History and preview", note: "Drag an edge of History or the preview divider. Quick strip resizes from the left or right.") {
+                    SettingsGroup(String(localized: "Window layout"), compact: true) {
+                        SettingsRow(String(localized: "History and preview"),
+                                    note: String(localized: "Drag an edge of History or the preview divider. Quick strip resizes from the left or right.")) {
                             Button("Restore size", action: onRestoreSize)
                                 .buttonStyle(ReviewButtonStyle(.settingsRow))
                                 .accessibilityIdentifier("view.restore-size")
@@ -676,8 +701,8 @@ struct ViewTab: View {
                     }
                 }
                 if let onOpenHistory {
-                    SettingsGroup("Preview", compact: true) {
-                        SettingsRow("Try the current appearance") {
+                    SettingsGroup(String(localized: "Preview"), compact: true) {
+                        SettingsRow(String(localized: "Try the current appearance")) {
                             Button("Open History", action: onOpenHistory)
                                 .buttonStyle(ReviewButtonStyle(.settingsRow))
                                 .accessibilityIdentifier("view.open-history")

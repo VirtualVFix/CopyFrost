@@ -26,16 +26,16 @@ public struct Acknowledgement: Equatable, Sendable {
 public extension Acknowledgement {
     /// The app's own GNU GPL v3 or later entry (listed first; the About "License" button focuses it).
     static let applicationLicense = Acknowledgement(
-        name: "CopyFrost", blurb: "This application",
+        name: "CopyFrost", blurb: String(localized: "This application"),
         licenseName: "GNU GPL v3 or later", licenseResource: "copyfrost-gpl"
     )
 
     /// The rendered list, in order: the app's license first, then the MIT dependencies.
     static let all: [Acknowledgement] = [
         applicationLicense,
-        Acknowledgement(name: "GRDB.swift", blurb: "Local SQLite history store",
+        Acknowledgement(name: "GRDB.swift", blurb: String(localized: "Local SQLite history store"),
                         licenseName: "MIT", licenseResource: "grdb-license"),
-        Acknowledgement(name: "KeyboardShortcuts", blurb: "Global ⌥⌘V hotkey",
+        Acknowledgement(name: "KeyboardShortcuts", blurb: String(localized: "Global ⌥⌘V hotkey"),
                         licenseName: "MIT", licenseResource: "keyboardshortcuts-license")
     ]
 }
@@ -64,6 +64,6 @@ public struct LicenseTextLoader: Sendable {
     public init() { self.init(bundle: .module) }
 
     public func text(for ack: Acknowledgement) -> String {
-        read(ack.licenseResource) ?? "License text unavailable. See \(ack.name)'s repository."
+        read(ack.licenseResource) ?? String(localized: "License text unavailable. See \(ack.name)'s repository.")
     }
 }

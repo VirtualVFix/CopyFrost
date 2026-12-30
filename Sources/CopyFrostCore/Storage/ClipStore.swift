@@ -156,6 +156,7 @@ public final class ClipStore: ClipStoring {
 
     public init(databasePath: String, crypto: CryptoBox) throws {
         var config = Configuration()
+        config.busyMode = .timeout(HistoryOpening.wait)
         config.prepareDatabase { db in
             // SQLCipher PRAGMA `key` is set here when linked against SQLCipher.
             // try db.execute(sql: "PRAGMA key = '<base64 master key>'")

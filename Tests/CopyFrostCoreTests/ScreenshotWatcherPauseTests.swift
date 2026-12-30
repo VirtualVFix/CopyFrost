@@ -26,7 +26,7 @@ final class ScreenshotWatcherPauseTests: XCTestCase {
 
         await watcher.setPaused(true)
 
-        let target = tmp.appendingPathComponent("shot-\(UUID().uuidString).png")
+        let target = tmp.appendingPathComponent("shot-\(syntheticName()).png")
         try makeFakePNG(byteCount: 1024).write(to: target, options: .atomic)
         await watcher.pumpForTesting(folderID: folder.id)
 
@@ -45,7 +45,7 @@ final class ScreenshotWatcherPauseTests: XCTestCase {
         await watcher.setPaused(true)
 
         // Appears while paused. No pump fires during the pause (nothing observes it yet).
-        let pauseEra = tmp.appendingPathComponent("paused-\(UUID().uuidString).png")
+        let pauseEra = tmp.appendingPathComponent("paused-\(syntheticName()).png")
         try makeFakePNG(byteCount: 1024).write(to: pauseEra, options: .atomic)
 
         await watcher.setPaused(false) // resume
@@ -55,7 +55,7 @@ final class ScreenshotWatcherPauseTests: XCTestCase {
         XCTAssertTrue(afterResume.isEmpty, "a file that appeared while paused must NOT be ingested on resume")
 
         // A genuine new copy after resume is captured normally: resume actually resumed.
-        let fresh = tmp.appendingPathComponent("fresh-\(UUID().uuidString).png")
+        let fresh = tmp.appendingPathComponent("fresh-\(syntheticName()).png")
         try makeFakePNG(byteCount: 2048).write(to: fresh, options: .atomic)
         await watcher.pumpForTesting(folderID: folder.id)
 
@@ -71,7 +71,7 @@ final class ScreenshotWatcherPauseTests: XCTestCase {
         let (watcher, folder, store, tmp) = try makeWatcher()
         defer { try? FileManager.default.removeItem(at: tmp) }
 
-        let target = tmp.appendingPathComponent("inflight-\(UUID().uuidString).png")
+        let target = tmp.appendingPathComponent("inflight-\(syntheticName()).png")
         try makeFakePNG(byteCount: 1024).write(to: target, options: .atomic)
 
         // Drive the event without awaiting: handleEvent enters unpaused and its child task suspends
@@ -95,7 +95,7 @@ final class ScreenshotWatcherPauseTests: XCTestCase {
         await watcher.setPaused(true)
         await watcher.setPaused(true) // idempotent second pause
 
-        let pauseEra = tmp.appendingPathComponent("paused-\(UUID().uuidString).png")
+        let pauseEra = tmp.appendingPathComponent("paused-\(syntheticName()).png")
         try makeFakePNG(byteCount: 1024).write(to: pauseEra, options: .atomic)
 
         await watcher.setPaused(false) // resume re-baselines the seen set past the pause-era file
@@ -103,7 +103,7 @@ final class ScreenshotWatcherPauseTests: XCTestCase {
         let afterResume = await store.captured
         XCTAssertTrue(afterResume.isEmpty, "a pause-era file must be dropped on resume even after a repeated pause")
 
-        let fresh = tmp.appendingPathComponent("fresh-\(UUID().uuidString).png")
+        let fresh = tmp.appendingPathComponent("fresh-\(syntheticName()).png")
         try makeFakePNG(byteCount: 2048).write(to: fresh, options: .atomic)
         await watcher.pumpForTesting(folderID: folder.id)
         let final = await store.captured
@@ -128,7 +128,7 @@ final class ScreenshotWatcherPauseTests: XCTestCase {
         await watcher.setPaused(true)
 
         // Appears while paused, sitting inside the folder we're about to make unlistable.
-        let pauseEra = tmp.appendingPathComponent("paused-\(UUID().uuidString).png")
+        let pauseEra = tmp.appendingPathComponent("paused-\(syntheticName()).png")
         try makeFakePNG(byteCount: 1024).write(to: pauseEra, options: .atomic)
 
         // Folder is unlistable exactly at resume time: chmod 000 blocks readdir for the owner too.
@@ -145,7 +145,7 @@ final class ScreenshotWatcherPauseTests: XCTestCase {
         XCTAssertTrue(afterRecovery.isEmpty, "a pause-era file must not be ingested once an unlistable-at-resume folder recovers")
 
         // A genuinely new file written after the rebaseline pump is still ingested normally.
-        let fresh = tmp.appendingPathComponent("fresh-\(UUID().uuidString).png")
+        let fresh = tmp.appendingPathComponent("fresh-\(syntheticName()).png")
         try makeFakePNG(byteCount: 2048).write(to: fresh, options: .atomic)
         await watcher.pumpForTesting(folderID: folder.id)
         let final = await store.captured
@@ -154,7 +154,7 @@ final class ScreenshotWatcherPauseTests: XCTestCase {
     }
 
     private func makeWatcher() throws -> (ScreenshotWatcher, WatchedFolder, FakeStore, URL) {
-        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("copyfrost-pause-\(UUID().uuidString)", isDirectory: true)
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("copyfrost-pause-\(syntheticName())", isDirectory: true)
         try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
         let store = FakeStore()
         let coordinator = CaptureCoordinator(

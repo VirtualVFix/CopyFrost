@@ -1,0 +1,84 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSPasteboardUsageDescription" : {
+      "comment" : "The reason macOS shows when CopyFrost asks to read the clipboard",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CopyFrost liest die Zwischenablage, um einen verschlüsselten Verlauf anzulegen. Mit ⌥⌘V kannst du darin suchen und Einträge einsetzen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CopyFrost reads the clipboard to keep an encrypted history you can search and paste with ⌥⌘V."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CopyFrost lee el portapapeles para guardar un historial cifrado. Con ⌥⌘V puedes buscar un elemento y pegarlo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CopyFrost lit le presse-papiers pour conserver un historique chiffré. Avec ⌥⌘V, vous pouvez y rechercher un élément et le coller."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CopyFrost legge gli appunti per conservare una cronologia crittografata. Con ⌥⌘V puoi cercare un elemento e incollarlo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CopyFrostは、クリップボードを読み取って暗号化した履歴を保存します。⌥⌘Vで履歴を検索してペーストできます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CopyFrost는 클립보드를 읽어 암호화된 기록을 보관합니다. ⌥⌘V를 눌러 기록을 검색하고 붙여넣을 수 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CopyFrost leest het klembord om een versleutelde geschiedenis bij te houden. Druk op ⌥⌘V om erin te zoeken en eruit te plakken."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O CopyFrost lê a Área de Transferência para manter um histórico criptografado, no qual você pode buscar e colar com ⌥⌘V."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CopyFrost читает буфер обмена, чтобы вести зашифрованную историю. Нажмите ⌥⌘V, чтобы найти в ней запись и вставить её."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CopyFrost 会读取剪贴板，以存储加密的历史记录。按 ⌥⌘V 即可搜索和粘贴。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CopyFrost 會讀取剪貼板，以儲存加密的歷史記錄。按下 ⌥⌘V 即可搜尋和貼上。"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

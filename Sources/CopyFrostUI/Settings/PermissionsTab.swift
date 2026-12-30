@@ -30,11 +30,12 @@ struct PermissionsTab: View {
         SettingsPage {
             ForEach(viewModel.sections(for: settings).filter { part == nil || part == $0.group.permissionPart }) { section in
                 SettingsGroup(section.group.title, note: section.group == .systemManaged
-                              ? "Review opens System Settings. Only macOS can grant these permissions." : nil) {
+                              ? String(localized: "Review opens System Settings. Only macOS can grant these permissions.") : nil) {
                     ForEach(section.displayRows) { row in rowView(row) }
                     if section.group == .systemManaged {
-                        permissionLine("Screen Recording", status: recordingAccess.map { $0 ? .on : .attention },
-                                       detail: "Supports detection of some recorders. CopyFrost does not save a recording.", system: true) {
+                        permissionLine(String(localized: "Screen Recording"), status: recordingAccess.map { $0 ? .on : .attention },
+                                       detail: String(localized: "Supports detection of some recorders. CopyFrost does not save a recording."),
+                                       system: true) {
                             if recordingAccess != nil, onRequestRecordingAccess != nil {
                                 Button("Request…") { recordingRequest?() }
                                     .disabled(recordingRequest == nil)
@@ -48,9 +49,10 @@ struct PermissionsTab: View {
                     }
                 }
                 if section.group == .systemManaged {
-                    SettingsGroup("Save to File") {
-                        SettingsRow("Folder access", note: "Choose a destination. Grant access to an original only when needed.") {
-                            SettingsBadge(text: "On request", color: .secondary)
+                    SettingsGroup(String(localized: "Save to File")) {
+                        SettingsRow(String(localized: "Folder access"),
+                                    note: String(localized: "Choose a destination. Grant access to an original only when needed.")) {
+                            SettingsBadge(text: String(localized: "On request"), color: .secondary)
                         }
                     }
                 }
@@ -84,7 +86,7 @@ struct PermissionsTab: View {
                         .accessibilityIdentifier("permissions.request.accessibility")
                 }
                 Button("Review…") { viewModel.openSystemSettings(for: row) }
-                    .accessibilityLabel("Review " + row.title)
+                    .accessibilityLabel(String(localized: "Review \(row.title)"))
                     .accessibilityIdentifier("permissions.review." + row.id.rawValue)
             }
         case .folderHealth:
@@ -95,7 +97,7 @@ struct PermissionsTab: View {
                     .accessibilityIdentifier("permissions.folders")
             }
         case .ignoreCount(let count):
-            SettingsRow(row.title, note: count == 1 ? "1 app" : "\(count) apps") {
+            SettingsRow(row.title, note: count == 1 ? String(localized: "1 app") : String(localized: "\(count) apps")) {
                 Button("Edit…") { SettingsView.reveal("capture.ignored") }
                     .buttonStyle(.link).fontWeight(.medium)
                     .accessibilityLabel("Edit ignored apps")
@@ -114,7 +116,7 @@ struct PermissionsTab: View {
 
     /// The switch already says on or off. Only an approval that macOS still needs adds a label.
     static func launchWarning(_ status: PermissionStatus?) -> String? {
-        status == .attention ? "Needs attention" : nil
+        status == .attention ? String(localized: "Needs attention") : nil
     }
 
     /// The line under the title counts the folders and says which list is off.
@@ -195,14 +197,17 @@ private struct StatusBadge: View {
 
     var body: some View {
         switch status {
-        case .on: SettingsBadge(text: system ? "Allowed" : "On", color: .green)
-        case .off: SettingsBadge(text: "Off", color: .secondary)
-        case .attention: SettingsBadge(text: text ?? (system ? "Access needed" : "Needs attention"), color: NoticeTone.warning(scheme))
-        case .ask: SettingsBadge(text: "Ask", color: .blue)
-        case .blocked: SettingsBadge(text: "Blocked", color: NoticeTone.warning(scheme))
-        case .unavailable: SettingsBadge(text: "Unavailable", color: .secondary)
-        case .notNeeded: SettingsBadge(text: "Not needed", color: .secondary)
-        case .info: SettingsBadge(text: "Information", color: .secondary)
+        case .on: SettingsBadge(text: system ? String(localized: "Allowed") : String(localized: "On"), color: .green)
+        case .off: SettingsBadge(text: String(localized: "Off"), color: .secondary)
+        case .attention:
+            SettingsBadge(text: text ?? (system ? String(localized: "Access needed") : String(localized: "Needs attention")),
+                          color: NoticeTone.warning(scheme))
+        case .ask:
+            SettingsBadge(text: String(localized: "Ask", comment: "Status: macOS asks before each access"), color: .blue)
+        case .blocked: SettingsBadge(text: String(localized: "Blocked"), color: NoticeTone.warning(scheme))
+        case .unavailable: SettingsBadge(text: String(localized: "Unavailable"), color: .secondary)
+        case .notNeeded: SettingsBadge(text: String(localized: "Not needed"), color: .secondary)
+        case .info: SettingsBadge(text: String(localized: "Information"), color: .secondary)
         }
     }
 }

@@ -140,19 +140,21 @@ extension AppDelegate {
                 guard permitted(), self.settings == previous, transformConfig == transforms else { return }
                 var defaults = AppSettings.reset(from: previous, awaitingSetup: session.awaitingSetup,
                                                  limitRemovesRecords: plan.removalCount > 0)
-                var effects = "Restore all preferences. Remove source rules and watched folders. Your custom transforms will be kept but turned off."
-                effects += "\n\nHistory, pins, existing deadlines, logs and macOS permissions stay unchanged."
+                var effects = String(localized: "Restore all preferences. Remove source rules and watched folders. Your custom transforms will be kept but turned off.")
+                effects += "\n\n" + String(localized: "History, pins, existing deadlines, logs and macOS permissions stay unchanged.")
                 if previous.secretMaskStyle != defaults.secretMaskStyle {
-                    effects += "\n\nMask style changes to Show tail, which can show the last three characters of protected items. macOS asks you to authenticate first."
+                    effects += "\n\n" + String(localized: "Mask style changes to Show tail, which can show the last three characters of protected items. macOS asks you to authenticate first.")
                 }
                 if plan.removalCount > 0 {
-                    effects += "\n\nYour current History size will be kept. Review the \(AppSettings.fresh.maxItems)-item limit separately in Capture."
+                    let limit = AppSettings.fresh.maxItems
+                    effects += "\n\n" + String(localized: "Your current History size will be kept. Review the \(limit)-item limit separately in Capture.")
                 }
-                let alert = NSAlert.question("Reset all settings?", effects, choices: ["Reset All Settings"],
-                                             removing: "Reset All Settings")
+                let reset = String(localized: "Reset All Settings")
+                let alert = NSAlert.question(String(localized: "Reset all settings?"), effects, choices: [reset],
+                                             removing: reset)
                 guard await ContentDialog.modal({ alert.runModal() }) == .alertSecondButtonReturn, permitted() else { return }
                 if defaults.weakensProtection(from: previous) || previous.requireTouchIDOnOpen {
-                    guard await SystemAuthGate().authenticate(reason: "reset your clipboard settings") else { return }
+                    guard await SystemAuthGate().authenticate(reason: String(localized: "reset your clipboard settings")) else { return }
                 }
                 guard permitted(), self.settings == previous, transformConfig == transforms else { return }
                 // Stop admission before the final count. Any pending insert must observe its old
@@ -172,17 +174,23 @@ extension AppDelegate {
                 refreshProtection()
             } catch {
                 let remedy = await store.damagedRecordRemedy(for: error)
-                await reportFailure(remedy ?? "History could not be checked. Your preferences were kept.")
+                if let remedy {
+                    await reportFailure(remedy, logged: Self.damagedRecordsLog)
+                } else {
+                    await reportFailure(localized: "History could not be checked. Your preferences were kept.")
+                }
             }
         }
     }
 
-    static let staleLimitMessage = "History changed. Review the limit again."
+    static let staleLimitMessage = LocalizedStringResource("History changed. Review the limit again.")
+    static let damagedRecordsLog =
+        "Damaged records can’t be read. Delete them from History or Clean Up History, then try again."
 
     /// Shows exactly which records a lower limit removes. Authentication comes first when History opens locked.
     func confirmLimit(_ plan: ClipStore.CapacityPlan, saved: Int, on parent: NSWindow?) async -> Bool {
         guard !presentationBlocked else {
-            await reportFailure("Unlock History and turn off masking to review the affected items.")
+            await reportFailure(localized: "Unlock History and turn off masking to review the affected items.")
             return false
         }
         let policy = settings
@@ -190,7 +198,7 @@ extension AppDelegate {
         let answer = await limitReview.confirm(plan, saved: saved, settings: policy, gate: SystemAuthGate(), on: parent) {
             valid() && !presentationBlocked && settings == policy
         }
-        if answer == .stale { await reportFailure(Self.staleLimitMessage) }
+        if answer == .stale { await reportFailure(localized: Self.staleLimitMessage) }
         return answer == .confirmed
     }
 
@@ -223,13 +231,17 @@ extension AppDelegate {
                 }
                 await afterRemoval(removed)
             } catch ClipStore.ClearFailure.historyChanged {
-                await reportFailure(Self.staleLimitMessage)
+                await reportFailure(localized: Self.staleLimitMessage)
             } catch is CancellationError {
                 // The store refuses the write when the session changed after the review.
-                await reportFailure(Self.staleLimitMessage)
+                await reportFailure(localized: Self.staleLimitMessage)
             } catch {
                 let remedy = await store.damagedRecordRemedy(for: error)
-                await reportFailure(remedy ?? "The new history limit could not be applied.")
+                if let remedy {
+                    await reportFailure(remedy, logged: Self.damagedRecordsLog)
+                } else {
+                    await reportFailure(localized: "The new history limit could not be applied.")
+                }
             }
         }
     }
@@ -237,14 +249,20 @@ extension AppDelegate {
     func allowRemoval(_ count: Int, protected: Bool, action: String, confirmation: String,
                       formerPin: Bool = false) async -> Bool {
         guard !session.isLocked, count > 0 else { return false }
-        let affected = count == 1 ? "one unpinned item" : "\(count.formatted()) unpinned items"
-        let effects = "This removes \(affected) from History. " +
-            (formerPin ? "The item you are unpinning will also disappear. " : "") +
-            "Other pins, original files and the clipboard are unchanged. This cannot be undone."
+        let effects = switch (count == 1, formerPin) {
+        case (true, false):
+            String(localized: "This removes one unpinned item from History. Other pins, original files and the clipboard are unchanged. This cannot be undone.")
+        case (true, true):
+            String(localized: "This removes one unpinned item from History. The item you are unpinning will also disappear. Other pins, original files and the clipboard are unchanged. This cannot be undone.")
+        case (false, false):
+            String(localized: "This removes \(count) unpinned items from History. Other pins, original files and the clipboard are unchanged. This cannot be undone.")
+        case (false, true):
+            String(localized: "This removes \(count) unpinned items from History. The item you are unpinning will also disappear. Other pins, original files and the clipboard are unchanged. This cannot be undone.")
+        }
         let alert = NSAlert.question(action, effects, choices: [confirmation], removing: confirmation)
         guard await ContentDialog.modal({ alert.runModal() }) == .alertSecondButtonReturn, !session.isLocked else { return false }
         if settings.requireTouchIDOnOpen || (protected && settings.requireTouchIDForCredentials) {
-            return await SystemAuthGate().authenticate(reason: "remove items from clipboard history")
+            return await SystemAuthGate().authenticate(reason: String(localized: "remove items from clipboard history"))
         }
         return true
     }

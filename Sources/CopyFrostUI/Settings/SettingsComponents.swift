@@ -488,27 +488,27 @@ struct SettingsChoice<Value: Hashable & Sendable>: Sendable {
 
 enum SettingsChoices {
     static let delivery: [SettingsChoice<Bool>] = [
-        .init(value: true, identifier: "general.delivery.paste", title: "Paste into active app",
-              note: "Send Paste actions to the previous app. Requires Accessibility. If unavailable, press ⌘V after copying."),
-        .init(value: false, identifier: "general.delivery.copy", title: "Copy to the clipboard",
-              note: "I’ll press ⌘V myself.")
+        .init(value: true, identifier: "general.delivery.paste", title: String(localized: "Paste into active app"),
+              note: String(localized: "Send Paste actions to the previous app. Requires Accessibility. If unavailable, press ⌘V after copying.")),
+        .init(value: false, identifier: "general.delivery.copy", title: String(localized: "Copy to the clipboard"),
+              note: String(localized: "I’ll press ⌘V myself."))
     ]
 
     static let reveal: [SettingsChoice<CredentialRevealPolicy>] = [
-        .init(value: .onceUntilLock, identifier: "security.reveal.once", title: "Once until locked",
-              note: "Ask on the first reveal after launch or lock. Then reveal any secret without another prompt.",
+        .init(value: .onceUntilLock, identifier: "security.reveal.once", title: String(localized: "Once until locked"),
+              note: String(localized: "Ask on the first reveal after launch or lock. Then reveal any secret without another prompt."),
               isDefault: true),
-        .init(value: .everyTime, identifier: "security.reveal.every", title: "Every reveal",
-              note: "Ask each time you reveal a secret, even if you just hid the same item.")
+        .init(value: .everyTime, identifier: "security.reveal.every", title: String(localized: "Every reveal"),
+              note: String(localized: "Ask each time you reveal a secret, even if you just hid the same item."))
     ]
 
     static let recording: [SettingsChoice<RecordingMode>] = [
-        .init(value: .exclude, identifier: "security.recording.exclude", title: "Exclude from recordings",
-              note: "Keep all windows open on your Mac. Ask compatible recorders to exclude CopyFrost.", isDefault: true),
-        .init(value: .manualMask, identifier: "security.recording.manual", title: "Manual masking",
-              note: "Start with all records masked, even without detection. Use Mask records in the menu to turn it on or off."),
-        .init(value: .excludeAndMask, identifier: "security.recording.combined", title: "Exclude and mask on detection",
-              note: "Request exclusion and start masking when recording is detected. The menu switch can override masking for that recording.")
+        .init(value: .exclude, identifier: "security.recording.exclude", title: String(localized: "Exclude from recordings"),
+              note: String(localized: "Keep all windows open on your Mac. Ask compatible recorders to exclude CopyFrost."), isDefault: true),
+        .init(value: .manualMask, identifier: "security.recording.manual", title: String(localized: "Manual masking"),
+              note: String(localized: "Start with all records masked, even without detection. Use Mask records in the menu to turn it on or off.")),
+        .init(value: .excludeAndMask, identifier: "security.recording.combined", title: String(localized: "Exclude and mask on detection"),
+              note: String(localized: "Request exclusion and start masking when recording is detected. The menu switch can override masking for that recording."))
     ]
 }
 
@@ -598,7 +598,7 @@ struct SettingsRadioGroup<Value: Hashable & Sendable>: View {
                     HStack(spacing: 4) {
                         Text(choice.title).font(.system(size: 12.5, weight: titleWeight))
                             .fixedSize(horizontal: false, vertical: true)
-                        if choice.isDefault { SettingsBadge(text: "Default", color: .blue) }
+                        if choice.isDefault { SettingsBadge(text: String(localized: "Default"), color: .blue) }
                     }
                     .frame(minHeight: 17)
                     Text(choice.note).settingsNote()

@@ -10,8 +10,10 @@ extension AppSettings {
     public var userFilterChoices: [SetupChoice] {
         customHistoryFilters.map { rule in
             SetupChoice(id: rule.id, name: rule.name,
-                        description: rule.logic == .all ? "Match every condition" : "Match any condition",
-                        symbol: "line.3.horizontal.decrease.circle", sample: "Test a sample in Filters", isCustom: true)
+                        description: rule.logic == .all ? String(localized: "Match every condition")
+                            : String(localized: "Match any condition"),
+                        symbol: "line.3.horizontal.decrease.circle",
+                        sample: String(localized: "Test a sample in Filters"), isCustom: true)
         }
     }
 
@@ -28,7 +30,8 @@ extension AppSettings {
 
     var filterSetName: String {
         let id = activitySelections.filters
-        return id == "custom" ? "Custom" : historyCatalog.activity(id)?.choice.name ?? "Basic"
+        return id == "custom" ? String(localized: "Custom")
+            : historyCatalog.activity(id)?.choice.name ?? String(localized: "Basic")
     }
 
     public func orderedTransforms(_ available: [Transform], pinsOnly: Bool = false) -> [Transform] {
@@ -150,7 +153,7 @@ struct HistoryFilterListPicker: View {
         let selected = viewModel.settings.activitySelections.filters
         Menu {
             choice(catalog.basic.id, catalog.basic.choice.name, catalog.basic.choice.symbol, selected: selected)
-            choice("custom", "Custom", "slider.horizontal.3", selected: selected)
+            choice("custom", String(localized: "Custom"), "slider.horizontal.3", selected: selected)
             ForEach(catalog.activities) { activity in
                 choice(activity.id, activity.choice.name, activity.choice.symbol, selected: selected)
             }

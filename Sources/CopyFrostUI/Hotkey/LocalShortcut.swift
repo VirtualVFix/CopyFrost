@@ -73,13 +73,13 @@ public struct DeliveryWording {
             autoPasteEnabled ? String(localized: "Paste selected item") : String(localized: "Copy selected item")
         case .plain:
             autoPasteEnabled ? String(localized: "Paste as text") : String(localized: "Copy as text")
-        case .repeatTransform: "Repeat last transform"
-        case .find: "Search history"
-        case .pin: "Pin or unpin"
-        case .actions: "Row actions"
-        case .reveal: "Reveal item"
-        case .peek: "Peek in list view"
-        case .remove: "Delete selected item"
+        case .repeatTransform: String(localized: "Repeat last transform")
+        case .find: String(localized: "Search history")
+        case .pin: String(localized: "Pin or unpin")
+        case .actions: String(localized: "Row actions")
+        case .reveal: String(localized: "Reveal item")
+        case .peek: String(localized: "Peek in list view")
+        case .remove: String(localized: "Delete selected item")
         case .numbered:
             autoPasteEnabled ? String(localized: "Paste items 1–9") : String(localized: "Copy items 1–9")
         case .numberedPlain:

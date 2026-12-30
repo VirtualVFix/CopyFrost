@@ -40,8 +40,12 @@ struct SetupPreferences: View {
     }
 
     static func appearanceNote(_ choice: AppearanceChoice, dark: Bool) -> String {
-        let tone = dark ? "Dark" : "Light"
-        return choice == .system ? "Follows macOS. Currently \(tone)." : "CopyFrost stays \(tone) when macOS changes."
+        if choice == .system {
+            return dark ? String(localized: "Follows macOS. Currently Dark.")
+                : String(localized: "Follows macOS. Currently Light.")
+        }
+        return dark ? String(localized: "CopyFrost stays Dark when macOS changes.")
+            : String(localized: "CopyFrost stays Light when macOS changes.")
     }
 
     @ViewBuilder private var layout: some View {
@@ -52,9 +56,9 @@ struct SetupPreferences: View {
         VStack(spacing: 0) {
             if strip {
                 HStack(spacing: 8) {
-                    MenuField("Quick strip rows", selection: $value.settings.quickStripRows,
-                              choices: (1...4).map { ($0, $0 == 1 ? "One row" : "Up to \($0) rows") })
-                        .frame(width: 112)
+                    MenuField(String(localized: "Quick strip rows"), selection: $value.settings.quickStripRows,
+                              choices: (1...4).map { ($0, $0 == 1 ? String(localized: "One row") : String(localized: "Up to \($0) rows")) })
+                        .popupWidth(112)
                         .accessibilityIdentifier("setup.layout.rows")
                     Spacer()
                     Text("Show icons").accessibilityHidden(true)
@@ -98,7 +102,7 @@ struct SetupPreferences: View {
     private var tint: Color { SettingsSwitch.tint(scheme, contrast) }
 
     static func clickOption(pastes: Bool) -> (title: String, symbol: String) {
-        (pastes ? "Paste on click" : "Copy on click", RowDeliveryLabels(autoPasteEnabled: pastes).symbol)
+        (pastes ? String(localized: "Paste on click") : String(localized: "Copy on click"), RowDeliveryLabels(autoPasteEnabled: pastes).symbol)
     }
 
     private var pasteOnClick: some View {
@@ -107,7 +111,7 @@ struct SetupPreferences: View {
     }
 
     private var automaticPeek: some View {
-        option("Automatic Peek", "eye", $value.settings.stripAutomaticPeek, id: "automaticPeek")
+        option(String(localized: "Automatic Peek"), "eye", $value.settings.stripAutomaticPeek, id: "automaticPeek")
     }
 
     private func option(_ title: String, _ symbol: String, _ isOn: Binding<Bool>, id: String) -> some View {
@@ -128,15 +132,15 @@ struct SetupPreferences: View {
     }
 
     static func proxyNote(_ policy: ProxyPolicy) -> String {
-        guard policy.largeFilesEnabled else { return "Keep a full copy of eligible files, even large ones." }
-        return "For files of \(policy.sizeLabel) or more, keep a link to the original."
+        guard policy.largeFilesEnabled else { return String(localized: "Keep a full copy of eligible files, even large ones.") }
+        return String(localized: "For files of \(policy.sizeLabel) or more, keep a link to the original.")
     }
 
     nonisolated static func deliveryNote(pastes: Bool, canPaste: Bool, asks: Bool) -> String {
-        if !pastes { return "CopyFrost copies the item. You press ⌘V to paste it." }
-        if canPaste { return "CopyFrost presses ⌘V for you in the app you used last." }
-        return asks ? "CopyFrost presses ⌘V for you. macOS asks for Accessibility when you finish setup."
-            : "Until you allow Accessibility, CopyFrost copies the item for you to paste with ⌘V."
+        if !pastes { return String(localized: "CopyFrost copies the item. You press ⌘V to paste it.") }
+        if canPaste { return String(localized: "CopyFrost presses ⌘V for you in the app you used last.") }
+        return asks ? String(localized: "CopyFrost presses ⌘V for you. macOS asks for Accessibility when you finish setup.")
+            : String(localized: "Until you allow Accessibility, CopyFrost copies the item for you to paste with ⌘V.")
     }
 
     private func media(_ choice: WritableKeyPath<AppSettings, Bool>) -> Binding<Bool> {
@@ -145,35 +149,37 @@ struct SetupPreferences: View {
 
     @ViewBuilder private var capture: some View {
         let rows = SettingsRowMetrics(padding: 5.8)
-        SettingsGroup("Using saved items", compact: true, rows: rows) {
-            SettingsSwitch("Paste into active app",
+        SettingsGroup(String(localized: "Using saved items"), compact: true, rows: rows) {
+            SettingsSwitch(String(localized: "Paste into active app"),
                            note: Self.deliveryNote(pastes: value.settings.autoPasteEnabled, canPaste: status.canPaste,
                                                    asks: status.asksForPaste),
                            isOn: $value.settings.autoPasteEnabled)
                 .accessibilityIdentifier("setup.capture.delivery")
         }
-        SettingsGroup("Clipboard", compact: true, rows: rows) {
-            SettingsSwitch("Include images", note: "Save images you copy, including screenshots.",
+        SettingsGroup(String(localized: "Clipboard"), compact: true, rows: rows) {
+            SettingsSwitch(String(localized: "Include images"),
+                           note: String(localized: "Save images you copy, including screenshots."),
                            isOn: media(\.captureClipboardImages))
                 .accessibilityIdentifier("setup.capture.images")
-            SettingsSwitch("Include videos", note: "Save videos you copy, including screen recordings.",
+            SettingsSwitch(String(localized: "Include videos"),
+                           note: String(localized: "Save videos you copy, including screen recordings."),
                            isOn: media(\.captureVideo))
                 .accessibilityIdentifier("setup.capture.videos")
-            SettingsSwitch("Include audio", note: value.keepsMedia(\.captureAudio) ?
-                           "Keep songs and voice notes you copy." : "Skip audio files you copy.",
+            SettingsSwitch(String(localized: "Include audio"), note: value.keepsMedia(\.captureAudio) ?
+                           String(localized: "Keep songs and voice notes you copy.") : String(localized: "Skip audio files you copy."),
                            isOn: media(\.captureAudio))
                 .accessibilityIdentifier("setup.capture.audio")
         }
-        SettingsGroup("Storage", compact: true, rows: rows) {
-            let limitNote = "At the limit, the oldest unpinned copy is removed."
-            SettingsRow("Unpinned items to keep", note: limitNote) {
-                MenuField("History size", selection: $value.settings.maxItems,
+        SettingsGroup(String(localized: "Storage"), compact: true, rows: rows) {
+            let limitNote = String(localized: "At the limit, the oldest unpinned copy is removed.")
+            SettingsRow(String(localized: "Unpinned items to keep"), note: limitNote) {
+                MenuField(String(localized: "History size"), selection: $value.settings.maxItems,
                           choices: Self.sizes(including: value.settings.maxItems).map { ($0, String($0)) })
                     .frame(width: value.settings.maxItems < 100 ? 60 : 72)
                     .accessibilityHint(limitNote)
                     .accessibilityIdentifier("setup.capture.limit")
             }
-            SettingsSwitch("Link to large files (proxy)", note: Self.proxyNote(value.settings.proxyPolicy),
+            SettingsSwitch(String(localized: "Link to large files (proxy)"), note: Self.proxyNote(value.settings.proxyPolicy),
                            isOn: $value.settings.proxyPolicy.largeFilesEnabled)
                 .accessibilityIdentifier("setup.capture.proxy")
         }
@@ -187,53 +193,55 @@ struct SetupPreferences: View {
 
     static func revealNote(_ settings: AppSettings) -> String {
         guard settings.requireTouchIDForCredentials else {
-            return "Enable authentication for protected items in Security first."
+            return String(localized: "Enable authentication for protected items in Security first.")
         }
-        return settings.credentialRevealPolicy == .everyTime ? "Confirm your identity each time you reveal a secret."
-            : "Confirm your identity once. Reveal other secrets until CopyFrost locks."
+        return settings.credentialRevealPolicy == .everyTime
+            ? String(localized: "Confirm your identity each time you reveal a secret.")
+            : String(localized: "Confirm your identity once. Reveal other secrets until CopyFrost locks.")
     }
 
     static func recordingNote(_ settings: AppSettings) -> String {
         switch settings.recordingMode {
-        case .exclude: "Ask compatible recorders to omit CopyFrost. You can still use it on your Mac."
+        case .exclude: String(localized: "Ask compatible recorders to omit CopyFrost. You can still use it on your Mac.")
         case .manualMask: settings.maskRecords ?
-            "Hide all items until you reveal one, even when no recording is detected. Turn masking off in the menu." :
-            "Masking is off right now. Turn it on in the menu."
-        case .excludeAndMask: "Request exclusion and hide items on your screen when CopyFrost detects a recording."
+            String(localized: "Hide all items until you reveal one, even when no recording is detected. Turn masking off in the menu.") :
+            String(localized: "Masking is off right now. Turn it on in the menu.")
+        case .excludeAndMask: String(localized: "Request exclusion and hide items on your screen when CopyFrost detects a recording.")
         }
     }
 
     @ViewBuilder private var privacy: some View {
         let rows = SettingsRowMetrics(padding: 7)
-        SettingsGroup("History access", compact: true, rows: rows) {
-            SettingsSwitch("Lock CopyFrost when macOS locks",
+        SettingsGroup(String(localized: "History access"), compact: true, rows: rows) {
+            SettingsSwitch(String(localized: "Lock CopyFrost when macOS locks"),
                            note: value.settings.lockOnScreenLock ?
-                           "Unlock CopyFrost separately when you return, even if auto-lock is set to Never." :
-                           "Turn on to require a separate unlock when you return to your Mac.",
+                           String(localized: "Unlock CopyFrost separately when you return, even if auto-lock is set to Never.") :
+                           String(localized: "Turn on to require a separate unlock when you return to your Mac."),
                            isOn: $value.settings.lockOnScreenLock)
                 .accessibilityIdentifier("setup.privacy.lock")
         }
-        SettingsGroup("Secrets", compact: true, rows: rows) {
+        SettingsGroup(String(localized: "Secrets"), compact: true, rows: rows) {
             let time = value.settings.categoryTTLs[.credential] ?? .minutes(10)
-            let note = time == .forever ? "New secrets have no expiration timer."
-                : "This timer applies to newly saved secrets."
-            SettingsRow("Remove secrets after", note: note) {
-                MenuField("Secret expiration", selection: Binding(
+            let note = time == .forever ? String(localized: "New secrets have no expiration timer.")
+                : String(localized: "This timer applies to newly saved secrets.")
+            SettingsRow(String(localized: "Remove secrets after"), note: note) {
+                MenuField(String(localized: "Secret expiration"), selection: Binding(
                     get: { time }, set: { value.settings.categoryTTLs[.credential] = $0 }
                 ), choices: Self.secretTimes(including: time).map { ($0, $0.selectionTitle) })
                     .fixedSize().accessibilityHint(note).accessibilityIdentifier("setup.secretTTL")
             }
-            SettingsSwitch("Verify every reveal", note: Self.revealNote(value.settings),
+            SettingsSwitch(String(localized: "Verify every reveal"), note: Self.revealNote(value.settings),
                            isOn: Binding(get: { value.settings.credentialRevealPolicy == .everyTime },
                                          set: { value.settings.credentialRevealPolicy = $0 ? .everyTime : .onceUntilLock }))
                 .disabled(!value.settings.requireTouchIDForCredentials)
                 .accessibilityIdentifier("setup.privacy.verify")
         }
-        SettingsGroup("Screen recording", compact: true, rows: .init(padding: 9)) {
+        SettingsGroup(String(localized: "Screen recording"), compact: true, rows: .init(padding: 9)) {
             VStack(alignment: .leading, spacing: 10) {
-                MenuField("Recording policy", selection: $value.settings.recordingMode, choices: [
-                    (.exclude, "Exclude from recordings"), (.manualMask, "Mask all records"),
-                    (.excludeAndMask, "Exclude and mask on detection")
+                MenuField(String(localized: "Recording policy"), selection: $value.settings.recordingMode, choices: [
+                    (.exclude, String(localized: "Exclude from recordings")),
+                    (.manualMask, String(localized: "Mask all records")),
+                    (.excludeAndMask, String(localized: "Exclude and mask on detection"))
                 ]).accessibilityHint(Self.recordingNote(value.settings))
                     .accessibilityIdentifier("setup.privacy.recording")
                 Text(Self.recordingNote(value.settings)).settingsNote()

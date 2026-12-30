@@ -34,12 +34,17 @@ struct ReviewButtonStyle: ButtonStyle {
             : Metrics(height: 28, fontSize: 12.5, padding: 11, radius: 6)
     }
 
-    init(_ metrics: Metrics, primary: Bool = false) {
+    init(_ metrics: Metrics, primary: Bool = false, minWidth: CGFloat? = nil) {
         self.metrics = metrics
         self.primary = primary
+        self.minWidth = minWidth
         rowHeight = nil
         width = nil
-        minWidth = nil
+    }
+
+    /// For a label that fills the whole button and brings its own padding.
+    static func filled(minWidth: CGFloat) -> ReviewButtonStyle {
+        ReviewButtonStyle(Metrics(height: 28, fontSize: 12.5, padding: 0, radius: 6), minWidth: minWidth)
     }
 
     /// The small button of an alert card.
@@ -66,12 +71,17 @@ struct ReviewButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: metrics.radius, style: .continuous)
         let height = rowHeight ?? metrics.height
-        return configuration.label
+        let label = configuration.label
             .font(.system(size: metrics.fontSize, weight: .medium))
             .foregroundStyle(primary ? Color.white : palette.text)
             .lineLimit(1)
-            .padding(.horizontal, width == nil ? metrics.padding : 0)
-            .frame(width: width, height: width == nil ? nil : height)
+        return Group {
+            if let width {
+                DesignWidth(width, padding: metrics.padding) { label }.frame(height: height)
+            } else {
+                label.padding(.horizontal, metrics.padding)
+            }
+        }
             .frame(minWidth: minWidth, minHeight: height)
             .background {
                 shape.fill(LinearGradient(colors: colors(for: configuration.role), startPoint: .top, endPoint: .bottom))
@@ -85,6 +95,73 @@ struct ReviewButtonStyle: ButtonStyle {
             .contentShape(Rectangle())
             .modifier(ReviewFeedback(pressed: configuration.isPressed, icon: false))
             .opacity(enabled ? 1 : 0.49)
+    }
+}
+
+/// Holds the width that the design gives a control, and lets it grow with a translation that needs more.
+struct DesignWidth: Layout {
+    let width: CGFloat
+    let padding: CGFloat
+    /// The room that the label keeps on each side before the control grows.
+    let margin: CGFloat
+
+    init(_ width: CGFloat, padding: CGFloat = 11, margin: CGFloat? = nil) {
+        self.width = width
+        self.padding = padding
+        self.margin = margin ?? padding - 3
+    }
+
+    func fitting(_ label: CGFloat) -> CGFloat {
+        label + 2 * margin <= width ? width : ceil(label) + 2 * padding
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let label = subviews.map { $0.sizeThatFits(.unspecified) }.max { $0.width < $1.width } ?? .zero
+        // A row without room for the whole label cuts it, as it does with any other button.
+        return CGSize(width: min(fitting(label.width), max(width, proposal.width ?? .infinity)), height: label.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for label in subviews {
+            label.place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center,
+                        proposal: ProposedViewSize(width: max(0, bounds.width - 6), height: bounds.height))
+        }
+    }
+}
+
+/// Two parts at the ends of a line, or one under the other when a translation is too long for that.
+/// `ViewThatFits` would hold two copies of each control, and the focused one could go away while the line wraps.
+struct SplitRow: Layout {
+    var spacing: CGFloat = 8
+    var lineSpacing: CGFloat = 9
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let parts = filled(subviews)
+        let line = lineWidth(parts)
+        let width = proposal.width.map { $0.isFinite ? $0 : line } ?? line
+        let heights = parts.map(\.height)
+        let wrapped = heights.reduce(0, +) + lineSpacing * CGFloat(max(0, parts.count - 1))
+        return CGSize(width: width, height: line > width ? wrapped : heights.max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let first = subviews.first, let last = subviews.last else { return }
+        let whole = ProposedViewSize(width: bounds.width, height: nil)
+        let wraps = lineWidth(filled(subviews)) > bounds.width
+        first.place(at: CGPoint(x: bounds.minX, y: wraps ? bounds.minY : bounds.midY),
+                    anchor: wraps ? .topLeading : .leading, proposal: wraps ? whole : .unspecified)
+        guard subviews.count > 1 else { return }
+        last.place(at: CGPoint(x: bounds.maxX, y: wraps ? bounds.maxY : bounds.midY),
+                   anchor: wraps ? .bottomTrailing : .trailing, proposal: wraps ? whole : .unspecified)
+    }
+
+    /// An empty part takes no gap and no line.
+    private func filled(_ subviews: Subviews) -> [CGSize] {
+        subviews.map { $0.sizeThatFits(.unspecified) }.filter { $0.width > 0 }
+    }
+
+    private func lineWidth(_ parts: [CGSize]) -> CGFloat {
+        parts.map(\.width).reduce(0, +) + spacing * CGFloat(max(0, parts.count - 1))
     }
 }
 

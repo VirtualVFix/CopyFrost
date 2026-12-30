@@ -61,44 +61,25 @@ public struct AboutView: View {
                 .font(.system(size: 13 * scale))
                 .frame(minHeight: 19)
             AboutTrustLine()
-            HStack(spacing: 8) {
-                Button("Website", action: onWebsite)
-                Button(action: onSource) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "chevron.left.forwardslash.chevron.right")
-                            .font(.system(size: 11, weight: .medium))
-                            .accessibilityHidden(true)
-                        Text("Source")
-                    }
+            AboutButtonRow(buttons: [.website, .source, .license], action: open)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 9) {
+                    releaseLinks
+                    linkDot
+                    privacyLink
                 }
-                Button("License", action: onLicense)
-            }
-            .buttonStyle(ReviewButtonStyle(width: 94))
-            HStack(spacing: 9) {
-                Button("What’s New", action: onWhatsNew)
-                    .accessibilityLabel("What’s New")
-                Text("·").modifier(PaperNestForeground(role: \.dim)).accessibilityHidden(true)
-                Button("Acknowledgements", action: onAcknowledgements)
-                Text("·").modifier(PaperNestForeground(role: \.dim)).accessibilityHidden(true)
-                Button("Privacy Policy", action: onPrivacy)
-                    .accessibilityIdentifier("about.privacy")
+                VStack(spacing: 7) {
+                    HStack(spacing: 9) { releaseLinks }
+                    privacyLink
+                }
             }
             .buttonStyle(.plain)
             .foregroundStyle(AboutTrustLine.link(scheme))
             .font(.system(size: 13 * scale, weight: .medium))
             .frame(minHeight: 19)
             if onSetup != nil || onSettings != nil {
-                HStack(spacing: 8) {
-                    if let onSetup {
-                        Button(action: onSetup) { iconTitle("sparkle", AboutCopy.setup) }
-                            .accessibilityIdentifier("about.setup")
-                    }
-                    if let onSettings {
-                        Button(action: onSettings) { iconTitle("gearshape", "Settings…") }
-                            .accessibilityIdentifier("about.settings")
-                    }
-                }
-                .buttonStyle(ReviewButtonStyle(width: 145))
+                AboutButtonRow(buttons: (onSetup == nil ? [] : [.setup]) + (onSettings == nil ? [] : [.settings]),
+                               action: open)
             }
             Text(verbatim: AboutCopy.license)
                 .modifier(PaperNestForeground(role: \.dim))
@@ -108,19 +89,99 @@ public struct AboutView: View {
         .font(.system(size: 11.5 * scale))
         .multilineTextAlignment(.center)
         .padding(24)
-        .frame(width: 396)
+        .frame(width: AboutButtonRow.room + 48)
         .modifier(PlateWindow())
         .background(ProtectedWindowAttachment())
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func iconTitle(_ symbol: String, _ title: String) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: symbol)
-                .font(.system(size: 14))
-                .accessibilityHidden(true)
-            Text(verbatim: title)
+    @ViewBuilder private var releaseLinks: some View {
+        Button("What’s New", action: onWhatsNew)
+            .accessibilityLabel("What’s New")
+        linkDot
+        Button("Acknowledgements", action: onAcknowledgements)
+    }
+
+    private var privacyLink: some View {
+        Button("Privacy Policy", action: onPrivacy)
+            .accessibilityIdentifier("about.privacy")
+    }
+
+    private var linkDot: some View {
+        Text("·").modifier(PaperNestForeground(role: \.dim)).accessibilityHidden(true)
+    }
+
+    private func open(_ button: AboutButton) {
+        switch button {
+        case .website: onWebsite()
+        case .source: onSource()
+        case .license: onLicense()
+        case .setup: onSetup?()
+        case .settings: onSettings?()
         }
+    }
+}
+
+/// The raw value is the accessibility identifier. "about.license" belongs to the line at the bottom.
+enum AboutButton: String {
+    case website = "about.website", source = "about.source", license = "about.open-license"
+    case setup = "about.setup", settings = "about.settings"
+
+    var title: String {
+        switch self {
+        case .website: String(localized: "Website")
+        case .source: String(localized: "about.source", defaultValue: "Source",
+                             comment: "About button that opens the source code in the browser")
+        case .license: String(localized: "License")
+        case .setup: AboutCopy.setup
+        case .settings: String(localized: "Settings…")
+        }
+    }
+
+    /// The design's width for the English label.
+    var width: CGFloat {
+        switch self {
+        case .website, .source, .license: 94
+        case .setup: 168
+        case .settings: 122
+        }
+    }
+
+    var symbol: Image? {
+        switch self {
+        case .website, .license: nil
+        case .source: Image(systemName: "chevron.left.forwardslash.chevron.right")
+        case .setup: Image(systemName: "sparkle")
+        case .settings: Image(systemName: "gearshape")
+        }
+    }
+}
+
+struct AboutButtonRow: View {
+    /// The room between the margins of the window.
+    static let room: CGFloat = 348
+
+    let buttons: [AboutButton]
+    var title: (AboutButton) -> String = \.title
+    let action: (AboutButton) -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(buttons, id: \.self) { button in
+                Button { action(button) } label: {
+                    HStack(spacing: 6) {
+                        button.symbol?
+                            .font(button == .source ? .system(size: 11, weight: .medium) : .system(size: 14))
+                            .accessibilityHidden(true)
+                        Text(verbatim: title(button))
+                    }
+                }
+                .buttonStyle(ReviewButtonStyle(width: button.width))
+                .accessibilityIdentifier(button.rawValue)
+            }
+        }
+        // Without its full width, the row offers every button the same share and cuts the longest one short.
+        .fixedSize()
     }
 }
 

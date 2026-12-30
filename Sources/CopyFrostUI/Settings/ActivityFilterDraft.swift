@@ -13,6 +13,17 @@ struct ActivityFilterDraft {
         case review = "Review tags"
         case wildcard = "Review notes"
 
+        /// The shown name. A new filter takes it as its own.
+        var title: String {
+            switch self {
+            case .action: String(localized: "Action items")
+            case .json: String(localized: "JSON from Xcode")
+            case .links: String(localized: "Markdown links")
+            case .review: String(localized: "Review tags")
+            case .wildcard: String(localized: "Review notes")
+            }
+        }
+
         var logic: ActivityFilterRule.Logic { self == .review ? .any : .all }
 
         var conditions: [ActivityFilterRule.Condition] {
@@ -81,7 +92,7 @@ struct ActivityFilterDraft {
         if let rule {
             self.rule = rule
         } else {
-            let title = Example.action.rawValue
+            let title = Example.action.title
             var first = ActivityFilterRule(name: title, conditions: Example.action.conditions)
             var number = 2
             while !first.hasValidName(excluding: existingNames), number <= existingNames.count + 2 {
@@ -106,8 +117,8 @@ struct ActivityFilterDraft {
         rule.conditions = example.conditions
         rule.logic = example.logic
         if !editing, rule.name.isEmpty || rule.name == givenName {
-            rule.name = example.rawValue
-            givenName = example.rawValue
+            rule.name = example.title
+            givenName = example.title
         }
         lastExample = example
     }
@@ -129,11 +140,11 @@ struct ActivityFilterDraft {
     mutating func run() {
         invalidate()
         guard sample.withinLimits else {
-            error = "Shorten the sample. Text can use up to 64 KiB."
+            error = String(localized: "Shorten the sample. Text can use up to 64 KiB.")
             return
         }
         result = rule.test(sample)
-        if result == nil { error = "Complete 1 to 16 conditions. Each value can use up to 4 KiB." }
+        if result == nil { error = String(localized: "Complete 1 to 16 conditions. Each value can use up to 4 KiB.") }
     }
 
     func validatedRule(excluding names: [String]) -> ActivityFilterRule? {

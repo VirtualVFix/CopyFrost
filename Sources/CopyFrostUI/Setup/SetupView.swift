@@ -8,7 +8,7 @@ import SwiftUI
 import CopyFrostCore
 
 @MainActor
-private final class SetupWindow: NSWindow {
+final class SetupWindow: NSWindow {
     /// Runs once for the red button and for Skip. Finish clears it first.
     var onCancel: (() -> Void)?
     var pendingCommit: GuideCommit?
@@ -34,7 +34,11 @@ private final class SetupWindow: NSWindow {
     }
 
     func showStepCount(_ text: String, color: NSColor) {
-        if stepCount.stringValue != text { stepCount.stringValue = text }
+        if stepCount.stringValue != text {
+            stepCount.stringValue = text
+            // The title bar takes the width from the holder and cuts what is wider.
+            stepCount.superview?.setFrameSize(NSSize(width: max(100, ceil(stepCount.intrinsicContentSize.width) + 13), height: 28))
+        }
         stepCount.textColor = color
     }
 
@@ -63,16 +67,15 @@ enum SetupStepMark: Equatable {
     }
 
     func label(for step: SetupStep) -> String {
-        let action = switch self {
-        case .done: "Back to "
-        case .current: "Current step, "
-        case .next: "Go to "
+        switch self {
+        case .done: String(localized: "Back to \(step.longTitle)")
+        case .current: String(localized: "Current step, \(step.longTitle)")
+        case .next: String(localized: "Go to \(step.longTitle)")
         }
-        return action + step.longTitle
     }
 
     /// The green check is a picture, so VoiceOver gets the same news as a value.
-    var value: String { self == .done ? "Finished" : "" }
+    var value: String { self == .done ? String(localized: "Finished") : "" }
 }
 
 @MainActor
@@ -280,7 +283,7 @@ public struct SetupView: View {
         let size = GuideWindow.fitted(GuideWindow.setup)
         let window = SetupWindow(contentRect: NSRect(origin: .zero, size: size),
                                  styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.title = "Set Up CopyFrost"
+        window.title = String(localized: "Set Up CopyFrost")
         window.titlebarAppearsTransparent = true
         window.titlebarSeparatorStyle = .none
         window.addStepCount()
@@ -334,11 +337,11 @@ public struct SetupView: View {
         }
         .disabled(session.commit.pending)
         .background { WindowPlate() }
-        .background(WindowChrome(stepCount: "Step \(draft.step.rawValue + 1) of \(SetupStep.allCases.count)"))
+        .background(WindowChrome(stepCount: stepCount))
         .background(ProtectedWindowAttachment())
         .question(isPresented: $session.needsConfirmation, ask: {
-            .question("Confirm privacy changes", session.privacyEffects.joined(separator: " "),
-                      choices: ["Verify and apply"])
+            .question(String(localized: "Confirm privacy changes"), session.privacyEffects.asSentences,
+                      choices: [String(localized: "Verify and apply")])
         }, onConfirm: { session.submit(confirmed: true) })
         .sheet(isPresented: $help) {
             SetupHelpSheet(help: SetupHelp(draft.step, draft: draft, catalog: catalog, status: session.status)) {
@@ -349,7 +352,7 @@ public struct SetupView: View {
         .onChange(of: example) { _, id in
             guard let id, let list = draft.step.library,
                   let name = catalog[list].first(where: { $0.id == id })?.name else { return }
-            var words = AttributedString("Example for " + name)
+            var words = AttributedString(String(localized: "Example for \(name)"))
             words.accessibilitySpeechAnnouncementPriority = .low
             AccessibilityNotification.Announcement(words).post()
         }
@@ -408,7 +411,12 @@ public struct SetupView: View {
             }
         }
         .accessibilityElement(children: .contain).accessibilityLabel("Setup progress")
-        .accessibilityValue("\(draft.step.longTitle) · Step \(draft.step.rawValue + 1) of \(SetupStep.allCases.count)")
+        .accessibilityValue(draft.step.longTitle + " · " + stepCount)
+    }
+
+    private var stepCount: String {
+        let number = draft.step.rawValue + 1, total = SetupStep.allCases.count
+        return String(localized: "Step \(number) of \(total)")
     }
 
     private func track(hidden: Bool, complete: Bool) -> some View {
@@ -443,7 +451,8 @@ public struct SetupView: View {
             if let library = draft.step.library {
                 let context = draft.context(library, catalog: catalog)
                 HStack(spacing: 10) {
-                    (Text(context.lead).foregroundStyle(palette.dim) + Text(context.name).fontWeight(.semibold))
+                    (Text(context.lead).foregroundStyle(palette.dim) + Text(context.name).fontWeight(.semibold)
+                        + Text(context.tail).foregroundStyle(palette.dim))
                         .lineLimit(1).truncationMode(.tail)
                         .accessibilityIdentifier("setup.context")
                     Button("Change activities") { visit(.activities) }.buttonStyle(.link)
@@ -478,8 +487,8 @@ public struct SetupView: View {
         let basic = draft.startsFromBasic
         return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 7) {
-                Text(!ids.isEmpty ? activity.name : basic ? catalog.basic.choice.name : "Current setup").font(.system(size: 13, weight: .semibold))
-                if ids.count > 1 { SettingsBadge(text: "\(ids.count) selected", color: .accentColor) }
+                Text(!ids.isEmpty ? activity.name : basic ? catalog.basic.choice.name : String(localized: "Current setup")).font(.system(size: 13, weight: .semibold))
+                if ids.count > 1 { SettingsBadge(text: String(localized: "\(ids.count) selected"), color: .accentColor) }
                 Spacer()
                 switch draft.activityAction {
                 case .restore:
@@ -489,17 +498,16 @@ public struct SetupView: View {
                     Button("Use Basic") { draft.useBasic(catalog); example = nil }.buttonStyle(.link)
                         .accessibilityIdentifier("setup.useBasic")
                 case .isDefault:
-                    SettingsBadge(text: "Default", color: .accentColor)
+                    SettingsBadge(text: String(localized: "Default"), color: .accentColor)
                 }
             }.frame(minHeight: 22)
             Text(!ids.isEmpty ? activity.description : basic ? Self.basicNote :
-                 "Keep your current filter and transform lists or select an activity.")
+                 String(localized: "Keep your current filter and transform lists or select an activity."))
                 .font(.system(size: 12)).lineSpacing(2).foregroundStyle(palette.dim).fixedSize(horizontal: false, vertical: true)
         }.padding(.horizontal, 2)
     }
 
-    static let basicNote = "No activities selected. Basic starts with everyday copies like text, links and photos. " +
-        "Choose any activities above to tailor the next two steps."
+    static let basicNote = String(localized: "No activities selected. Basic starts with everyday copies like text, links and photos. Choose any activities above to tailor the next two steps.")
 
     private var activity: SetupChoice {
         (example ?? draft.value.activities.last).flatMap { catalog.activity($0)?.choice } ?? catalog.basic.choice
@@ -546,7 +554,7 @@ public struct SetupView: View {
     /// Names what the sample shows, for the caption and for the button that enlarges it.
     private var previewTitle: String {
         switch scene {
-        case .capture: return "History preview"
+        case .capture: return String(localized: "History preview")
         case .privacy: return privacySample?.title ?? ""
         default: return history.title
         }
@@ -587,45 +595,64 @@ public struct SetupView: View {
 
     private static func reviewName(_ scene: SetupScene) -> String {
         switch scene {
-        case .transforms: "Transforms"
-        case .capture: "Capture"
-        case .privacy: "Privacy"
-        default: "History"
+        case .transforms: String(localized: "Transforms")
+        case .capture: String(localized: "Capture")
+        case .privacy: String(localized: "Privacy")
+        default: String(localized: "History")
         }
     }
 
     private var caption: some View {
-        HStack(spacing: 8) {
-            Text(previewTitle).lineLimit(1).accessibilityIdentifier("setup.preview.caption")
-            if draft.step == .activities && draft.value.activities.count > 1 {
-                Spacer(minLength: 0)
-                MenuField("Preview activity", selection: Binding(get: { activity.id }, set: { example = $0 }),
-                          choices: draft.value.activities.compactMap { id in
-                              catalog.activity(id).map { (id, $0.choice.name) }
-                          }, height: 24)
-                    .fixedSize()
-                    .accessibilityIdentifier("setup.preview.activity")
-            } else if scene == .capture {
-                Spacer(minLength: 0)
-                Text("Example only")
-            } else if scene == .privacy {
-                Spacer(minLength: 0)
-                Button { afterLock.toggle() } label: {
-                    Text(afterLock ? "Back to preview" : "Test Mac lock").foregroundStyle(palette.dim)
+        Group {
+            if scene == .privacy {
+                HStack(spacing: 8) {
+                    // The sample carries its own title, so long controls take the room of this one.
+                    ViewThatFits(in: .horizontal) {
+                        captionTitle
+                        Color.clear.frame(width: 0, height: 0)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: 8) { privacyControls }.fixedSize().layoutPriority(1)
                 }
-                    .buttonStyle(ReviewButtonStyle(compact: true, rowHeight: 25, minWidth: 96))
-                    .accessibilityIdentifier(afterLock ? "setup.privacy.endTest" : "setup.privacy.testLock")
-                if !afterLock {
-                    Text("Recording").accessibilityHidden(true)
-                    Toggle("Simulate recording detection", isOn: $recording)
-                        .labelsHidden().toggleStyle(.switch).controlSize(.large)
-                        .tint(SettingsSwitch.tint(scheme, contrast))
-                        .accessibilityIdentifier("setup.privacy.recordingExample")
+            } else {
+                HStack(spacing: 8) {
+                    captionTitle
+                    if draft.step == .activities && draft.value.activities.count > 1 {
+                        Spacer(minLength: 0)
+                        MenuField(String(localized: "Preview activity"), selection: Binding(get: { activity.id }, set: { example = $0 }),
+                                  choices: draft.value.activities.compactMap { id in
+                                      catalog.activity(id).map { (id, $0.choice.name) }
+                                  }, height: 24)
+                            .fixedSize()
+                            .accessibilityIdentifier("setup.preview.activity")
+                    } else if scene == .capture {
+                        Spacer(minLength: 0)
+                        Text("Example only")
+                    }
                 }
             }
         }
         .font(.system(size: 12)).foregroundStyle(palette.dim)
         .frame(maxWidth: .infinity, minHeight: 25)
+    }
+
+    private var captionTitle: some View {
+        Text(previewTitle).lineLimit(1).accessibilityIdentifier("setup.preview.caption")
+    }
+
+    @ViewBuilder private var privacyControls: some View {
+        Button { afterLock.toggle() } label: {
+            Text(afterLock ? String(localized: "Back to preview") : String(localized: "Test Mac lock")).foregroundStyle(palette.dim)
+        }
+            .buttonStyle(ReviewButtonStyle(compact: true, rowHeight: 25, minWidth: 96))
+            .accessibilityIdentifier(afterLock ? "setup.privacy.endTest" : "setup.privacy.testLock")
+        if !afterLock {
+            Text("Recording").lineLimit(1).accessibilityHidden(true)
+            Toggle("Simulate recording detection", isOn: $recording)
+                .labelsHidden().toggleStyle(.switch).controlSize(.large)
+                .tint(SettingsSwitch.tint(scheme, contrast))
+                .accessibilityIdentifier("setup.privacy.recordingExample")
+        }
     }
 
     @ViewBuilder private var previewNote: some View {
@@ -645,12 +672,12 @@ public struct SetupView: View {
         case .layout: leading(draft.value.layoutHint(canPaste: session.status.canPaste))
         case .capture:
             leading(draft.value.settings.proxyPolicy.largeFilesEnabled ?
-                "A proxy saves disk space. Keep the original file available to paste or export it." :
-                "A full copy uses more space and stays available if the original moves.")
+                String(localized: "A proxy saves disk space. Keep the original file available to paste or export it.") :
+                String(localized: "A full copy uses more space and stays available if the original moves."))
         case .privacy: leading(privacyWarning)
         case .filters: leading(history.matchNote)
         case .transforms:
-            leading("Pin built-in or custom actions to show them first for matching items. Pinning an action never runs it.")
+            leading(String(localized: "Pin built-in or custom actions to show them first for matching items. Pinning an action never runs it."))
         }
     }
 
@@ -663,12 +690,13 @@ public struct SetupView: View {
     private var privacyWarning: String {
         let settings = draft.value.settings
         if afterLock {
-            return settings.lockOnScreenLock ? "You’ll need to unlock CopyFrost separately after unlocking your Mac." :
-                "Locking macOS won’t lock CopyFrost. Your separate auto-lock timer still applies."
+            return settings.lockOnScreenLock
+                ? String(localized: "You’ll need to unlock CopyFrost separately after unlocking your Mac.")
+                : String(localized: "Locking macOS won’t lock CopyFrost. Your separate auto-lock timer still applies.")
         }
         return settings.recordingMode == .manualMask ?
-            "The eye button reveals one item. Manual masking also works when detection misses a recording." :
-            "Some recorders ignore exclusion. Check your recording before sharing it."
+            String(localized: "The eye button reveals one item. Manual masking also works when detection misses a recording.") :
+            String(localized: "Some recorders ignore exclusion. Check your recording before sharing it.")
     }
 
     private var review: some View {
@@ -685,9 +713,9 @@ public struct SetupView: View {
             Button("Skip setup", action: skip).buttonStyle(ReviewButtonStyle(minWidth: 100))
                 // On a first run Skip starts saving, so a stray Escape must not press it.
                 .keyboardShortcut(draft.firstRun ? nil : .cancelAction)
-                .accessibilityHint(!draft.firstRun ? "Close without changing settings." : session.status.startsSaving ?
-                                   "Start saving new copies with your current settings and resume setup later." :
-                                   "Keep your current settings and resume setup later.")
+                .accessibilityHint(!draft.firstRun ? String(localized: "Close without changing settings.") : session.status.startsSaving ?
+                                   String(localized: "Start saving new copies with your current settings and resume setup later.") :
+                                   String(localized: "Keep your current settings and resume setup later."))
                 .accessibilityIdentifier("setup.skip")
             Spacer()
             if session.commit.rejected {
@@ -699,8 +727,9 @@ public struct SetupView: View {
                 Button("Back") { visit(draft.step.offset(-1)) }.accessibilityIdentifier("setup.back")
                     .buttonStyle(ReviewButtonStyle(minWidth: 82))
             }
-            Button(session.commit.pending ? "Applying…" :
-                    draft.step != .review ? "Continue" : draft.firstRun ? "Finish setup" : "Apply changes") {
+            Button(session.commit.pending ? String(localized: "Applying…") :
+                    draft.step != .review ? String(localized: "Continue") :
+                    draft.firstRun ? String(localized: "Finish setup") : String(localized: "Apply changes")) {
                 guard draft.step == .review else { visit(draft.step.offset(1)); return }
                 session.submit()
             }

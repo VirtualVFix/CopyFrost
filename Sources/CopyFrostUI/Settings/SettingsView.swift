@@ -32,7 +32,8 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
         return Self.allCases[index + offset]
     }
 
-    static let automaticLockNote = "The timer starts when both History and the menu are closed. The default is Never."
+    static let automaticLockNote = String(
+        localized: "The timer starts when both History and the menu are closed. The default is Never.")
 
     public var id: String { rawValue }
 
@@ -41,7 +42,9 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
     /// SAME string). ui-15 reuses this + `openSettings(to: .permissions)` to land notices on the pane.
     public static let selectionDefaultsKey = "settings.selectedSection"
 
-    var title: String {
+    var title: String { String(localized: name) }
+
+    var name: LocalizedStringResource {
         switch self {
         case .general:     return "General"
         case .view:        return "View"
@@ -188,7 +191,7 @@ struct SettingsPartBar: View {
 
     var body: some View {
         SettingsSegments(values: SettingsPart.parts(for: selection.section), selection: selection,
-                         label: Text(selection.section.title + " sections"), focus: focus,
+                         label: Text("\(selection.section.title) sections"), focus: focus,
                          identifier: { "settings." + $0.id }, choose: choose) { part in
             Text(verbatim: part.title)
         }
@@ -297,6 +300,7 @@ public struct SettingsView: View {
     private let limitReceipt: String?
     private let historyCounts: ClipStore.CapacityCounts?
     private let hidesCustomNames: Bool
+    private let language: AppLanguageModel?
     public nonisolated static func hasPart(_ id: String, in section: SettingsSection) -> Bool {
         SettingsPart.slugs(for: section).contains(id)
     }
@@ -328,8 +332,9 @@ public struct SettingsView: View {
                 onAbout: (() -> Void)? = nil,
                 cleanup: HistoryCleanupController? = nil, savesCopies: Bool = false, historyFull: Bool = false,
                 limitReceipt: String? = nil, historyCounts: ClipStore.CapacityCounts? = nil,
-                hidesCustomNames: Bool = false,
+                hidesCustomNames: Bool = false, language: AppLanguageModel? = nil,
                 initialPart: String? = nil) {
+        self.language = language
         self.onSetup = onSetup
         self.onUpdates = onUpdates
         self.onAbout = onAbout
@@ -402,7 +407,7 @@ public struct SettingsView: View {
             let compact = geometry.size.height < 540 || geometry.size.width <= 820
             HStack(spacing: 0) {
                 sidebar(compact: compact)
-                    .frame(width: compact ? SettingsLayout.sidebarWidth : SettingsLayout.regularSidebarWidth)
+                    .frame(width: SettingsLayout.sidebar(compact: compact))
                     .background(sidebarColor)
                     .overlay(alignment: .trailing) { Divider() }
                 VStack(alignment: .leading, spacing: 0) {
@@ -686,7 +691,7 @@ public struct SettingsView: View {
                             .shadow(color: .black.opacity(0.12), radius: 1, y: 1)
                             .accessibilityHidden(true)
                         Text(section.title)
-                            .font(.system(size: 13.5, weight: .medium))
+                            .font(.system(size: SettingsLayout.sidebarFontSize, weight: .medium))
                             .underline(focused && !selected)
                     }
                     .padding(.horizontal, 8)
@@ -767,7 +772,7 @@ public struct SettingsView: View {
         switch section {
         case .general, .sync:
             GeneralTab(settings: $settings, contentBlocked: contentBlocked, onReset: onReset,
-                       onSetup: onSetup, onUpdates: onUpdates)
+                       onSetup: onSetup, onUpdates: onUpdates, language: language)
         case .view:
             ViewTab(settings: $settings, onRestoreSize: onRestoreSize, onOpenHistory: onOpenHistory,
                     onOpenQuickStrip: onOpenQuickStrip, canPaste: canPaste)
@@ -809,6 +814,7 @@ struct GeneralTab: View {
     let onReset: (() -> Void)?
     var onSetup: (() -> Void)? = nil
     var onUpdates: (() -> Void)? = nil
+    var language: AppLanguageModel? = nil
     @Environment(\.settingsPart) private var part
 
     var body: some View {
@@ -821,29 +827,32 @@ struct GeneralTab: View {
     }
 
     @ViewBuilder private var setup: some View {
-        SettingsGroup("Get started", compact: true) {
+        SettingsGroup(String(localized: "Get started"), compact: true) {
+            if let language { LanguageRows(model: language) }
             if let onSetup {
-                SettingsRow("Set up CopyFrost", note: "Review activities, layout and privacy choices.") {
-                    Button(settings.setupState == .finished ? "Set Up CopyFrost…" : "Continue setup…", action: onSetup)
+                SettingsRow(String(localized: "Set up CopyFrost"),
+                            note: String(localized: "Review activities, layout and privacy choices.")) {
+                    Button(settings.setupState == .finished ? String(localized: "Set Up CopyFrost…") : String(localized: "Continue setup…"),
+                           action: onSetup)
                         .buttonStyle(ReviewButtonStyle(.settingsRow))
                         .accessibilityIdentifier("general.setup")
                 }
             }
             if let onUpdates {
-                SettingsRow("What’s New", note: "Watch the feature tour again at any time.") {
+                SettingsRow(String(localized: "What’s New"), note: String(localized: "Watch the feature tour again at any time.")) {
                     Button("View slides…", action: onUpdates)
                         .buttonStyle(ReviewButtonStyle(.settingsRow))
                         .accessibilityIdentifier("general.updates")
                 }
             }
-            SettingsSwitch("Show What’s New after updates", isOn: $settings.showUpdateNotesOnLaunch)
+            SettingsSwitch(String(localized: "Show What’s New after updates"), isOn: $settings.showUpdateNotesOnLaunch)
                 .accessibilityIdentifier("general.showUpdates")
         }
-        .modifier(SettingsSearchDestination(heading: "Setup & updates"))
+        .modifier(SettingsSearchDestination(heading: String(localized: "Setup & updates")))
         let labels = activityLabels
-        SettingsGroup("Activity sets", compact: true) {
-            activityLink("History filters", label: labels.filters, destination: "filters.multiple")
-            activityLink("Pinned transforms", label: labels.transforms, destination: "transforms.pinned")
+        SettingsGroup(String(localized: "Activity sets"), compact: true) {
+            activityLink(String(localized: "History filters"), label: labels.filters, destination: "filters.multiple")
+            activityLink(String(localized: "Pinned transforms"), label: labels.transforms, destination: "transforms.pinned")
             let title = String(localized: "Browse built-in activities")
             let link = activitiesLink
             SettingsRow(title) {
@@ -867,12 +876,12 @@ struct GeneralTab: View {
     func activityValue(_ label: String) -> String { contentBlocked ? "" : label }
 
     var activityLabels: (filters: String, transforms: String) {
-        guard !contentBlocked else { return ("Filters", "Transforms") }
+        guard !contentBlocked else { return (String(localized: "Filters"), String(localized: "Transforms")) }
         let selections = settings.activitySelections
         let catalog = PaperNestCatalog.make(available: [])
         func name(_ id: String, hasCustom: Bool) -> String {
-            if id == "custom", hasCustom { return "Custom" }
-            return catalog.activity(id)?.choice.name ?? "Unavailable set"
+            if id == "custom", hasCustom { return String(localized: "Custom") }
+            return catalog.activity(id)?.choice.name ?? String(localized: "Unavailable set")
         }
         return (name(selections.filters, hasCustom: selections.customFilters != nil),
                 name(selections.transforms, hasCustom: selections.customTransforms != nil))
@@ -894,9 +903,9 @@ struct GeneralTab: View {
     }
 
     @ViewBuilder private var startup: some View {
-        SettingsGroup("General") {
-            SettingsSwitch("Launch CopyFrost at login", isOn: $settings.launchAtLogin)
-            SettingsSwitch("Animate the menu icon on copy", isOn: $settings.captureAnimationEnabled)
+        SettingsGroup(String(localized: "General")) {
+            SettingsSwitch(String(localized: "Launch CopyFrost at login"), isOn: $settings.launchAtLogin)
+            SettingsSwitch(String(localized: "Animate the menu icon on copy"), isOn: $settings.captureAnimationEnabled)
                 .accessibilityIdentifier("general.animate")
             if CaptureAnimationCategoryList.controlsEnabled(settings) {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .leading), count: 2),
@@ -919,22 +928,23 @@ struct GeneralTab: View {
     }
 
     @ViewBuilder private var delivery: some View {
-        SettingsGroup("After pasting") {
-            SettingsSwitch("Move pasted items below pins",
-                           note: "After CopyFrost sends the Paste command, restart the saved lifetime when known, including for Secrets. Pins keep their positions and deadlines.",
+        SettingsGroup(String(localized: "After pasting")) {
+            SettingsSwitch(String(localized: "Move pasted items below pins"),
+                           note: String(localized: "After CopyFrost sends the Paste command, restart the saved lifetime when known, including for Secrets. Pins keep their positions and deadlines."),
                            isOn: $settings.promoteAfterPaste)
         }
-        SettingsGroup("Menu bar") {
-            SettingsRow("Recent items", note: "Pinned clips come first and count toward the 0–15 limit. Set 0 to hide previews. The default is 5.") {
-                MenuField("Recent items", selection: $settings.menuRecentItemCount,
+        SettingsGroup(String(localized: "Menu bar")) {
+            SettingsRow(String(localized: "Recent items"),
+                        note: String(localized: "Pinned clips come first and count toward the 0–15 limit. Set 0 to hide previews. The default is 5.")) {
+                MenuField(String(localized: "Recent items"), selection: $settings.menuRecentItemCount,
                           choices: AppSettings.menuRecentItemRange.map { ($0, String($0)) })
                     .accessibilityIdentifier("general.recent")
             }
         }
-        SettingsGroup("When I pick an item") {
-            SettingsRadioGroup(title: "When I pick an item", selection: $settings.autoPasteEnabled,
+        SettingsGroup(String(localized: "When I pick an item")) {
+            SettingsRadioGroup(title: String(localized: "When I pick an item"), selection: $settings.autoPasteEnabled,
                                choices: SettingsChoices.delivery, titleWeight: .regular)
-            SettingsRow("Clicking a row", note: settings.pastes(allowed: true)
+            SettingsRow(String(localized: "Clicking a row"), note: settings.pastes(allowed: true)
                         ? String(localized: "Choose Paste button or Paste on click separately for History and the menu.")
                         : String(localized: "Choose Copy button or Copy on click separately for History and the menu.")) {
                 Button("Row actions…") { SettingsView.reveal("view.actions") }
@@ -945,10 +955,10 @@ struct GeneralTab: View {
     }
 
     @ViewBuilder private var reset: some View {
-        SettingsGroup("Updates and notifications") {
-            SettingsRow("Muted advisories", note: settings.suppressedNotices.isEmpty
-                        ? "None. Permission and key warnings cannot be muted."
-                        : "Show all previously dismissed advisories again.") {
+        SettingsGroup(String(localized: "Updates and notifications")) {
+            SettingsRow(String(localized: "Muted advisories"), note: settings.suppressedNotices.isEmpty
+                        ? String(localized: "None. Permission and key warnings cannot be muted.")
+                        : String(localized: "Show all previously dismissed advisories again.")) {
                 Button("Show again") { settings.suppressedNotices.removeAll() }
                     .buttonStyle(ReviewButtonStyle(.settingsSmall))
                     .disabled(settings.suppressedNotices.isEmpty)
@@ -956,8 +966,8 @@ struct GeneralTab: View {
             }
         }
         if let onReset {
-            SettingsGroup("Reset") {
-                SettingsRow("Restore all preferences", note: "Keep history, pins and saved transforms.") {
+            SettingsGroup(String(localized: "Reset")) {
+                SettingsRow(String(localized: "Restore all preferences"), note: String(localized: "Keep history, pins and saved transforms.")) {
                     Button(role: .destructive, action: onReset) {
                         Text("Reset All Settings…").foregroundStyle(palette.danger)
                     }
@@ -977,7 +987,8 @@ private struct KeyboardTab: View {
     var body: some View {
         SettingsPage {
             if part == nil || part == "keys" {
-                SettingsGroup("Global shortcuts", note: "Select a keycap and press your preferred combination.", compact: true) {
+                SettingsGroup(String(localized: "Global shortcuts"),
+                              note: String(localized: "Select a keycap and press your preferred combination."), compact: true) {
                     SettingsRow(GlobalHotkey.title(.showHistory)) {
                         GlobalShortcutControl(name: .showHistory, history: settings.shortcuts)
                             .accessibilityIdentifier("keyboard.showHistory")

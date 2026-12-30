@@ -12,15 +12,15 @@ struct TransformStep: Identifiable, Equatable {
 
         var title: String {
             switch self {
-            case .trim: "Trim spaces"
-            case .uppercase: "Uppercase"
-            case .lowercase: "Lowercase"
-            case .replaceAll: "Replace"
-            case .replace: "Replace first"
-            case .prefix: "Add prefix"
-            case .suffix: "Add suffix"
-            case .removeBlankLines: "Remove blank lines"
-            case .color: "Convert color"
+            case .trim: String(localized: "Trim spaces")
+            case .uppercase: String(localized: "Uppercase")
+            case .lowercase: String(localized: "Lowercase")
+            case .replaceAll: String(localized: "Replace")
+            case .replace: String(localized: "Replace first")
+            case .prefix: String(localized: "Add prefix")
+            case .suffix: String(localized: "Add suffix")
+            case .removeBlankLines: String(localized: "Remove blank lines")
+            case .color: String(localized: "Convert color")
             }
         }
 

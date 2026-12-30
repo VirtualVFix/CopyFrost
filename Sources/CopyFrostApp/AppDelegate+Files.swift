@@ -86,7 +86,7 @@ extension AppDelegate {
             } catch {
                 guard valid() else { return }
                 reconcileProxies()
-                await reportFailure("The original is unavailable. Reconnect its volume or locate it again.")
+                await reportFailure(localized: "The original is unavailable. Reconnect its volume or locate it again.")
             }
         }
     }
@@ -113,8 +113,8 @@ extension AppDelegate {
               valid() else { return }
         // Once the picker owns this selection, closing the transient menu is expected.
         let authorized = accessTicket()
-        guard let url = await selectOriginal(title: "Locate Original", prompt: "Use Original",
-                                             message: "Select the original file. CopyFrost checks its identity before restoring the reference."),
+        guard let url = await selectOriginal(title: String(localized: "Locate Original"), prompt: String(localized: "Use Original"),
+                                             message: String(localized: "Select the original file. CopyFrost checks its identity before restoring the reference.")),
               authorized() else { return }
         do {
             let checked = try FileResolver().relink(reference, to: url)
@@ -124,7 +124,7 @@ extension AppDelegate {
             await refreshPanelIfNeeded()
             refreshMenuBarCount()
         } catch {
-            if authorized() { await reportFailure("This is not the same accessible file and revision. The reference was kept.") }
+            if authorized() { await reportFailure(localized: "This is not the same accessible file and revision. The reference was kept.") }
         }
     }
 
@@ -133,8 +133,8 @@ extension AppDelegate {
               !row.isProtected, !recording.isMasked(settings), previewController.isEditing,
               canAccess(row.id, revision: revision, menu: false, selected: true) else { return false }
         let valid = accessTicket()
-        guard let url = await selectOriginal(title: "Save Changes to Original", prompt: "Save Changes",
-                                             message: "Select \(document.fileName) to replace its contents. No other file will be changed."),
+        guard let url = await selectOriginal(title: String(localized: "Save Changes to Original"), prompt: String(localized: "Save Changes"),
+                                             message: String(localized: "Select \(document.fileName) to replace its contents. No other file will be changed.")),
               valid(), let live = try? await query.deliveryRow(for: row.id), live.revision == revision,
               !live.isProtected, live.isAvailable, valid(), previewController.isEditing else { return false }
         let scope = url.startAccessingSecurityScopedResource()
@@ -171,10 +171,10 @@ extension AppDelegate {
         } catch MediaPreviewError.savedNeedsRefresh {
             written = true
         } catch {
-            if !written, valid() { await reportFailure("The original changed or cannot be written. Review the file and try again.") }
+            if !written, valid() { await reportFailure(localized: "The original changed or cannot be written. Review the file and try again.") }
         }
         if written && valid() {
-            await reportFailure("The file was saved. Its reference needs to be refreshed. Copy the file again in Finder.")
+            await reportFailure(localized: "The file was saved. Its reference needs to be refreshed. Copy the file again in Finder.")
             await refreshPanelIfNeeded()
         }
         return written

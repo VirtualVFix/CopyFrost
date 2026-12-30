@@ -444,7 +444,7 @@ public actor ScreenshotWatcher {
     }
 
     private func attribution(for fileURL: URL, isVideo: Bool) async -> (String?, String?) {
-        let fallback = isVideo ? "Folder watcher" : "Screenshot watcher"
+        let fallback = (isVideo ? WatcherSource.folder : .screenshots).rawValue
         if let bundle = Self.extendedAttribute(name: "com.apple.metadata:kMDItemCFBundleIdentifier", at: fileURL) {
             let resolved = await Self.appName(forBundleID: bundle)
             return (bundle, resolved ?? fallback)

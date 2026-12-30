@@ -13,9 +13,10 @@ import Foundation
 /// The capture/paste/security call sites call these;
 /// LogStore reuses `formatBytes` for the notice mapping.
 public enum LogMessage {
-    /// Shared byte formatter, matching the `.memory` style `UserNotice.message` already uses.
+    /// Shared byte formatter, matching the `.memory` style `UserNotice.message` already uses. The log stays English,
+    /// and `ByteCountFormatter` would follow the app's language.
     public static func formatBytes(_ bytes: Int) -> String {
-        ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .memory)
+        Int64(bytes).formatted(ByteCountFormatStyle(style: .memory, locale: Locale(identifier: "en_US")))
     }
 
     // MARK: Capture (the stored line)

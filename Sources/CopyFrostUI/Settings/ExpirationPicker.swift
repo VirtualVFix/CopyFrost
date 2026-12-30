@@ -9,24 +9,20 @@ import CopyFrostCore
 extension TTLOption {
     var selectionTitle: String {
         switch self {
-        case .seconds(let n): quantity(n, "second")
-        case .minutes(let n): quantity(n, "minute")
-        case .hours(let n): quantity(n, "hour")
-        case .days(let n): quantity(n, "day")
-        case .weeks(let n): quantity(n, "week")
-        case .months(let n): quantity(n, "month")
-        case .forever: "Never"
+        case .seconds(let n): n == 1 ? String(localized: "1 second") : String(localized: "\(n) seconds")
+        case .minutes(let n): n == 1 ? String(localized: "1 minute") : String(localized: "\(n) minutes")
+        case .hours(let n): n == 1 ? String(localized: "1 hour") : String(localized: "\(n) hours")
+        case .days(let n): n == 1 ? String(localized: "1 day") : String(localized: "\(n) days")
+        case .weeks(let n): n == 1 ? String(localized: "1 week") : String(localized: "\(n) weeks")
+        case .months(let n): n == 1 ? String(localized: "1 month") : String(localized: "\(n) months")
+        case .forever: String(localized: "Never")
         }
-    }
-
-    private func quantity(_ count: Int, _ unit: String) -> String {
-        "\(count) " + unit + (count == 1 ? "" : "s")
     }
 
     fileprivate var compactSelectionTitle: String {
         switch self {
-        case .seconds(let count): "\(count) sec"
-        case .minutes(let count): "\(count) min"
+        case .seconds(let count): String(localized: "\(count.formatted()) sec")
+        case .minutes(let count): String(localized: "\(count.formatted()) min")
         default: selectionTitle
         }
     }
@@ -42,7 +38,7 @@ struct CategoryTTLRow: View {
 
     var body: some View {
         SettingsRow(label) {
-            MenuField(title: label + " expiration", value: binding.selectionTitle,
+            MenuField(title: String(localized: "\(label) expiration"), value: binding.selectionTitle,
                       short: binding.compactSelectionTitle, height: 21) {
                 ForEach(presets, id: \.self) { value in
                     Toggle(value.selectionTitle, isOn: Binding(get: { value == binding }, set: { _ in binding = value }))
@@ -64,15 +60,25 @@ struct CustomExpirationPicker: View {
     enum Scope {
         case selectedItem, newItems
 
-        var actionTitle: String { self == .newItems ? "Save default" : "Apply" }
+        var actionTitle: String { self == .newItems ? String(localized: "Save default") : String(localized: "Apply") }
 
         func caption(for label: String) -> String {
-            self == .newItems ? label + " · New items only" : label
+            self == .newItems ? "\(label) · \(String(localized: "New items only"))" : label
         }
     }
 
-    private enum Unit: String, CaseIterable {
-        case minutes = "Minutes", hours = "Hours", days = "Days", weeks = "Weeks", months = "Months"
+    private enum Unit: CaseIterable {
+        case minutes, hours, days, weeks, months
+
+        var title: String {
+            switch self {
+            case .minutes: String(localized: "Minutes")
+            case .hours: String(localized: "Hours")
+            case .days: String(localized: "Days")
+            case .weeks: String(localized: "Weeks")
+            case .months: String(localized: "Months")
+            }
+        }
 
         func duration(_ value: Int) -> TTLOption {
             switch self {
@@ -133,7 +139,7 @@ struct CustomExpirationPicker: View {
             HStack {
                 TextField("Amount", text: $amount).frame(width: 92).accessibilityLabel("Duration")
                     .accessibilityIdentifier("expiration.quantity")
-                MenuField("Unit", selection: $unit, choices: Unit.allCases.map { ($0, $0.rawValue) })
+                MenuField(String(localized: "Unit"), selection: $unit, choices: Unit.allCases.map { ($0, $0.title) })
                     .fixedSize()
                     .accessibilityIdentifier("expiration.unit")
             }

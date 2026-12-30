@@ -3,12 +3,13 @@
 // Licensed under the GNU GPL v3 or later; see the LICENSE file.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#if canImport(SwiftUI)
+#if canImport(SwiftUI) && canImport(AppKit)
+import AppKit
 import SwiftUI
 
 /// One home for the Settings window's layout dimensions. The SwiftUI `.frame` (SettingsView) and the
 /// AppKit host window (`AppDelegate.openSettings`) must agree on the same numbers, so they live here
-/// once and can't drift. Pure CGFloat values, no SwiftUI views, so both the view and the window-sizing
+/// once and can't drift. Numbers only, no SwiftUI views, so both the view and the window-sizing
 /// code read the same source. Value bounds for the numeric SETTINGS (item counts, ranges) live on
 /// `AppSettings` instead, next to the decode clamps that enforce them.
 public enum SettingsLayout {
@@ -24,5 +25,27 @@ public enum SettingsLayout {
     /// Preserve the compact detail width when the window is resized.
     public static let sidebarWidth: CGFloat = 172
     static let regularSidebarWidth: CGFloat = 178
+
+    /// The sidebar's width, with room for the longest word of a section. A translation can have one that is longer
+    /// than the design allows, and a line can't break inside it.
+    @MainActor static func sidebar(compact: Bool) -> CGFloat {
+        let width = compact ? sidebarWidth : regularSidebarWidth
+        return width + max(0, longestWord - (width - rowChrome))
+    }
+
+    static let sidebarFontSize: CGFloat = 13.5
+    /// Everything in a sidebar row but its title: margins 10 and 10, padding 8 and 8, the icon 22 and its gap 9.
+    private static let rowChrome: CGFloat = 67
+
+    @MainActor private static let longestWord: CGFloat = {
+        let font = NSFont.systemFont(ofSize: sidebarFontSize, weight: .medium)
+        var widest: CGFloat = 0
+        for title in SettingsSection.allCases.map(\.title) {
+            title.enumerateSubstrings(in: title.startIndex..., options: .byWords) { word, _, _, _ in
+                widest = max(widest, ceil(((word ?? "") as NSString).size(withAttributes: [.font: font]).width))
+            }
+        }
+        return widest
+    }()
 }
 #endif

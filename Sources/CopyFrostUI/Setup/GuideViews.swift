@@ -86,10 +86,11 @@ private struct SamplePreviewGround: ViewModifier {
                 Button(action: enlarge) {
                     Color.clear.overlay(alignment: .bottomTrailing) {
                         GuideGlyph("viewfinder").foregroundStyle(palette.dim)
-                            .frame(width: 24, height: 24)
+                            .frame(width: 20, height: 20)
                             .background(scheme == .dark ? rgb(0x202026).opacity(0.87) : .white.opacity(0.82),
                                         in: RoundedRectangle(cornerRadius: 6))
-                            .padding(7)
+                            // Close to the corner, clear of the sample window's last line.
+                            .padding(3)
                     }.contentShape(shape)
                 }
                 .buttonStyle(.plain)

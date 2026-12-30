@@ -38,12 +38,16 @@ struct LibraryChooser: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 11) {
-            Text("All \(noun)").font(.system(size: 15, weight: .semibold)).accessibilityAddTraits(.isHeader)
+            Text(library == .filters ? String(localized: "All filters") : String(localized: "All transforms"))
+                .font(.system(size: 15, weight: .semibold)).accessibilityAddTraits(.isHeader)
             HStack(spacing: 8) {
-                TextField("Search \(noun)", text: $query, prompt: Text("Search \(noun)…"))
+                TextField(library == .filters ? String(localized: "Search filters") : String(localized: "Search transforms"),
+                          text: $query,
+                          prompt: Text(library == .filters ? String(localized: "Search filters…")
+                                        : String(localized: "Search transforms…")))
                     .textFieldStyle(.roundedBorder).focused($searching)
                     .accessibilityIdentifier(prefix + ".search")
-                SettingsBadge(text: "\(choices.count) choices", color: .secondary)
+                SettingsBadge(text: String(localized: "\(choices.count) choices"), color: .secondary)
             }
             list
             Text(note).settingsNote()
@@ -59,8 +63,8 @@ struct LibraryChooser: View {
 
     private var note: String {
         switch purpose {
-        case .select: "Select the shortcuts you want to keep."
-        case .use: "Choose any filter to use it now. Pin one to keep it in History."
+        case .select: String(localized: "Select the shortcuts you want to keep.")
+        case .use: String(localized: "Choose any filter to use it now. Pin one to keep it in History.")
         }
     }
 
@@ -83,7 +87,8 @@ struct LibraryChooser: View {
                 }
                 if found.isEmpty {
                     VStack(spacing: 5) {
-                        Text("No matching \(noun)").fontWeight(.semibold)
+                        Text(library == .filters ? String(localized: "No matching filters")
+                             : String(localized: "No matching transforms")).fontWeight(.semibold)
                         Text("Try a different search.").foregroundStyle(.secondary)
                     }.frame(maxWidth: .infinity).padding(28)
                 }
@@ -112,7 +117,7 @@ struct LibraryChooser: View {
                 Button { toggle(item.id) } label: { Image(systemName: selected ? "pin.fill" : "pin") }
                     .buttonStyle(ReviewIconStyle(size: 22))
                     .foregroundStyle(selected ? Color.accentColor : .secondary)
-                    .accessibilityLabel((selected ? "Unpin " : "Pin ") + item.name)
+                    .accessibilityLabel(selected ? String(localized: "Unpin \(item.name)") : String(localized: "Pin \(item.name)"))
                     .accessibilityAddTraits(selected ? .isSelected : [])
                     .accessibilityIdentifier("\(prefix).pin.\(item.id)")
             }.padding(.horizontal, 10)
@@ -125,10 +130,11 @@ struct LibraryChooser: View {
             case let .select(all):
                 Button("Select all", action: all).buttonStyle(.link)
                     .accessibilityIdentifier(prefix + ".selectAll")
-                SettingsBadge(text: "\(pinned.count) selected", color: .secondary)
+                SettingsBadge(text: String(localized: "\(pinned.count) selected"), color: .secondary)
             case let .use(_, manage):
                 if let manage {
-                    Button("Manage \(noun)", action: manage).buttonStyle(.link)
+                    Button(library == .filters ? String(localized: "Manage filters") : String(localized: "Manage transforms"),
+                           action: manage).buttonStyle(.link)
                         .accessibilityIdentifier(prefix + ".manage")
                 }
             }
@@ -158,9 +164,12 @@ struct ShortcutLabel: View {
             VStack(alignment: .leading, spacing: isTall ? 3 : 1) {
                 Text(item.name).font(.system(size: isTall ? 12.5 : 13, weight: .medium)).lineLimit(1)
                 if !detail.isEmpty {
-                    Text(detail).font(.system(size: isTall ? 11.5 : 11)).foregroundStyle(palette.dim).lineLimit(1)
+                    Text(detail).font(.system(size: isTall ? 11.5 : 11)).foregroundStyle(palette.dim)
+                        .lineLimit(isTall ? 2 : 1)
+                        .fixedSize(horizontal: false, vertical: isTall)
                 }
             }
+            .padding(.vertical, isTall ? 5 : 0)
             Spacer(minLength: 4)
         }.frame(minHeight: isTall ? Self.tall : 34)
     }

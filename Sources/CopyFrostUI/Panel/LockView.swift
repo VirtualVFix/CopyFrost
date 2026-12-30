@@ -15,8 +15,8 @@ struct LockView: View {
     @Environment(\.paperNestPalette) private var palette
 
     static func status(sessionLocked: Bool) -> String {
-        let prompt = "Use Touch ID or your Mac password to unlock history."
-        return sessionLocked ? prompt + "\nNothing is saved while locked." : prompt
+        let prompt = String(localized: "Use Touch ID or your Mac password to unlock history.")
+        return sessionLocked ? prompt + "\n" + String(localized: "Nothing is saved while locked.") : prompt
     }
 
     var body: some View {
@@ -26,7 +26,8 @@ struct LockView: View {
                 .font(.system(size: 25))
                 .foregroundStyle(palette.dim)
                 .frame(width: 32, height: 32)
-            Text(viewModel.sessionIsLocked ? "CopyFrost is locked" : "Unlock history")
+            Text(viewModel.sessionIsLocked ? String(localized: "CopyFrost is locked")
+                 : String(localized: "Unlock history"))
                 .font(.system(size: 21, weight: .semibold))
             Text(verbatim: Self.status(sessionLocked: viewModel.sessionIsLocked))
                 .multilineTextAlignment(.center)
