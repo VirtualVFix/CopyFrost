@@ -34,7 +34,7 @@ The three cuts of the opening are in `website/shared/video/`, and the webpage pl
 - **Words.** Red Hat Display 600, white, two short lines, the small ice blue bar above them. One thought at a time. They stand for at least 1.5 s. The opening has no words, because the headline of the page lies over it.
 - **Camera.** Slow, with few moves. It never stops hard. It never comes so close that a picture is larger than its own pixels.
 - **Keys.** A pressed key is a white cap with dark letters, the same in the opening, the tour and the films. It stands above the app, or beside it with free space around it. Dark caps close to the window looked like a part of it. (Owner, 2026-12-29.)
-- **A click is a pointer and a pressed control.** The pointer of the tour glides to the button, the button lights up under it and goes down with the press. No rings around the pointer. Nothing in the list selects itself: the pointer or a key does it. (Owner, 2026-12-29.)
+- **A click is a pointer and a pressed control.** The pointer of the tour glides to the button, the button lights up under it and goes down with the press. The press takes 0.2 s and ends before the click does something, so nothing covers it. No rings around the pointer. Nothing in the list selects itself: the pointer or a key does it. (Owner, 2026-12-29.)
 - **Upright screens have their own cut.** The scene draws the same story with `?tall=1`, with the window in the middle and larger. A crop of the wide film left an empty half on a small phone. (Owner, 2026-12-29.)
 - **What plays, moves.** A video in a preview shows its real clip, not a still with a knob that moves. The clip is the one of the test app.
 - **Rest.** After each change the picture rests for at least 1.2 s. When a film gets too full, take a moment out. Don't make it faster.
@@ -62,7 +62,7 @@ A new feature of the app gets a place in the middle part only when it can be see
 
 | Changed in `take.js` | Films and songs |
 |---|---|
-| The rest at the end of a scene, the second number in `TIME` | Nothing. A film holds a scene as long as the music wants. |
+| The rest at the end of a scene, the second number in `TIME` | Nothing. A film holds a scene as long as the music wants. Only `website/tools/test.cjs` repeats some of the numbers. |
 | When something happens in a scene, or how long it plays | `PAGE` and `FILMS` in `timeline.cjs`, then film both again. The song only changes when an action lands on another beat. |
 | A headline | `WORDS` in `timeline.cjs`, then film both again |
 | The look | Film both again |
@@ -96,7 +96,7 @@ The songs of the first film stay as they are on the owner's Mac, outside the rep
 1. Find the time. For the opening it's the list `STEPS` in `website/film/opening/index.html`, for the tour films `FILMS` in `website/film/tour-film/timeline.cjs`. Change the number, the text or the picture there.
 2. Render single frames around the change first and look at them. Then render only the part that changed, from one still moment to the next.
 3. Look at a sheet with two frames for each second, and at the seam of the opening: last frame beside the first one.
-4. Encode, check size and quality, write the poster and the captions again. A change of the opening needs both cuts, the wide and the upright one.
+4. Encode, check size and quality, write the poster and the captions again. A change of the opening needs both cuts, the wide and the upright one, and the slides of both (`slides.sh`), which visitors on a slow line see instead of the film.
 5. Render the songs again when a beat moved. They read the times of the film themselves.
 6. For the opening, update its description on the webpage (`#loop-text`), the places and seconds of the window and the eye (`data-window`, `data-eye`, `data-back`, measured with `rect.mjs`), and `LOOP` in `timeline.cjs`. For a tour film, write the captions file again. People who can't see or hear the film get the same story.
 7. Run `site.py check`, and play the page once at each of the three sizes.

@@ -61,6 +61,7 @@ bash kit/bright.sh out/short/first-snow.wav
 A program can't hear if a song is good. Say so, and let the owner listen before a film gets it.
 
 ## Change a song
+- **First:** a song that the owner has heard stays as it is. Copy it to a file with a new name, and change the copy.
 - **A note:** `b.tune(track, instrument, bar, 'A4:1 D5:1 F#5:2 | ...')` in the song. A note is its name and its length in beats, `r` is a rest, and `|` ends a bar. Each bar has 4 beats. Most songs have two versions, one after `if (tour)` for the long film and one after `else` for the short film, so look which one you change.
 - **A chord:** the chart at the top, one entry for each bar. `Asus4:2 A:2` are two chords in one bar.
 - **An instrument:** the names in `PICK` of [samples.py](samples.py), and `grand` for the piano.

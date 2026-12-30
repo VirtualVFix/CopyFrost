@@ -110,7 +110,9 @@ A new picture is one line in the list: its name, the scene, the tone, with Paste
 |---|---|
 | The webpage | `git grep -n "NAME" website/page` finds it. When its size changed, look at `data-cut` and the places in `playing.js`. |
 | The drawn window of the tour | It's drawn after the picture `history`. Change `window.js` and `window.css`, or `menu.js` and `menu.css`. |
-| The opening | Its pictures are listed in [website/film/README.md](../../website/film/README.md), and all of them have to come from the same build. |
+| The opening | Its pictures are listed in [website/film/README.md](../../website/film/README.md), and all of them have to come from the same build. A new footer or toolbar also moves the pixel numbers in `film/lib/appwin.js`. |
+| The tour films | They film the webpage, so film both again. |
+| The picture that chats show for a link | `img/preview.jpg` shows the first view: `node tools/preview.cjs OUT.png` in `website/`, then the command in its first lines |
 | The tutorial | `python3 -B scripts/site_pictures.py tutorial reports/site-pictures`, then `site.py pages website/page` |
 | The readme and tutorial pictures on `main` | They come from another tool, see "The documents of each branch" in [branches](branches.md). |
 | The design | The studio and the specifications change first, see `AGENTS.md`. |
@@ -128,6 +130,7 @@ The tutorial has pictures of its own in `docs/release/docs/images/tutorial/`, be
 | Fonts | At most four `woff2` files with an open license, kept beside them. San Francisco may come from the system (`system-ui`), never as a file or in a film. |
 | Links to GitHub | No `labels=` or `assignees=`: visitors without rights get a 404. The report form sets its label. |
 | Weight | First view up to 1.8 MB without film, a picture up to 500 KB, the opening up to 8 MB, a film up to 15 MB, the code of one page (`.js` and `.css`) up to 150 KB zipped, as GitHub sends it |
+| Slow lines | The words come first and never wait for a script. Until the opening can play to its end, the visitor sees slides. The frost, the fox and the night load after it. `tools/slow.cjs` measures it. The order is under "Loading" in [the style guide](site-style.md). |
 | Access | Keyboard, visible focus, contrast 4.5 to 1, alternative texts, headings in order, reduced motion, works at 200 % zoom |
 | Sizes | From 320 px to 3840 px wide, also a phone on its side. The list and the tool are in [the style guide](site-style.md). It never scrolls sideways. |
 | Without scripts | All text and links are there |
@@ -148,14 +151,16 @@ GitHub Pages shows the branch `site` from its root folder. The tool writes that 
 **Once on a Mac**, the branch gets a folder of its own beside the repository:
 
 ```sh
-git fetch origin site
-git worktree add ../CopyFrost-worktrees/site-public site
+git fetch origin site:refs/remotes/origin/site
+git worktree add -b site ../CopyFrost-worktrees/site-public origin/site
 ```
+
+Leave out `-b site` and `origin/` when this clone has the local branch already. The commit check works only with the hooks installed, see "Set up a Mac" in [branches](branches.md).
 
 **Each time:**
 
 1. Merge the change into `dev` first, so that the source of what is online is never lost.
-2. Write the branch and look at it. The live address has a folder too, so serve the folder above it. The page is then at `http://127.0.0.1:8792/site-public/`.
+2. Write the branch and look at it. The live address has a folder too, so serve the folder above it, and stop the server when you're done, because it shows every worktree in there to the programs on this Mac. The page is then at `http://127.0.0.1:8792/site-public/`. If `publish` says that the folder is no worktree, the path is wrong, and nothing in it would go online.
 
    ```sh
    python3 -B scripts/site.py pages website/page

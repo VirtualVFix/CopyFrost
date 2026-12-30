@@ -51,7 +51,20 @@ Red Hat Display for heads, Albert Sans for text, no third font. Heads are short,
 - **The time rows are stairs.** Snow lies on the blocks of ice in **How long a copy stays on ice**. The fox comes out of the snow on the shortest one, hops down to the last, and leaves her prints. Then she follows the pointer or a touch from step to step, around the end of the block above. She does it for about 12 seconds, then she's tired and sleeps where she is until the pointer has left the list and comes again. Only her last 20 prints stay, fresh snow covers the older ones. (Owner, 2026-12-29 and 2026-12-30.)
 - **Nothing in the tour selects itself.** A pointer goes to the row or the button and presses it, also in the first and the last scene. (Owner, 2026-12-29.)
 - **A preview that can play, plays.** In **What else it does** the previews **Video** and **Audio** start when the visitor picks them, once and without sound. A click plays and pauses. With reduced motion they wait for the click. (Owner, 2026-12-29.)
+- **A press is seen.** The pointer reaches the control about 0.3 s before it lets go, and in that time the control lights up in the color of ice and gets a little smaller. On a phone the change is stronger. What the click does comes after the press, never on top of it. The row that is clicked is always in view: `state()` names it with `bring` when it isn't the selected one. (Owner, 2026-12-30.)
+- **The clock in the menu bar is the visitor's.** The menu bar of the tour shows the real day and time, and a phone shows the time alone. Without scripts, and in the films, it's Sunday 21:08. (Owner, 2026-12-30.)
 - With reduced motion every scene stands still in its complete picture, and all controls still work.
+
+## Loading
+A visitor on a train sees the words within a second or two, then pictures, and never a frozen film. (Owner, 2026-12-30.) The page loads in this order:
+
+1. The page, its styles, the fonts and one still picture of the opening. The words and links work from here on, without a script.
+2. The pictures of the tour, without the large ones of **Customize**. Whoever starts the tour earlier doesn't wait for the rest.
+3. The opening, behind the still picture. While it loads, up to five slides take turns. The film comes softly when so much of it is here that it plays to its end. If it stops on the way, the slides come back and stay until all of it is here. A slower line gets the smaller file. With Save Data or under 220 kbit/s one still picture stays until the visitor presses **Play motion**.
+4. The frost, the fox, the night and the ice, one after the other, when the opening needs the line no longer, or when the visitor has left the first screen. They add to the page, nothing waits for them.
+5. The pictures of **Customize**, and those below the tour when the visitor gets near them.
+
+So something heavy that's new belongs in step 4 or 5: a script as `<script type="text/plain" data-for="GROUP" data-src="...">`, a picture with `data-src`. Then run `node tools/slow.cjs` in `website/`. Wanted with `fast3g` (1.6 Mbit/s): words within 1 s, the film within 4 s, no stops. With `slow3g` (400 kbit/s): words within 2 s, slides, no stops.
 
 ## Words
 Plain, short, from the visitor's side. No counts that change with the next version: "and more in the tutorial", not "All 34". (Owner, 2026-12-28.) Names as they are in the app. A feature is a moment: "Fix it before you paste it." No dashes as punctuation, no arrows after links, no jokes about ice in every line. The rules for claims are in [the site guide](site.md).
@@ -66,11 +79,12 @@ The files are in `website/page/`. Paths that start with `docs/`, `scripts/` or `
 | The words of a scene | `index.html`, `<section class="scene" id="...">`, inside `.say`. The words for Paste with the switch off are in `flip()` of `take.js`. |
 | Order and names of the scenes | Three places in one order: the sections and the `.line` list in `index.html`, and `IDS` in `take.js`. The classes `l` and `r low` choose the side of the words. |
 | The number of scenes | Also `12*var(--d)` (twice) and `repeat(12` in `take.css`, and `TIME`, `state`, `way` (wide and tall) and `wish` in `take.js` |
-| How long a scene takes | `TIME` in `take.js`: seconds of play, seconds of rest. Only the first number matters for the films. |
+| How long a scene takes | `TIME` in `take.js`: seconds of play, seconds of rest. Only the first number matters for the films. `website/tools/test.cjs` repeats some of them. |
 | What the window shows, and when | `state(id, c)` in `take.js`, where `c` is the second. The green eye is in `SAVED`, slowed scenes in `PACE`, key caps in `CAPS`. In **Transform**, `ASK` is the question before the item is replaced and `TIDY` the moment it is. |
 | The last scene | `FINISH` (the press) and `OPEN` (the window stands) in `take.js`. `small()` is the place of the preview in the setup, where the window begins to grow. |
 | The pointer | One for all scenes. When, where and the press are in `HANDS` of `take.js`, its places in `point()` and, for the setup, in `SPOTS`. |
-| What lights up under the pointer | `touch()` in `window.js`, and `.over` and `.down` in `window.css` and `menu.css` |
+| What lights up under the pointer, and how a press looks | `touch()` in `window.js`, and `.over` and `.down` in `window.css` and `menu.css`. `--press` at the top of `take.css` is the light on a pressed control. `node tools/press.cjs OUT` checks every press. |
+| The clock in the menu bar | `face()` in `take.js`, `<time>` in `.tray` of `index.html` |
 | Which scenes say Copy and which say Paste | `paste:` in `state()`. All scenes before Paste say Copy, because the option is still off there. |
 | When the switch in **Paste** goes on | `FLIP`, `PICK` (Return) and `OWN` (⌘V with the switch off) in `take.js` |
 | Place and size of the pressed keys | `desk.keys` and `cap` in `measure()`, the look in `.keys` of `take.css` |
@@ -82,13 +96,13 @@ The files are in `website/page/`. Paths that start with `docs/`, `scripts/` or `
 | The menu | `menu.js`: `draw()` for the look, `act()` for clicks. What plays is in `SCRIPT` and `HANDS.menu` of `take.js`. |
 | The camera | `way` in `measure()` of `take.js`, first wide, then tall: `P(x, y, size, turn)` |
 | The speed of a change of scene | `GOING` and `GLIDE` in `take.js` |
-| The bar on top | The links in `header.bar` of `index.html`, the look in `take.css` (`.moves .bar.on`, `--bar`) |
+| The bar on top | The links in `header.bar` of `index.html`, `help.template.html` and `404.template.html`, the look in `take.css` (`.moves .bar.on`, `--bar`). It's full at 320 px, so look at that width after a new link. **Support** leads past the tour to `#support` in **Tell us**. |
 | Space and the arrow keys | `toggle()`, `arrow()` and the `keydown` listener in `take.js`. The hint is `.hint` in `index.html`. |
 | Wheel and touch | `flow.js`. `LITTLE` is the push that counts, `QUIET` how long the page stands before it rests on a scene, and a scene that would pass in less than `RUSH` isn't shown. |
 | The **Top** and **Down** buttons | `top.js` and `skip()` in `flow.js`. The look is `.to-top` and `.to-down` in `take.css`: words on a wide screen, arrows on a phone. |
 | The **Play** button, and the button of the opening | `.onward` and `.pause` in `index.html` and `take.css`. They share their rules. The frost is `rime.js`: `GROW` and `MELT` are its seconds, `thick` how much of it lies where. The warm light is `.onward::after`. |
 | The scroll bar | `::-webkit-scrollbar` in `take.css`, and the `@supports not` line below it for Firefox |
-| The opening | `<video id="loop">` in `index.html`: the files, `data-window`, `data-eye`, `data-back` and the text in `#loop-text`. The numbers come with a new film. Its place on upright and lying screens is `.loop` with `--loop`, `--words`, `--fade` and `--rise` in `take.css`. |
+| The opening | `<video id="loop">` in `index.html`: the files, `data-window`, `data-eye`, `data-back` and the text in `#loop-text`. The numbers come with a new film. The slides are in `.slides` above it, each with its second in `data-at`. What plays when is in `opening.js`. Its place on upright and lying screens is `.loop` with `--loop`, `--words`, `--fade` and `--rise` in `take.css`. |
 | The near shots on a phone on its side | `SHOTS` in `take.js`: second, place in the window, how near |
 | The line of the tour | `trail.js`: snow with paw prints, or steps of light. In the address, `?line=fire` shows the light, `?line=plain` the line from before the fox and `?line=fox` the same with the first, larger fox. The drafts on the owner's Mac have an overview of all of them. The one the page starts with is `'snow'` at `track` in `take.js`. |
 | The small fox | `pup.js` (how she moves), `pup-looks.js` (how she looks), `pup.css` (size, `--u`). `TRICKS` in `take.js` says what she does in which scene. |

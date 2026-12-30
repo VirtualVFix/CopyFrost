@@ -32,8 +32,8 @@ This guide is for the person who has to change one second of the opening or one 
 ## Scenes and their files
 | Scene | Files | Length | Size | Sound |
 |-------|-------|--------|------|-------|
-| `opening/` | `opening.mp4`, `opening-small.mp4`, `opening-poster.webp` in `../shared/video/` | 53.4 s, 60 fps, 3204 frames | 2560x1600, small 1280x800 | none |
-| `opening/` with `?tall=1`, for upright screens | `opening-tall.mp4`, `opening-tall-poster.webp` in `../shared/video/` | the same | 1280x960 | none |
+| `opening/` | `opening.mp4`, `opening-small.mp4`, `opening-poster.webp`, `opening-slide-1.webp` to `-4` in `../shared/video/` | 53.4 s, 60 fps, 3204 frames | 2560x1600, small 1280x800 | none |
+| `opening/` with `?tall=1`, for upright screens | `opening-tall.mp4`, `opening-tall-poster.webp`, `opening-tall-slide-1.webp` to `-4` in `../shared/video/` | the same | 1280x960 | none |
 | `tour-film/`, `tour` | `tour.mp4`, `tour-poster.webp`, `tour.vtt` | 96.0 s, 30 fps, 2880 frames | 1920x1080 | a song of `../music/` |
 | `tour-film/`, `short` | `tour-short.mp4`, the App Store video | 29.967 s, 30 fps, 899 frames | 1920x1080 | a song of `../music/` |
 
@@ -56,6 +56,7 @@ node tools/pixels.mjs ../shared/app/history-dark.webp "300,340,356"
 ```
 
 - `rowlines.mjs` prints the line under each row, the height of each row and the selected row. Compare with `M`, `MV0` and the cuts in `lib/appwin.js`.
+- When the footer or the toolbar of the window changed, so did the places at the top of `lib/appwin.js` (`LIST`, `FOOT`) and the cuts that use them. The tour films and `../page/img/preview.jpg` show the window, too.
 - When a list has other rows or another order, `M` in `lib/appwin.js` and the selections in the scene (`S.selBrief`, `S.selSunset`, `S.selTide`, `S.selNotes`) change.
 - Clicks are places in the picture: `TAPS`, `WIZ_GO` in the scene. `GLYPH` is where each letter of "review" ends in `history-search-dark`. `LINES` are the lines of `pretty-json-dark`. `VIDEO` and `SOUND` are the knob, the line and the button of the players in `video-dark` and `music-dark`.
 - The opening writes a word of the note ("Studio" becomes "Launch"). That word is set as text over the real picture. When `markdown-preview-dark` or `edit-markdown-dark` is taken anew, find the size and place again:
@@ -71,7 +72,7 @@ The new word is as long as the old one, so the size "192 B" stays right. `TITLE`
 All pictures of one scene have to come from the same build. Look at their dates before a render (`ls -lT ../shared/app`). A window made from old and new pictures says Copy in one second and Paste in the next.
 
 ## Change a time
-Change the number of a moment in `STEPS` in `opening/index.html`. Then print the timeline and render from the first frame that changed to the end.
+Change the number of a moment in `STEPS` in `opening/index.html`. The number is the time since the moment before, so the rest after a moment belongs to the next one: a longer look at the screenshot after `land` is a larger number at `back`. Then print the timeline and render. If the length stayed, render from the first frame that changed to the end. If the length changed, render everything: the sky moves once around in the length of the loop, so every frame is another one.
 
 ```bash
 node tools/times.mjs opening          # every moment with its second and frame
@@ -84,7 +85,7 @@ How long a thing takes inside a moment is in the scene, not in the timeline: a f
 The rule: after a change the picture rests for 1.2 s or more.
 
 ## Render
-Run from this folder, with `npm install` done once in `website/`. Frames are large (the opening has 10 GB of PNG), so write them to a temporary folder outside the project. Two jobs at a time when other people work on this Mac, three at most. One thing at a time: a render, an encode and the contact sheets started together took the load of the Mac from 12 to over 70.
+Run this and every other command of this guide from this folder, `website/film/`, with `npm install` done once in `website/`. Frames are large (the opening has 10 GB of PNG), so write them to a temporary folder outside the project. Two jobs at a time when other people work on this Mac, three at most. One thing at a time: a render, an encode and the contact sheets started together took the load of the Mac from 12 to over 70.
 
 ```bash
 F=/path/to/tmp
@@ -107,11 +108,14 @@ The large file may have 8,000 KB, the small one 2,500 KB and the upright one 3,5
 THREADS=2 LEVEL=5.1 POSTER=f00276.png bash tools/encode-loop.sh $F/op/frames $F/op/opening 60 1155
 THREADS=2 bash tools/encode-small.sh $F/op/frames $F/op/opening-small.mp4 1280 360
 THREADS=2 bash tools/encode-small.sh $F/tall $F/op/opening-tall.mp4 1280 480 4.2
-cwebp -q 84 -m 6 -sharp_yuv $F/tall/f00276.png -o ../shared/video/opening-tall-poster.webp
-cp $F/op/opening.mp4 $F/op/opening-small.mp4 $F/op/opening-tall.mp4 $F/op/opening-poster.webp ../shared/video/
+cp $F/op/opening.mp4 $F/op/opening-small.mp4 $F/op/opening-tall.mp4 ../shared/video/
+bash tools/slides.sh $F/op/frames ../shared/video/opening 1920        # the poster and the slides
+bash tools/slides.sh $F/tall ../shared/video/opening-tall 1080
 ```
 
-`THREADS` holds an encoder, its reader and its filters to that many threads each. Leave it out when the Mac is free. `psnr.sh` reads it too. With 1,155 kbit/s the 53.4 s come to 7.8 MB. A longer opening needs a lower rate, or it gets over the limit.
+`THREADS` holds an encoder, its reader and its filters to that many threads each. Leave it out when the Mac is free. `psnr.sh` reads it too. With 1,155 kbit/s the 53.4 s come to 7.8 MB. The small file is even closer to its limit, with 2,467 of 2,500 KB. A longer opening needs a lower rate for both.
+
+**The slides** are what a visitor sees until the film is here: the poster and four more pictures, at the seconds in `data-at` of `../page/index.html`. When a time of the opening moves, choose the seconds again, each in a rest that shows one thing the app does. `slides.sh` also prints the first picture 48 px wide as text. It stands in `.slides` of `../page/take.css`, once for each cut, and fills the screen until the poster is here.
 
 ## Check
 Nobody can listen or watch here, so everything is measured, and the contact sheets are looked at before anything is reported.
@@ -119,7 +123,7 @@ Nobody can listen or watch here, so everything is measured, and the contact shee
 ```bash
 bash tools/pairs.sh $F/op/frames 60                   # rests, hardest cuts, jumps, the seam
 python3 tools/diffbox.py $F/op/frames 1042 1064       # where frame 1042 differs from 1043
-bash tools/sheets.sh $F/op/frames $F/op/sheet 60      # every 60th frame, 32 on a sheet
+bash tools/sheets.sh $F/op/frames $F/op/sheet 30      # every 30th frame, two for each second, 32 on a sheet
 bash tools/psnr.sh ../shared/video/opening.mp4 $F/op/frames 60
 node tools/rowlines.mjs $F/flat/t53.40.png --at 0,0,1   # the lines between rows in a flat frame
 node tools/rect.mjs opening/index.html 2560 1600 "#win,#eyeg,#bar" 4 25 32.5
@@ -130,7 +134,7 @@ node tools/rect.mjs opening/index.html 2560 1600 "#win,#eyeg,#bar" 4 25 32.5
 - **Lines between rows:** render flat frames through every move of the list, one per frame, and run `rowlines.mjs` over them. A missing line shows as a row twice as high. The detector doesn't see the two lines beside a selected row in the middle of the list, also not in the real picture `history-expiry-dark`: look at them with `pixels.mjs`. Where two lines lie 2 px apart the detector can miss one. Look at that column with `pixels.mjs`. While the list scrolls the frame is blurred on purpose, and the detector reads nothing there.
 - **Against the frames:** `psnr.sh` compares a finished file with its frames. Above 45 dB on average the file looks like the frames. The lowest frame says where the picture is hardest.
 - **The loop:** the seam of the opening's frames is 66 dB, of the files 44 to 52 dB.
-- **The page's numbers:** `rect.mjs` prints where the window and the eye of the fox lie in the frame. The page needs them for `data-window` and `data-eye`. The eye is green while the camera stands one step back and returns, so give the page its place in both positions and the seconds between (`T.land`, `T.back`, `EYE` in the scene).
+- **The page's numbers:** `rect.mjs` prints where the window and the eye of the fox lie in the frame. The page needs them for `data-window` and `data-eye`. The eye is green while the camera stands one step back and returns, so give the page its place in both positions and the seconds between (`T.land`, `T.back`, `EYE` in the scene). `data-back` begins with these seconds, from `T.out` to `T.back` + 1.0, when the camera is home again.
 
 Not checked by any of this: how a file plays in a browser.
 
@@ -162,6 +166,7 @@ Measured on 2026-12-28 with two render jobs. The load of the Mac was between 15 
 | A pale label | A label set on a blue row lost its colour, because every pixel got the colour of one light pixel | Enlarge it beside a real label of the same kind | `inkOf` keeps each pixel's own colour and uses the mean of the farthest pixels only to measure how much ink a pixel has |
 | The wrong row selected | The key melted while another row was selected, so the preview showed something that wasn't protected | Watch the selection and the preview at each change of the list | The row that changes is the selected one, and the preview beside it is its own |
 | Old and new pictures in one render | Copy in one second, Paste in the next | `ls -lT ../shared/app` before the render | Render only when every picture of the scene is from the same build |
+| A press that nobody sees | A button was pressed for 0.1 s, or the menu it opened covered it at once, so on a phone the pointer seemed to miss it | Enlarge the frames of the last 0.3 s before each click | The pointer is there 0.28 s before the click, and the press ends before anything opens |
 | Rests too short | A caret that went out, the flare of the ferns or the sheen of a window ran on into the rest | `pairs.sh`, the list of still stretches | A thing that belongs to a change ends with the change |
 | A file measured against the wrong frames | PSNR of a WebM far too low | A log with `inf` or fewer lines than frames | `psnr.sh` gives both sides their time from the frame number |
 | Too much at once | The load of the Mac went over 70 while a render, the sheets and an encode ran together, and other people's tests ran on it | `uptime` before and during each step | One step at a time, encoders with `THREADS=2` |

@@ -44,6 +44,8 @@ python3 -B scripts/site.py serve website
 python3 -B scripts/site.py check website/page
 ```
 
+When 8791 is taken by another program, give `serve` a free port: `serve website 8793`. The checks below look at 8791, so tell them, too, or they check the other copy: `ADDRESS=http://127.0.0.1:8793/page/ node tools/visit.cjs`.
+
 From `website/`, with the first command still open:
 
 | Command | What it finds | Time |
@@ -52,10 +54,16 @@ From `website/`, with the first command still open:
 | `node tools/visit.cjs` | Broken pictures, errors, dead tabs, requests to other servers, pages that are too wide | 1 min |
 | `node tools/play.cjs` | If the first scroll plays the tour and the next one stops it, with a wheel, a trackpad and a finger | 1.5 min |
 | `node tools/fit.cjs OUT chrome 1440x790,390x664t` | Words that are cut or covered, at any window size. It also saves a picture of each scene, so look at them. It uses the installed Chrome. | 40 s a size |
+| `node tools/press.cjs OUT` | If the pointer of the tour hits what it presses, and the control shows that it's pressed, in 14 sizes. It saves a picture of every press. | 1 min |
+| `node tools/slow.cjs` | How the webpage loads on a bad line: when the words, the first picture, the opening and the tour are there, and how often the opening stops | 1.5 min |
 
-`visit.cjs`, `play.cjs` and `fit.cjs` take another browser and size, see their first lines. Safari and Firefox come with `PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright-core install webkit firefox`. On a busy Mac `play.cjs` can report a fault that isn't there, so run that case again alone.
+`visit.cjs`, `play.cjs` and `fit.cjs` take another browser and size, see their first lines. Safari and Firefox come with `PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright-core install webkit firefox`. On a busy Mac `play.cjs` and `fit.cjs` can report a fault that isn't there, so run that case again alone. `play.cjs firefox swipe` does so about every third time, also for a page that didn't change.
+
+On phones `fit.cjs` always names **Find**, **Filter**, **Transform** and **Edit**: there the camera is near on purpose, and the window covers the words for some seconds. To see if a message is new, run it on the live website, too, with `ADDRESS=https://virtualvfix.github.io/CopyFrost/`.
 
 ## The scenes of the tour
+This table repeats the headlines of `index.html`. No check compares them, so change them here, too.
+
 | `id` in `index.html` | Name in the line | Headline | In the short film |
 |---|---|---|---|
 | `top` | - | You copied over it. It’s still here. | Yes |
@@ -75,12 +83,13 @@ From `website/`, with the first command still open:
 ## Change something
 | You want to change | Change it in | Then |
 |---|---|---|
-| Words of a scene | `page/index.html`, the `<section>` with the `id` above | For a headline: the same words in `WORDS` of `film/tour-film/timeline.cjs`. `node tools/test.cjs` says so. |
+| Words of a scene | `page/index.html`, the `<section>` with the `id` above | For a headline: the table above, the same words in `WORDS` of `film/tour-film/timeline.cjs`, then both films and their captions again. `node tools/test.cjs` compares only the words, not the films. |
 | Words below the tour | `page/index.html` | The same fact in the tutorial, the answers or `PRIVACY.md` |
 | Tutorial, answers, privacy | `docs/release/docs/tutorial.md`, `faq.md`, `PRIVACY.md` | `python3 -B scripts/site.py pages website/page` |
-| How long a scene rests | `TIME` in `page/take.js`, the second number | Nothing. The films hold a scene as long as the music wants. |
+| How long a scene rests | `TIME` in `page/take.js`, the second number | The same number in `tools/test.cjs`, which repeats some of `TIME`. The films stay: they hold a scene as long as the music wants. |
 | What happens when in a scene | `page/take.js`, see the table in the [style guide](../docs/engineering/site-style.md) | `PAGE` and `FILMS` in `film/tour-film/timeline.cjs`, then both films and the songs again |
-| The opening | `film/opening/index.html`, the list `STEPS` | Both cuts, the numbers and the description on the page: see [film/README.md](film/README.md) |
+| The opening | `film/opening/index.html`, the list `STEPS` | Both cuts, the slides, the numbers and the description on the page: see [film/README.md](film/README.md) |
+| What loads when | `page/opening.js`, `page/later.js` and the end of `page/take.js` | `node tools/slow.cjs`. The order is under "Loading" in the [style guide](../docs/engineering/site-style.md). |
 | The films | `FILMS` in `film/tour-film/timeline.cjs` | The songs again |
 | A song | `music/songs/NAME.mjs` | [music/README.md](music/README.md) |
 | A picture of the app | `docs/engineering/site-pictures.csv` | "Pictures of the app" in the [guide](../docs/engineering/site.md) |
