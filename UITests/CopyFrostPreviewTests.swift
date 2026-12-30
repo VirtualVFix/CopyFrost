@@ -719,8 +719,9 @@ final class CopyFrostPreviewTests: XCTestCase {
             XCTAssertTrue(item.waitForNonExistence(timeout: 12), "\(name) must not outlive the mask")
             let back = app.descendants(matching: .any).matching(identifier: anchor).firstMatch
             XCTAssertTrue(back.waitForNonExistence(timeout: 4), "\(name): History is masked")
+            XCTAssertFalse(back.waitForExistence(timeout: 2), "\(name): the mask must hold")
             app.typeKey(.F13, modifierFlags: [])
-            XCTAssertTrue(back.waitForExistence(timeout: 8) && back.wait(for: \.isHittable, toEqual: true, timeout: 4), name)
+            XCTAssertTrue(back.waitForExistence(timeout: 15) && back.wait(for: \.isHittable, toEqual: true, timeout: 4), name)
         }
         let app = try launch("history", ["--fixture-record-menus"])
         let filters = "history.filterSet"

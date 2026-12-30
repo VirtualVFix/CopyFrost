@@ -14,7 +14,7 @@ import CopyFrostUI
 final class MenuRecordingFixture: NSObject {
     private var opened: Date?
     private var staying = false
-    private var release: Any?
+    private var keyMonitor: Any?
     private var detector: ScreenRecordingDetector?
     private var mask: AnyCancellable?
 
@@ -33,7 +33,7 @@ final class MenuRecordingFixture: NSObject {
             model?.isMaskedForRecording = detected
         }
         detector.start(interval: 0.25)
-        release = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard event.specialKey == .f13 else { return event }
             MainActor.assumeIsolated { self?.staying = false }
             return nil
