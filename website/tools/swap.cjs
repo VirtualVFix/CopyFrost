@@ -185,6 +185,13 @@ async function run(browser, size, what) {
       }));
       if (seen.join() !== 'top') bad(`Top from ${from} shows ${seen}`); if (await page.evaluate(() => scrollY)) bad(`Top from ${from} doesn't reach the first screen`);
     }
+    if (what === 'up') {
+      // The line of the tour and the button of the opening have the same place on the first screen, so only one of them is there. Play keeps the focus after a click.
+      const both = () => page.evaluate(() => ['.line', '.pause'].filter(name => +getComputedStyle(document.querySelector(name)).opacity > .1).join());
+      await page.unrouteAll(); await page.goto('about:blank'); await open(); await comes('runs'); await click('.line a[href="#kept"]'); await wait(1500); await press('.onward'); await wait(300);
+      await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' })); await wait(1600); let there = await both(); await shot('click'); if (there !== '.pause') bad(`the first screen after a click on Play shows ${there || 'neither'}`);
+      if (!touch && engine !== 'webkit') { await page.focus('.tour'); for (let i = 0; i < 6 && !await page.evaluate(() => !!document.activeElement.closest('.line')); i++) await page.keyboard.press('Tab'); await wait(500); there = await both(); await shot('tab'); if (there !== '.line') bad(`the first screen with the Tab key in the line shows ${there || 'neither'}`); }
+    }
     if (what === 'press') for (const late of [0, 150, 350]) {
       await page.unrouteAll(); await page.goto('about:blank'); await hold('runs'); await open('#edit'); const { x, y, width: w, height: h } = await page.locator('.to-top').boundingBox();
       await page.evaluate(watch); await come('runs', late); await clean(); await (phone ? page.touchscreen.tap(x + w / 2, y + h / 2) : page.mouse.click(x + w / 2, y + h / 2)); await wait(1500);

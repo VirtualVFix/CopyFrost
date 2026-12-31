@@ -31,11 +31,11 @@ window.CFMenu = class {
     if (what === 'row') return this.draw();
     if (what === 'paste') return close('In the app, this pastes it where you were typing.');
     if (what === 'pin') { toggle(this.pins); this.draw(); return tell(this.pins.has(key) ? 'Pinned. It stays on top until you unpin it.' : 'Unpinned. It’s back among the others.'); }
-    if (what === 'protect') { this.safe.add(key); this.draw(); return tell('Protected. Dots hide it now.'); }
+    if (what === 'protect') { this.safe.add(key); this.draw(); return tell('Protected. The app asks you first.'); }
     if (what === 'delete') {
       this.items = this.items.filter(other => other !== key); this.pins.delete(key);
       if (state.sel === key) state.sel = this.five()[0];
-      this.draw(); return tell('Deleted. The next one moves up.');
+      this.draw(); return tell('Deleted. The app asks you first.');
     }
     if (what === 'pause') { state.paused = !state.paused; return close(state.paused ? 'Paused. New copies aren’t saved until you press Resume.' : 'CopyFrost saves new copies again.'); }
     if (what === 'lock') { state.locked = true; return close('Locked. The history is hidden, and nothing is saved.'); }
