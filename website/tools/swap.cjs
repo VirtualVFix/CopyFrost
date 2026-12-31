@@ -142,6 +142,10 @@ async function run(browser, size, what) {
       // A screen reader moves the focus without a key.
       await page.unrouteAll(); await page.goto('about:blank'); await hold('posing', 'runs'); await open('#privacy'); await page.evaluate(() => document.querySelector('.facts summary').focus({ preventScroll: true })); await come('posing', 900);
       if (!await page.evaluate(() => document.activeElement.matches('.facts summary'))) bad('the focus of a screen reader is lost');
+      // Fonts that come late change the height of what is above. The browser scrolls then, so that nothing moves. That's no visitor, but a small scroll is one.
+      await page.unrouteAll(); await page.goto('about:blank'); await hold('posing', 'runs'); await open('#privacy'); const name = () => page.evaluate(() => location.hash), names = [];
+      await page.evaluate(() => { document.querySelector('#more .head').style.paddingBottom = '70px'; }); await wait(600); names.push(await name()); for (let i = 0; i < 6; i++) { await bar(4)(); await wait(60); } await wait(400); names.push(await name());
+      if (names.join() !== '#privacy,') bad(`the address after a change above and after a small scroll: ${names}`);
     }
     if (what === 'soon') {
       // The headings stick to the window, so a title that doesn't says where the page is.

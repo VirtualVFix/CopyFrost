@@ -285,7 +285,7 @@ if (document.documentElement.classList.contains('early')) {
   const early = call => event => { if (page.classList.contains('early')) call(event); }, below = () => one('#more').getBoundingClientRect().top < innerHeight / 2;
   // times: how often the visitor has moved the page. The first movement from the top starts the tour, as it does later. For take.js:
   // times, play, from (the place the page was opened at) and since (when the scene came into view, 0 after Pause).
-  let times = 0, last = -1e4, now = -1, step = 0, seen = null, own = false, turned = -1e4, rest = 0;
+  let times = 0, last = -1e4, now = -1, step = 0, seen = null, put = null, own = false, turned = -1e4, rest = 0;
   page.dataset.from = history.state?.at || location.hash.slice(1);
   for (const picture of pictures) { picture.dataset.src = picture.getAttribute('src'); picture.src = `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='${picture.getAttribute('width')}' height='${picture.getAttribute('height')}'/>`; }
   const bring = scene => { const picture = scene?.querySelector('.still img'); if (!picture || picture.dataset.asked) return; picture.dataset.asked = 'yes'; picture.addEventListener('load', () => { picture.dataset.here = 'yes'; }); picture.loading = 'eager'; picture.fetchPriority = 'high'; picture.src = picture.dataset.small; };
@@ -323,10 +323,11 @@ if (document.documentElement.classList.contains('early')) {
   };
   const toggle = () => { if (!now) return go(scenes[1], true); plays(!page.dataset.play); page.dataset.times = times = page.dataset.play ? 1 : 2; if (!page.dataset.play) page.dataset.since = 0; };
   addEventListener('scroll', early(() => {
-    // own: the page has gone there by itself, after a press or a turn of the phone.
-    const time = performance.now(), visitor = !own && time - turned > 500;
+    // own: the page has gone there by itself, after a press or a turn of the phone. put: what was seen there. Fonts that come late
+    // change the height of what is above, and the browser scrolls so that it stays in its place.
+    const time = performance.now(), stays = !own && put && Math.abs(put.at.getBoundingClientRect().top - put.top) < 10, visitor = !own && !stays && time - turned > 500;
     if (visitor) { if (time - last > 600) page.dataset.times = ++times; last = time; if (times > 1 && page.dataset.play) plays(false); }
-    look(); own = false; seen = below() ? CFPlace.seen() : null;
+    look(); own = false; seen = below() ? CFPlace.seen() : null; if (!visitor && !stays) put = seen;
     // A scrollbar, a search in the page and some keys scroll without any other sign.
     if (visitor && !page.dataset.moved) leave();
     clearTimeout(rest); if (page.dataset.moved) rest = setTimeout(leave, 250);
