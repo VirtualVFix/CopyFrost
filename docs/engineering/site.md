@@ -149,7 +149,7 @@ The tutorial has pictures of its own in `docs/release/docs/images/tutorial/`, be
 | Fonts | At most four `woff2` files with an open license, kept beside them. San Francisco may come from the system (`system-ui`), never as a file or in a film. |
 | Links to GitHub | No `labels=` or `assignees=`: visitors without rights get a 404. The report form sets its label. |
 | Weight | First view up to 1.8 MB without film, a picture up to 500 KB, the opening up to 8 MB, a film up to 15 MB, the code of one page (`.js` and `.css`) up to 155 KB zipped, as GitHub sends it |
-| Slow lines | The words come first and never wait for a script. Until the opening can play to its end, the visitor sees slides. The frost, the fox and the night load after it. `tools/slow.cjs` measures it. The order is under "Loading" in [the style guide](site-style.md). |
+| Slow lines | The words come first and never wait for a script. Until the opening can play to its end, the visitor sees slides. The frost, the fox and the night load after it. `tools/slow.cjs` measures it. The order is under "Loading" in [the style guide](site-style.md). `site.py publish` leaves the notes in the code out of what goes online, so write as many as the next person needs. |
 | Access | Keyboard, visible focus, contrast 4.5 to 1, alternative texts, headings in order, reduced motion, works at 200 % zoom |
 | Sizes | From 320 px to 3840 px wide, also a phone on its side. The list and the tool are in [the style guide](site-style.md). It never scrolls sideways. |
 | Without scripts | All text and links are there |

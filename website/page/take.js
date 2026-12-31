@@ -25,10 +25,8 @@
   stand();
   load();
 
-  // The page loads in steps, so a slow line never carries two of them at once: the first screen, then the tour and the opening as
-  // slides, what the tour needs to move, and the film of the opening until it plays without a stop. Then come the frost, the fox,
-  // the night, the ice and the large pictures of the setup. Whoever is in the tour already gets those pictures first, and the film
-  // last. Whoever goes back to the first screen before that gets the film next.
+  // The page loads in steps, so a slow line never carries two of them at once. "Loading" in docs/engineering/site-style.md says why
+  // they come in this order. Whoever is in the tour gets the pictures of the setup earlier and the film of the opening last.
   async function load() {
     const idle = () => new Promise(done => window.requestIdleCallback ? requestIdleCallback(done, { timeout: 1500 }) : setTimeout(done, 200));
     // A part that doesn't load is left out. A fault in it is told, and the next part comes.

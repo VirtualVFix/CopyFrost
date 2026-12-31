@@ -1,20 +1,16 @@
 // Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The opening behind the first words. The page begins with a still picture of it. The film loads behind that picture and takes
-// its place softly, once so much of it is here that it plays to its end without a stop. Until then more still pictures come one
-// after the other, so on a slow line it's slides, as the tour is (take.js). If the line gets too slow on the way, the slides come
-// back. It never freezes.
+// The opening behind the first words. It begins as slides. The film loads behind them and takes their place once it plays to its
+// end without a stop. If the line gets too slow on the way, the slides come back. It never freezes.
 window.CFOpening = () => {
   'use strict';
   const one = selector => document.querySelector(selector), calm = matchMedia('(prefers-reduced-motion: reduce)');
   const box = one('.loop'), film = one('#loop'), pause = one('.pause'), sources = [...film.querySelectorAll('source')], slides = [...box.querySelectorAll('.slides picture')];
-  // Seconds. SLIDE: how long a slide stays. PATIENCE: how long the film may take before the second slide is fetched. STALL: how
-  // long it may hang. LOOK: how often all of this is asked.
+  // Seconds. PATIENCE: how long the film may take before the second slide is fetched. STALL: how long it may hang.
   const SLIDE = 3.6, PATIENCE = 3, STALL = .5, LOOK = .25;
-  // Kilobits per second. Below WIDE the smaller file is good enough for a large screen. Below LEAST the film doesn't go first: it
-  // comes when all the rest is here, or when the visitor asks for it.
+  // Kilobits per second. Below WIDE a large screen gets the smaller file. Below LEAST the film comes after all the rest.
   const WIDE = 2600, LEAST = 220;
-  // The large file has TRIAL seconds to come at a PACE of so many seconds of film per second. If it's slower, the smaller one comes.
+  // The large file has TRIAL seconds to reach this PACE, in seconds of film per second. Otherwise the smaller one comes.
   const TRIAL = 1.5, PACE = 1.2;
   // quiet: no motion is wanted. near: the first screen is seen. turns: the slides may change. may: the page is ready for the film.
   // last: all the rest is here. waiting: parts of the page that come when the film doesn't need the line.
@@ -36,9 +32,8 @@ window.CFOpening = () => {
     return now;
   }
   const whole = () => here() > film.duration - .5, large = () => chosen === sources.at(-1);
-  // Seconds of film that come in a second. mark: a second after the first of it has come. What comes from there on tells the speed
-  // of the line, without the time that the server takes to answer and without what lay in the cache. known: the speed before the
-  // film was dropped, for as long as there's no mark.
+  // Seconds of film that come in a second. mark: a second after the first of it. From there on neither the wait for the server nor
+  // the cache counts. known: the speed before the film was dropped, until there's a mark.
   function pace() {
     if (!film.duration) return 0;
     const now = performance.now(), weights = chosen.dataset.weight.split(' ').map(Number);
@@ -55,7 +50,7 @@ window.CFOpening = () => {
     return !stopped && CFOpening.lasts(chosen.dataset.weight.split(' ').map(Number), duration, now, end, pace());
   }
 
-  // Does the film need the line for itself? Not while nobody sees it, and not when it plays and has more than enough.
+  // Does the film need the line for itself?
   const busy = () => loading && near && !quiet && !(shown && (whole() || film.networkState === 1 || pace() > 4));
   function first() { if (last || speed() >= LEAST) load(); }
   function load() {
@@ -143,7 +138,7 @@ window.CFOpening = () => {
     load() { may = true; first(); },
     // Ends when the film doesn't need the line. Each part of the page asks before it loads.
     free: () => new Promise(go => { if (busy()) waiting.push(go); else go(); }),
-    // Everything else is here, so the film may load while nobody sees it. Whoever comes back finds it.
+    // Everything else is here, so the film may load while nobody sees it.
     last() { last = true; load(); },
     near(is) {
       if (is === near) return;
@@ -161,10 +156,9 @@ window.CFOpening.need = (weights, second) => {
   const i = Math.min(Math.floor(second), weights.length - 1), from = weights[i - 1] || 0;
   return (from + (weights[i] - from) * Math.min(1, second - i)) / 1000;
 };
-// How much of the file lies between two seconds. Chrome only counts bytes, as if every second weighed the same. The others tell the
-// real second. The smaller part is safe for both.
+// How much of the file lies between two seconds. Chrome counts bytes, as if every second weighed the same, the others tell the real
+// second. The smaller part is safe for both.
 window.CFOpening.part = (weights, duration, from, to) => Math.min((to - from) / duration, CFOpening.need(weights, to) - CFOpening.need(weights, from));
-// Seconds of film that come in a second, when it took so many seconds to get from one second of the film to the other
 window.CFOpening.pace = (weights, duration, from, to, seconds) => CFOpening.part(weights, duration, from, to) * duration / seconds;
 // Does a film play to its end when it starts now? now: the second it starts at. end: the second up to which it's here, as the browser says.
 window.CFOpening.lasts = (weights, duration, now, end, pace) => {

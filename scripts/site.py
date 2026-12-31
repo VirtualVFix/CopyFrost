@@ -373,6 +373,15 @@ def reachable(site, pages):
     return found
 
 
+def travels(name, text):
+    """Code without its notes. They stay in the repository, so a visitor on a slow line doesn't load them."""
+    if name.endswith(".js"):
+        return re.sub(r"^[ \t]*//(?! Copyright| SPDX).*\n", "", text, flags=re.M)
+    if name.endswith(".css"):
+        return re.sub(r"^[ \t]*/\*(?! Copyright)(?:(?!\*/).)*\*/[ \t]*\n", "", text, flags=re.M | re.S)
+    return text
+
+
 def weigh(site, pages):
     found, files = [], reachable(site, pages)
     size = lambda path: path.stat().st_size / KILOBYTE
@@ -387,7 +396,7 @@ def weigh(site, pages):
     # Code counts as it travels: for one page, and zipped.
     for path, page in pages.items():
         code = {path for path in reachable(site, {path: page}) if path.suffix in (".css", ".js")}
-        total = sum(len(gzip.compress(file.read_bytes())) for file in code) / KILOBYTE
+        total = sum(len(gzip.compress(travels(file.name, file.read_text("utf-8")).encode())) for file in code) / KILOBYTE
         if total > LIMITS["code"]:
             found.append("%s loads %d KB of zipped code, the limit is %d" % (path.name, total, LIMITS["code"]))
     if sum(map(size, kind(".woff2"))) > LIMITS["fonts"]:
@@ -470,7 +479,7 @@ def publish(site, out):
         text = path.read_text("utf-8").replace(SHARED, "media/").replace("{{address}}", address)
         if path.suffix == ".html" and ".template." not in path.name:
             text = link_preview(text, address, path.name)
-        files[path.name.replace(".template.", ".")] = text.encode()
+        files[path.name.replace(".template.", ".")] = travels(path.name, text).encode()
     for folder in ("img", "fonts"):
         for path in sorted((site / folder).rglob("*")):
             if path.is_file() and not path.name.startswith("."):

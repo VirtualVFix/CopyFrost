@@ -124,6 +124,17 @@ class SiteTests(unittest.TestCase):
         (self.site / "a.js").write_text("".join(hashlib.sha256(b"%d" % number).hexdigest() for number in range(5000)))
         self.finds("zipped code", head='<script defer src="a.js"></script>')
 
+    def test_notes_in_the_code_stay_here(self):
+        # A visitor on a slow line doesn't load the notes, but the owner and the license go along.
+        head = "// Copyright (C) 2026 A.\n// SPDX-License-Identifier: GPL-3.0-or-later\n"
+        self.assertEqual(site_tool.travels("a.js", head + "// Why.\n  // More.\nrun('//a'); // short\n"), head + "run('//a'); // short\n")
+        head = "/* Copyright (C) 2026 A. SPDX-License-Identifier: GPL-3.0-or-later */\n"
+        self.assertEqual(site_tool.travels("a.css", head + "/* Why.\n   More. */\na{b:c} /* short */\n  /* One. */ d{e:f}\n"), head + "a{b:c} /* short */\n  /* One. */ d{e:f}\n")
+        self.assertEqual(site_tool.travels("a.html", "// Why.\n"), "// Why.\n")
+        (self.site / "a.js").write_text("\n".join("// " + hashlib.sha256(b"%d" % number).hexdigest() for number in range(5000)))
+        self.write(head='<script defer src="a.js"></script>')
+        self.assertEqual(site_tool.check_site(self.site), [])
+
     def test_a_dead_address_in_a_style(self):
         (self.site / "a.css").write_text("a{background:url(b.webp)}b{mask:url(data:image/svg+xml,a)}")
         self.finds("a.css leads nowhere: b.webp", head='<link rel="stylesheet" href="a.css">')
@@ -135,7 +146,7 @@ class SiteTests(unittest.TestCase):
             (self.site / name).parent.mkdir(parents=True, exist_ok=True)
             (self.site / name).write_bytes(b"1")
         self.write('<p>Take the tour</p><img alt="" width="1" height="1" src="../shared/art/ice.webp"><script src="a.js"></script>', name="draft/index.html")
-        (draft / "a.js").write_text("show('menu'); show('setup-' + 3); // ../shared/app/${name}-dark.webp")
+        (draft / "a.js").write_text("// Why\nshow('menu'); show('setup-' + 3); // ../shared/app/${name}-dark.webp")
         (draft / "help.template.html").write_text(TEMPLATE)
         (draft / "README.template.md").write_text("# Published\n")
         (draft / "404.template.html").write_text(HEAD % "" + '<body><h1>A</h1><a href="{{address}}">b</a><img alt="" width="1" height="1" src="{{address}}img/icon.webp"></body></html>')
@@ -154,6 +165,7 @@ class SiteTests(unittest.TestCase):
         self.assertIn('<link rel="canonical" href="%s">' % site_tool.ADDRESS, page)
         self.assertIn('href="%s"' % site_tool.ADDRESS, (out / "404.html").read_text("utf-8"))
         self.assertIn("media/app/${name}", (out / "a.js").read_text("utf-8"))
+        self.assertNotIn("// Why", (out / "a.js").read_text("utf-8"))
         addresses = lambda: re.findall("<loc>(.*?)</loc>", (out / "sitemap.xml").read_text("utf-8"))
         self.assertEqual(addresses(), [site_tool.ADDRESS])  # without the page for a wrong address
         with self.assertRaises(SystemExit):
