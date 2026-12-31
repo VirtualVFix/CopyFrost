@@ -829,7 +829,7 @@
         else if (!flow.busy) flow.go(scene + 1, true);
       }
       paint(true);
-      if (running() || going || (!stopped && since < 1.2)) { waiting = true; last = time; requestAnimationFrame(tick); }
+      if (running() || going || (!stopped && since < 1.2)) { wake(); last = time; }
     }
 
     const unsave = () => { box.classList.remove('saved'); bar.classList.remove('saved'); pup.el.classList.remove('saved'); };

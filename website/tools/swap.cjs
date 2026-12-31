@@ -14,11 +14,12 @@
 //        style (the snow on the buttons comes by the address or by the date, and nothing else is changed by it),
 //        caps (snow and frost leave a button under the pointer, the focus or a finger, come back after it, and never lie on a word or on the chosen one),
 //        ice (on each kind of ice, from the melted to the oldest, her steps are easy to see, the words are easy to read, and a young row looks unlike an old one; and the fox has one size on the line and on the rows),
+//        clock (no script draws the same thing twice in one picture, or the page gets slower the longer it's open),
 //        corner (Top leaves with the line of the tour, and the button comes to the corner when the line is gone),
 //        perch (the fox is on Top only where she is neither on the line nor on the rows, she never lies in the way of the button, and all that she does fits on it). OUT gets a picture before and after, but not from Firefox.
 // In top, middle, play and press every frame of the change is looked at: no words of another scene, no opening behind a later scene, no empty stage.
 const playwright = require('playwright-core'), { exe, gpu } = require('./browser.cjs'), { mkdirSync } = require('node:fs'), http = require('node:http');
-const ALL = 'top,middle,below,play,later,early,moved,soon,steps,up,press,swipe,turn,reload,broken,frost,motion,film,line,stuck,away,calm,simple,style,caps,ice,corner,perch';
+const ALL = 'top,middle,below,play,later,early,moved,soon,steps,up,press,swipe,turn,reload,broken,frost,motion,film,line,stuck,away,calm,simple,style,caps,ice,clock,corner,perch';
 const [engine = 'chromium', sizes = '1440x900,390x664t,844x390t', cases = ALL, out = ''] = process.argv.slice(2);
 const FILM = /video\/opening\/[a-z-]+\.mp4/, address = process.env.ADDRESS || 'http://127.0.0.1:8791/page/', wait = ms => new Promise(done => setTimeout(done, ms)), faults = [], left_out = [];
 if (out) mkdirSync(out, { recursive: true });
@@ -428,6 +429,16 @@ async function run(browser, size, what) {
       if (process.env.SAY) for (const what of new Set(found.map(one => one.what))) for (const kind of new Set(found.map(one => one.kind))) { const [worst] = found.filter(one => one.what === what && one.kind === kind).sort((a, b) => a.most ? b.is - a.is : a.is - b.is); if (worst) console.log(`${kind}: ${what} ${(+worst.is).toFixed(2)} ${worst.most ? '%' : 'to 1'} on ${worst.name}`); } if (process.env.SAY) for (const one of found) if (one.more) console.log(`${one.kind}: the cracks on ${one.name}: ${one.more}`);
       for (const { kind, name, what, most, is } of found) if (most && !(is <= most)) bad(`${kind}: ${what} on ${name} cover ${is} % of it, and ${most} % is the most`);
       for (const { kind, name, what, least, is } of found) if (least && !(is >= least)) bad(`${kind}: ${what} on ${name} is only ${(+is).toFixed(2)} to 1, and needs ${least}`);
+    }
+    if (what === 'clock') {
+      await page.addInitScript(() => {
+        const ask = window.requestAnimationFrame.bind(window), last = new WeakMap(); window.twice = {};
+        window.requestAnimationFrame = call => { const where = new Error().stack.match(/[\w-]+\.js/g)?.[0]; return ask(time => { if (last.get(call) === time) twice[`${where} ${call.name}`] = (twice[`${where} ${call.name}`] || 0) + 1; last.set(call, time); call(time); }); };
+      });
+      await open('?style=snow'); if (!await comes('loaded')) bad('it never is loaded');
+      const go = to => page.evaluate(to => document.querySelector(to).scrollIntoView({ block: 'center', behavior: 'instant' }), to), move = async (many, ms) => { for (let i = 0; i < many; i++) { await page.mouse.move(width * (.2 + i % 6 * .1), height * (.4 + i % 4 * .1)); await wait(ms); } };
+      await click('.line a[href="#find"]'); await wait(900); await click('.onward'); await wait(7500); await go('#more h2'); await wait(5000); await go('.ice'); await wait(1500); await move(10, 400); await go('footer'); await wait(1500);
+      const twice = await page.evaluate(() => twice); for (const [who, times] of Object.entries(twice)) bad(`${who} runs more than once in a picture, ${times} times`);
     }
     if (what === 'corner') {
       await open('?date=07-01'); if (!await comes('loaded')) bad('it never is loaded');

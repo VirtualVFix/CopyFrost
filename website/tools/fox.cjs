@@ -11,12 +11,15 @@ function play([ground, seed, rounds]) {
   const wide = { button: 90, line: 900, rows: 400 }[ground], middle = wide / 2, bad = {}, log = [], nothing = () => {};
   const way = document.body.appendChild(Object.assign(document.createElement('div'), { style: `position:absolute;left:100px;top:300px;height:34px;width:${wide}px` }));
   const trail = Object.fromEntries(['tick', 'land', 'spray', 'slide', 'drop', 'walk', 'measure'].map(name => [name, nothing])), ice = { trail, ice: true, temper: 'chase' };
-  const pup = CFPup(way, { button: { guide: nothing }, line: ice, rows: { ...ice, guide: nothing, stamina: 8 } }[ground]), turn = pup.el.querySelector('.turn');
+  // Whoever leads her starts things from inside a picture, as perch.js and stairs.js do.
+  let word = null; const guide = () => { const now = word; word = null; now?.(); };
+  const pup = CFPup(way, { button: { guide }, line: ice, rows: { ...ice, guide, stamina: 8 } }[ground]), turn = pup.el.querySelector('.turn');
   const fault = (what, now) => { bad[what] ||= `${what}: ${log.slice(-5).join(', ')} (${now})`; };
   let was = null, thin = 0;
   function run(seconds) {
     for (let i = 0; i < seconds * 60; i++) {
       const goes = tick(1000 / 60), shape = turn.getAttribute('transform'), [a, b] = shape.match(/scale\((\S+) (\S+)\)/).slice(1).map(Number), narrow = Math.abs(a) < .85 || Math.abs(b) < .85;
+      if (goes > 1) fault('her clock runs more than once in a picture', `${goes} times`);
       if (Math.abs(pup.to) !== 1 || !Number.isFinite(a + b)) fault('she has no direction', `${pup.to}, ${shape}`);
       thin = narrow ? thin + 1 : 0; if (thin === 40 || narrow && !goes) fault('she stays in the middle of a turn', shape);
       if (was && Math.max(Math.abs(a - was[0]), Math.abs(b - was[1])) > .72) fault('she jumps from one side to the other', `${was} to ${a},${b}`);
@@ -31,6 +34,7 @@ function play([ground, seed, rounds]) {
   const deeds = {
     act: () => { const act = pick(pup.acts); pup.act(act); return act; }, go: () => { const to = Math.round(random() * wide); pup.go(to, random() < .3); return `go to ${to}`; }, mouse: () => { const x = Math.round(random() * wide); mouse(100 + x, 280 + random() * 30); return `pointer at ${x}`; }, off: () => { mouse(5, 5); return 'pointer away'; },
     hold: () => { pup.hold(true); for (let i = 0; i < 9; i++) tick(16); pup.hold(false); was = null; return 'out of sight for a moment'; }, come: () => { come(); return 'comes anew'; }, leap: () => { pup.leap(random() * wide, 0, 20, null, random() < .5); return 'leap'; }, sleep: () => { pup.sleep(); return 'sleep'; }, rest: () => { run(4); return 'rest'; },
+    ...ground !== 'line' ? { word: () => { const act = pick(pup.acts), to = random() * wide; word = () => random() < .5 ? pup.act(act) : pup.go(to); return `is told ${act}`; } } : {},
     ...ground === 'button' ? { climb: () => { pup.face(-1); pup.climb(middle, 40, random() < .5); return 'climb'; } } : { play: () => { const is = random() < .5; pup.play(is); return is ? 'play' : 'pause'; }, dive: () => { pup.dive(); return 'dive'; }, lead: () => { const at = Math.round(random() * wide); pup.lead(at, at + 90); return `frost at ${at}`; } },
   }, names = [...Object.keys(deeds), 'act', 'mouse'];
   for (let i = 0; i < rounds; i++) { log.push(deeds[pick(names)]()); run(random() * random() * 3); }

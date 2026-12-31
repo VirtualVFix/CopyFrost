@@ -348,7 +348,8 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
     grasp += ((hold ? 1 : 0) - grasp) * (1 - Math.exp(-dt * 16)); rolled += ((roll ? -1 : 1) - rolled) * k2;
     wink = wink < 0 ? 2.5 + (clock * 7919 % 3) : wink - dt;
     draw(shut || (wink < .13 && wink > 0), close, asleep);
-    if (!asleep && shown && !held) frame = requestAnimationFrame(step); else last = 0;
+    // What has begun in this picture may have asked for the next one already. A second one would run beside it for good.
+    if (!asleep && shown && !held) frame ||= requestAnimationFrame(step); else { cancelAnimationFrame(frame); frame = last = 0; }
   }
   // Most of her stands still most of the time. Only what is new is written.
   const given = new Map();
