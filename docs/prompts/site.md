@@ -35,7 +35,7 @@ Fill in the brackets. The rules of the guides apply to each of these and aren't 
 
 ## The opening
 
-> Change the opening: [what]. The rest of it stays as it is, frame by frame. Work in website/film/opening and follow website/film/README.md. Rendering takes long, so show single frames of the change first and render only the part that changed. The eye turns green once, when the screenshot arrives. Check the lines between the rows and the seam of the loop. Deliver opening.mp4, opening-small.mp4, opening-tall.mp4, the two posters, the text for #loop-text, the numbers for data-window, data-eye and data-back, and the moments with their seconds.
+> Change the part [name] of the opening: [what]. The other parts stay as they are. It begins and ends with the window at the same place as all others, because any part may follow any other. Work in website/film/opening and follow website/film/README.md. Rendering takes long, so show single frames of the change first and render only the part that changed. The eye turns green once, when the screenshot arrives. Check the lines between the rows and the joins with the other parts. Deliver the three films and two still pictures of the part, parts.json, the text for #loop-text, and the moments with their seconds.
 
 ## The film
 

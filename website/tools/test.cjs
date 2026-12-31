@@ -71,9 +71,9 @@ test('a new headline is found', () => assert.deepEqual(behind({ page: change(pag
 // The motion behind the first words
 require('./opening.test.cjs');
 test('each part of the motion has its films, its stills and its numbers', () => {
-  const html = read('page/index.html'), { parts, home, far } = JSON.parse(read('shared/video/opening/parts.json')), shown = [...html.matchAll(/<picture (data-at="([\d.]+)"(?: data-back="([\d.,]+)")?[^>]*data-small="[^"]*\/(\w+)-small\.mp4"[^>]*)>([\s\S]*?)<\/picture>/g)];
-  assert.deepEqual(shown.map(([, , at, back, name]) => [name, +at, back || '']), parts.map(({ name, at, back }) => [name, at, back ? back.join() : '']));
-  assert.ok(html.includes(`data-home="${home.window} ${home.eye}" data-far="${far.window} ${far.eye}"`), `home ${home.window} ${home.eye}, far ${far.window} ${far.eye}`);
+  const html = read('page/index.html'), { parts, home, away } = JSON.parse(read('shared/video/opening/parts.json')), shown = [...html.matchAll(/<picture (data-at="([\d.]+)"(?: data-back="([\d.,]+)")?[^>]*data-small="[^"]*\/(\w+)-small\.mp4"[^>]*)>([\s\S]*?)<\/picture>/g)];
+  assert.deepEqual(shown.map(([, , at, back, name]) => [name, +at, back || '']), Object.entries(parts).map(([name, { at, back }]) => [name, at, back ? back.join() : '']));
+  assert.ok(html.includes(`data-home="${home.window} ${home.eye}" data-far="${away.window} ${away.eye}"`), JSON.stringify([home, away]));
   for (const [, given, , , name, inside] of shown) for (const file of ['.mp4', '-small.mp4', '-tall.mp4', '.webp', '-tall.webp']) { assert.ok((given + inside).includes(`opening/${name}${file}"`), name + file); assert.ok(existsSync(path.join(__dirname, '../shared/video/opening', name + file)), name + file); }
 });
 
