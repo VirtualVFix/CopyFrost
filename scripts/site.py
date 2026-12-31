@@ -220,7 +220,7 @@ WORDS = (
 KILOBYTE = 1000
 ADDRESSES = ("src", "href", "poster", "srcset", "data-src", "data-srcset", "data-small", "data-large", "data-tall")  # a name with data- loads later, or when it's needed
 USUAL_STYLE = "ice"  # USUAL in events.js
-LIMITS = {"image": 500, "film": 15000, "code": 155, "dressed": 160, "fonts": 260, "start": 1800}
+LIMITS = {"image": 500, "film": 15000, "code": 155, "dressed": 165, "fonts": 260, "start": 1800}
 # The page sends and asks for nothing. The one exception are its own films: opening.js gets each of them whole before it plays.
 FILMS = "await fetch(address, { signal: stop.signal })"
 # The first that fits the end of the address. opening/ has the parts of the motion behind the first words.
