@@ -1,0 +1,82 @@
+// Copyright (C) 2026 CopyFrost.
+// SPDX-License-Identifier: GPL-3.0-or-later
+const CFLooks = (() => {
+  const { clamp, rnd, wave } = CFSnow, FAR = 5.6, NEAR = 6.5, TAU = 7;
+  /* A block: x0, x1: its ends. y: the ground she stands on. down: how far its front reaches below that. words: where words stand on it.
+     age: 0 to 1, from melted to a hundred years. wet: there's room below it for falling drops. open: its end isn't seen. */
+  const across = (c, y0, y1, tones) => { const g = c.createLinearGradient(0, y0, 0, y1); tones.forEach((tone, i) => g.addColorStop(i / (tones.length - 1), tone)); return g; };
+  const path = (c, points) => { c.beginPath(); points.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); };
+  const area = (c, points, tone) => { path(c, points); c.closePath(); c.fillStyle = tone; c.fill(); };
+  const line = (c, points, tone, wide) => { path(c, points); c.strokeStyle = tone; c.lineWidth = wide; c.stroke(); };
+  const light = a => `rgb(214 232 255/${a})`;
+  const dot = (c, x, y, w, h = w) => { c.beginPath(); c.ellipse(x, y, w, h, 0, 0, TAU); c.fill(); };
+
+  const TOP = [[[176, 206, 240, .42], [134, 166, 212, .62], [174, 202, 238, .92]], [[78, 116, 172, .3], [46, 80, 136, .8], [68, 106, 164, 1]], [[52, 88, 144, .3], [30, 58, 108, .88], [34, 64, 116, 1]]];
+  const FACE = [[[66, 106, 162, .34], [37, 69, 122, .88], [48, 85, 144, 1]], [[36, 70, 126, .26], [25, 52, 100, .88], [27, 56, 106, 1]], [[30, 62, 116, .28], [20, 44, 88, .88], [19, 43, 88, 1]], [[150, 190, 236, .6], [84, 120, 176, .85], [86, 124, 180, .95]]];
+  const aged = (stages, age) => { const [a, b, t] = age < .5 ? [stages[0], stages[1], age * 2] : [stages[1], stages[2], age * 2 - 1], [r, g, b_, o] = a.map((v, i) => v + (b[i] - v) * t); return `rgb(${r} ${g} ${b_}/${o})`; };
+
+  const drips = (r, x0, x1, y, long, gap, sway) => {
+    const points = []; let next = x0 + gap * (.35 + r(.21) * .5), high = 0, wide = 0, i = 0;
+    for (let x = x0; x <= x1; x += .8) {
+      if (x > next + wide) { i++; next = next + gap * (.55 + r(i + .4) * .95); high = 0; }
+      if (!high) { high = long * (.3 + r(i + .8) ** 1.6 * .9); wide = 3 + high * .32; }
+      const off = Math.abs(x - next) / wide, hang = off < 1 ? high * (1 - off) ** 2.1 + (1 - off) * Math.min(1.2, long / 4) : 0;
+      points.push([x, y + (wave((x + y) / 13) * 1.6 - .8) * sway + hang * clamp(Math.min(x - x0, x1 - x) / 5)]);
+    }
+    return points;
+  };
+
+  function crack(c, r, x, at, angle, long, n, wide, a, splits = .5) {
+    const points = [[x, at]];
+    for (let k = 1; k <= 4; k++) { angle += (r(n + k * .37) - .5) * .75; x += Math.cos(angle) * long / 4; at += Math.sin(angle) * long / 4; points.push([x, at]); if (wide > .4 && r(n + k * .71) > splits) crack(c, r, x, at, angle + (r(n + k) > .5 ? .75 : -.75), long * .45, n + k * 3.3, wide * .38, a * .8); }
+    c.globalAlpha = a; line(c, points, '#e6f1ff', wide); c.globalAlpha = 1; return points;
+  }
+  const cracks = (c, { r, x0, e, edge, low, up, lip, free, big }, melted, old) => {
+    const warm = melted ** .7, a = .34 + warm * .4 - old * .12, apart = (big ? 1 : .8) * (1 - warm * .62 + old * 1.9);
+    for (let x = x0 + (16 + r(61) * 22) * Math.min(1, apart), i = 0; x < e - 9; x += (30 + r(++i + 62) * 62) * apart) {
+      const long = (low - edge) * (.75 + r(i + 63) * 1.5), way = 1.57 + (r(i + 64) > .5 ? 1 : -1) * (.12 + clamp(long / (low - edge) - 1) * .75), much = a * (free(x, 12) && free(x + Math.cos(way) * long, 12) ? 1 : .14 + warm * .22);
+      const points = crack(c, r, x, lip(x), way, long, i * 7.7 + 65, .55 + a * .55, much, .5 - warm * .34), [tx, ty] = points.at(-1), to = (r(i + 66) - .5) * 46, g = c.createLinearGradient(x, 0, x + to, 0);
+      g.addColorStop(0, light(much * .36)); g.addColorStop(.35, light(much * .13)); g.addColorStop(1, light(0)); path(c, points); c.quadraticCurveTo(tx + to * .9, ty - 2, x + to, lip(x) + 1); c.closePath(); c.fillStyle = g; c.fill();
+      const w = (r(i + 69) - .5) * 26, y0 = lip(x), y1 = up(x + w), high = y1 - y0, fork = [x + w * .5 + 3, y0 + high * .55]; c.globalAlpha = .3 + a * .3 + warm * .3; line(c, [[x, y0], [x + w * .3, y0 + high * .4], fork, [x + w, y1]], light(a), .6 + warm * .35);
+      if (r(i + 70) < warm) { const to = (r(i + 71) > .5 ? 1 : -1) * (9 + r(i + 72) * 9); line(c, [fork, [fork[0] + to * .5, y0 + high * .62], [fork[0] + to, y0 + high * (r(i + 73) > .5 ? .98 : .3)]], light(a), .6); } c.globalAlpha = 1;
+    }
+  };
+
+  const mirror = (c, { r, x0, e, edge, low, free }) => {
+    for (let x = x0 + 22 + r(41) * 30, i = 0; x < e - 20; x += 54 + r(++i + 42) * 100) { const wide = 7 + r(i + 43) * 14, a = free(x + wide / 2, wide / 2 + 9) ? .17 : .04; for (const [from, to, k] of [[0, wide, 1], [wide + 3, wide + 4.4, 1.4]]) area(c, [[x + from + 9, edge], [x + to + 9, edge], [x + to - 9, low], [x + from - 9, low]], across(c, edge, low, [light(a * k), light(a * k * .1)])); }
+  };
+
+  function water(c, { r, x0, e, y, edge, low, free, big }, much) {
+    const bead = (x, y, s) => { c.fillStyle = 'rgb(2 12 40/.45)'; dot(c, x + s * .1, y + s * .32, s, s * 1.06); c.fillStyle = across(c, y - s, y + s, ['#24467c', '#4d79b4', '#c4dcf6']); dot(c, x, y, s * .92, s); c.fillStyle = '#fff'; dot(c, x - s * .32, y - s * .42, s * .22, s * .18); };
+    for (let i = 0; i < (e - x0) / (big ? 5 : 11) * much; i++) { const s = (big ? .7 : .5) + r(i + .23) ** 3 * (big ? 2.5 : 1), x = x0 + 7 + r(i + .13) * (e - x0 - 14), at = edge + 2.6 + s + r(i + .47) * (low - edge - 5 - 2 * s); if (free(x, 3 + s)) bead(x, at, s); }
+    for (let x = x0 + 20 + r(96) * 30, i = 0; x < e - 24; x += (34 + r(++i + 97) * 62) / clamp(much, .4)) { const wide = 7 + r(i + 98) * 11, at = y - 1.6 + (r(i + 99) - .5) * 3; c.fillStyle = 'rgb(4 20 58/.5)'; dot(c, x, at, wide, 1.9); c.strokeStyle = light(.6); c.lineWidth = .6; c.beginPath(); c.ellipse(x, at, wide, 1.9, 0, .2, 2.7); c.stroke(); }
+    if (big) for (let x = x0 + 18 + r(91) * 30, i = 0; x < e - 10; x += (26 + r(++i + 92) * 52) / much) if (free(x, 7)) { const to = edge + (low - edge) * (.45 + r(i + 93) * .5); line(c, [[x, edge + 1], [x + (r(i + 94) - .5) * 1.4, (edge + to) / 2], [x, to]], across(c, edge, to, [light(.06), light(.4)]), 1.8); bead(x, to, 2 + r(i + 95) * .9); }
+  }
+
+  const layers = (c, { r, x0, e, edge, low, free }, old) => {
+    const many = Math.round(old * 6), levels = Array.from({ length: many }, (_, k) => { const at = edge + (low - edge) * ((k + 1 + (r(k + 132) - .5) * .5) / (many + 1)), points = []; for (let x = x0; x <= e; x += 4) points.push([x, at + (wave(x / 74 + k * 1.7) - .5) * 3.4]); return points; });
+    for (let k = 0; k < many; k += 2) area(c, [...levels[k], ...(levels[k + 1] || [[x0, low + 6], [e, low + 6]]).slice().reverse()], light(.07));
+    levels.forEach((points, k) => { for (let i = 0; i < points.length - 1;) { const long = 14 + Math.round(r(i + k * 31 + 131) * 30), part = points.slice(i, i + long + 1), [from] = part[0], [to] = part.at(-1), g = c.createLinearGradient(from, 0, to, 0), a = (.12 + r(i + k * 17 + 133) * .26) * (free((from + to) / 2, (to - from) / 2) ? 1 : .3); g.addColorStop(0, light(0)); g.addColorStop(.5, light(a)); g.addColorStop(1, light(0)); line(c, part, g, .5 + r(i + k + 134) * .7); i += Math.ceil(long * .6); } });
+  };
+
+  function draw(c, block) {
+    const { x0, x1, y, down, open, wet, age = .5, words = [] } = block, at = x0 * 1.7 + y * 3.1, r = i => rnd(i + at), big = down > 20, melted = clamp(1 - age * 2), old = clamp(age * 2 - 1);
+    const sway = 1 + melted * 1.1 - old * .75, round = 1 + melted * .9 - old * .5, long = big ? 5 + melted * 10 - old * 5 : down < 10 ? 1.6 : 4, gap = big ? 58 - melted * 38 + old * 40 : 46;
+    const low = y + down - (big ? 1.5 : 2.6), e = open ? x1 + 12 : x1, edge = y + NEAR, free = (x, room = 5) => words.every(([a, b]) => x < a - room || x > b + room);
+    const soft = (x, a, b) => { const from = clamp((x - x0) / a), to = clamp((e - x) / b); return 2 - Math.sqrt(1 - (1 - from) ** 2) - Math.sqrt(1 - (1 - to) ** 2); }, p = (7 + r(1) * 7) * round, q = (6 + r(2) * 9) * round;
+    const up = x => y - FAR + 1.1 - (wave((x + y) / 24) * 2 + wave((x + y) / 7) * .5) * sway + soft(x, p, q) * (7 + r(3) * 1.6), lip = x => edge - .8 + wave((x + y) / 17 + 9) * 2.2 * sway - soft(x, 5 * round, 6 * round) * 3;
+    const bottom = drips(r, x0 + 1.5, e - 1.5, low, long, gap, sway * (1 + melted)).map(([x, at]) => [x, at - soft(x, 8 * round, 9 * round) * down * .3 * Math.min(1.25, round)]);
+    const xs = []; for (let x = x0; x <= e; x += .8) xs.push(x);
+    const back = xs.map(x => [x, up(x)]), ledge = xs.map(x => [x, lip(x)]), whole = [...back, ...bottom.slice().reverse()], it = { r, free, x0, e, y, edge, low, up, lip, big }, tones = all => all.map(stages => aged(stages, age));
+    c.save(); path(c, whole); c.closePath(); c.clip();
+    area(c, [...ledge, ...bottom.slice().reverse()], across(c, edge, low + 5, tones(FACE))); area(c, [...back, ...ledge.slice().reverse()], across(c, y - FAR, edge, tones(TOP)));
+    if (old && big) layers(c, it, old);
+    mirror(c, it); cracks(c, it, melted, old);
+    if (melted) water(c, it, melted);
+    for (const [wide, a] of [[3, .12], [1, .62]]) line(c, ledge, light(a), wide); line(c, ledge.map(([x, at]) => [x, at + 1.8]), 'rgb(2 12 40/.3)', 1.6);
+    for (const [wide, a] of [[5, .12], [1.8, .6]]) line(c, whole.concat([whole[0]]), light(a), wide);
+    c.restore();
+    c.fillStyle = light(.85); if (long > 2) bottom.forEach(([x, at], i) => { if (i > 2 && at > low + (big ? 5.4 : 3.4) && at >= bottom[i - 1][1] && at > (bottom[i + 1]?.[1] ?? 0)) { dot(c, x, at - 1.2, 1); if (wet) dot(c, x, at + 4.6, 1.05, 1.5); } });
+  }
+  return { draw };
+})();

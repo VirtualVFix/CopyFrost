@@ -1,69 +1,68 @@
 // Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
 {
-  const { clamp, rnd, wave, sheet, print, grain } = CFSnow, list = document.querySelector('.ice'), calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const { clamp, sheet, print, cover } = CFSnow, list = document.querySelector('.ice'), calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const { line = 'snow', chase } = document.documentElement.dataset, ice = line === 'ice' ? CFIce : null, slid = ice?.marks(() => [rows[row].x0, rows[row].x1]);
   const UP = 16, DOWN = 8, LEFT = 8, SIZE = 1, STEP = 8.8 * SIZE; // the canvas reaches so far over the list, under it and past its left edge
   const KEEP = 20, STAMINA = 12; // so many prints stay (her first walk down leaves that many), and so many seconds she goes after the pointer
   const way = Object.assign(document.createElement('i'), { className: 'stairs' }), canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
   way.setAttribute('aria-hidden', 'true'); way.append(canvas); list.append(way);
-  let rows = [], snow = null, w = 0, h = 0, sharp = 1, key = '', left = 0, row = 0, want = null, plan = [], came = false, count = 0, trod = null;
+  const bed = ice ? Object.assign(document.createElement('canvas'), { className: 'bed' }) : null; if (bed) list.append(bed);
+  let rows = [], snow = null, w = 0, h = 0, sharp = 1, key = '', left = 0, row = 0, want = null, plan = [], came = false, count = 0, trod = null, lamp, looked;
 
   function measure() {
     w = list.clientWidth; h = list.clientHeight; sharp = Math.min(3, devicePixelRatio || 1);
     const screen = document.documentElement.clientWidth - list.getBoundingClientRect().left, old = rows;
     const next = [...list.querySelectorAll(':scope>div')].map((box, i) => {
-      const x0 = box.offsetLeft, x1 = Math.min(x0 + box.offsetWidth, screen + 20), y = box.offsetTop;
-      return { x0, x1, y, lo: x0 + 15, hi: Math.min(x1 - 11, screen - 30), steps: old[i]?.steps || {}, marks: old[i]?.marks || [] };
+      const x0 = box.offsetLeft, x1 = Math.min(x0 + box.offsetWidth, screen + 20), y = box.offsetTop + box.clientTop;
+      return { x0, x1, y, lo: x0 + 15, hi: Math.min(x1 - (ice ? 5 : 11), screen - 30), steps: old[i]?.steps || {}, marks: old[i]?.marks || [], words: [...box.children], down: box.offsetHeight - box.clientTop - (i ? 0 : 16), wet: !i, open: x0 + box.offsetWidth > screen };
     });
     const is = [w, h, sharp, ...next.flatMap(r => [r.x0, r.x1, r.y])].map(Math.round).join();
     if (is === key || !w) return;
     if (key) for (const r of next) { r.steps = {}; r.marks = []; }
     key = is; rows = next; const W = Math.max(...rows.map(r => r.x1)) + LEFT + 6, H = h + UP + DOWN;
-    Object.assign(canvas.style, { left: -LEFT + 'px', top: -UP + 'px', width: W + 'px', height: H + 'px' });
-    canvas.width = Math.ceil(W * sharp); canvas.height = Math.ceil(H * sharp);
-    snow = sheet(W, H, sharp, c => { c.translate(LEFT, UP); for (const r of rows) cover(c, r); });
+    for (const it of [canvas, bed]) if (it) { Object.assign(it.style, { left: -LEFT + 'px', top: -UP + 'px', width: W + 'px', height: H + 'px' }); it.width = Math.ceil(W * sharp); it.height = Math.ceil(H * sharp); }
+    if (ice) {
+      const c = bed.getContext('2d'); c.scale(sharp, sharp); c.translate(LEFT, UP); lamp = ice.lamps(SIZE, sharp);
+      rows.forEach((r, i) => CFLooks.draw(c, { ...r, age: i / (rows.length - 1), words: r.words.map(word => [word.offsetLeft, word.offsetLeft + word.offsetWidth]) }));
+      list.classList.add('bare');
+    } else snow = sheet(W, H, sharp, c => { c.translate(LEFT, UP); for (const r of rows) cover(c, r, sharp); });
     draw(); pup.measure(); zone();
     if (came) pup.place(clamp(pup.x, rows[row].lo, rows[row].hi), rows[row].y);
   }
-  function cover(c, { x0, x1, y }) {
-    const from = x0 - 4, to = x1 + 4.5, at = y * 3.7, round = x => { const e = clamp(Math.min(x - from, to - x) / 7); return 1 - Math.sqrt(1 - (1 - e) ** 2); };
-    const top = x => y - 4 - wave((x + at) / 19) * 2.8 - wave((x + at) / 5) * .6 + round(x) * 6.5, low = x => y + 4 + wave((x + at) / 9 + 70) ** 2 * 6.5 + wave((x + at) / 3.6) * .6 - round(x) * 3.4;
-    c.beginPath(); c.moveTo(from, y + 2.6);
-    for (let x = from; x <= to; x += 1.2) c.lineTo(x, top(x)); c.lineTo(to, y + 2.6); for (let x = to; x >= from; x -= 1.2) c.lineTo(x, Math.max(low(x), y + 2.6));
-    c.closePath();
-    const g = c.createLinearGradient(0, y - 7, 0, y + 11); g.addColorStop(0, '#fff'); g.addColorStop(.42, '#eef5ff'); g.addColorStop(.72, '#cfe1f9'); g.addColorStop(1, '#a3c3ec');
-    c.save(); c.shadowColor = 'rgb(14 48 120/.6)'; c.shadowBlur = 5 * sharp; c.shadowOffsetY = 2 * sharp; c.fillStyle = g; c.fill(); c.restore();
-    c.save(); c.clip(); grain(c, from, y - 7, to - from, 17, to - from); c.restore();
-  }
   function draw() {
     const W = canvas.width / sharp, H = canvas.height / sharp;
-    ctx.setTransform(sharp, 0, 0, sharp, 0, 0); ctx.clearRect(0, 0, W, H); ctx.drawImage(snow, 0, 0, W, H); ctx.translate(LEFT, UP);
+    ctx.setTransform(sharp, 0, 0, sharp, 0, 0); ctx.clearRect(0, 0, W, H); if (snow) ctx.drawImage(snow, 0, 0, W, H); ctx.translate(LEFT, UP);
     for (const r of rows) {
       for (const { x, hole, gone = 0 } of r.marks) if (hole) { ctx.globalAlpha = 1 - gone; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(x, r.y + 2.4, 11, 4.6, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#7fa0d2'; ctx.beginPath(); ctx.ellipse(x, r.y + 1.6, 8.6, 3, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#5577b0'; ctx.beginPath(); ctx.ellipse(x, r.y + 1, 7, 1.9, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
       for (const { x, to, hole, gone = 0 } of r.marks) if (!hole) { print(ctx, x, r.y - 1.8, SIZE * 1.14, 9, 1 - gone, to); print(ctx, x + to, r.y + 4, SIZE * 1.14, 9, 1 - gone, to); }
-      for (const i in r.steps) { const { t, to, gone = 0 } = r.steps[i]; print(ctx, r.x0 + i * STEP, r.y + (i % 2 ? 3.2 : -1.2), SIZE, t, clamp(t / .16) * (1 - gone), to); }
+      for (const i in r.steps) { const { t, to, gone = 0 } = r.steps[i], x = r.x0 + i * STEP, y = r.y + (i % 2 ? 3.2 : -1.2), a = clamp(t / .16) * (1 - gone); if (ice) t > 0 && lamp(ctx, x, y + .8, t, a, to, r.y + ice.NEAR); else print(ctx, x, y, SIZE, t, a, to); }
     }
+    slid?.draw(ctx);
   }
   const covered = (mark, dt) => { if (mark.n > count - KEEP) return false; left = 1; return (mark.gone = (mark.gone || 0) + dt / 1.5) >= 1; };
   const snowfield = {
     tick(dt) {
+      if (slid?.any) { slid.tick(dt); left = 1; }
       for (const r of rows) {
-        for (const i in r.steps) { const step = r.steps[i]; if (step.t < .3) { step.t += dt; left = 1; } if (covered(step, dt)) delete r.steps[i]; }
+        for (const i in r.steps) { const step = r.steps[i]; if (step.t < (ice ? 3 : .3)) { step.t += dt; left = 1; } if (covered(step, dt)) delete r.steps[i]; }
         r.marks = r.marks.filter(mark => !covered(mark, dt));
       }
       if (left) { left = 0; draw(); }
     },
-    walk(x, to) {
+    walk(x, to, late) {
       const r = rows[row], i = Math.round((x - to * 3 - r.x0) / STEP), at = r.x0 + i * STEP;
       if (at < r.x0 + 5 || at > r.x1 - 5 || r.steps[i] && r.steps[i] === trod && trod.to === to || r.marks.some(m => Math.abs(m.x - at) < (m.hole ? 13 : 7))) return;
-      trod = r.steps[i] = { t: r.steps[i] ? .3 : .01, to, n: ++count }; left = 1;
+      trod = r.steps[i] = { t: late ? -1.1 : r.steps[i] ? .3 : .01, to, n: ++count }; left = 1;
     },
+    slide(a, b, hard) { slid.slide(a, b, rows[row].y - .8, hard); }, spray(x, v, many) { slid.spray(x, rows[row].y, v, many); },
     land(x, hole) {
+      if (ice) return this.spray(x, 60 * pup.to, 7);
       const r = rows[row], near = hole ? 13 : 7; r.marks = r.marks.filter(m => Math.abs(m.x - x) > near + 3).slice(-5); r.marks.push({ x, hole, to: pup.to, n: ++count }); left = 1;
       for (const i in r.steps) if (Math.abs(r.x0 + i * STEP - x) < near) delete r.steps[i];
     },
   };
-  const zone = () => { const r = rows[row]; pup.zone([r.x0 - 26, r.hi + 26, -32, 30]); };
+  const zone = () => { const r = rows[row]; pup.zone([r.x0 - 26, r.hi + 26, -32, 30, [r.x0, r.x1]]); };
 
   function guide(dt, spot, still) {
     if (spot && still < 1.5 && spot[0] > -20 && spot[1] > -30 && spot[1] < h + 30) {
@@ -80,20 +79,33 @@
       return;
     }
     const down = want.to > row, next = rows[row + (down ? 1 : -1)], edge = down ? r.hi : clamp(next.hi + 34, r.lo, r.hi);
+    if (ice) {
+      if (pup.sliding || Math.abs(pup.x - edge) > 7) return void (Math.abs(pup.at - edge) > 1 && pup.go(edge));
+      if (down && !looked && !(spot && still < 1.5)) { looked = true; return pup.act('peer'); }
+      looked = false; row += down ? 1 : -1; zone(); return pup.leap(down ? Math.min(edge + 58, next.hi) : next.hi - 30, next.y, down ? 13 : 26);
+    }
     if (Math.abs(pup.x - edge) > 1.5) return void (Math.abs(pup.at - edge) > 1 && pup.go(edge));
     row += down ? 1 : -1; zone(); pup.leap(down ? Math.min(edge + 36, next.hi) : next.hi - 3, next.y, down ? 15 : 26);
   }
-  const asked = new URLSearchParams(location.search), pup = CFPup(way, { trail: snowfield, guide, stamina: STAMINA, rests: () => { want = null; plan = []; }, temper: asked.get('line') === 'fire' || asked.get('cursor') === 'chase' ? 'chase' : 'hunt' });
+  const pup = CFPup(way, { trail: snowfield, guide, ice: !!ice, stamina: STAMINA, rests: () => { want = null; plan = []; }, temper: chase ? 'chase' : 'hunt' });
 
+  let soon = 0;
   new IntersectionObserver(news => {
     const { isIntersecting: seen, intersectionRatio: much } = news.at(-1);
-    if (!seen) return pup.hold(true);
+    clearTimeout(soon); if (!seen) return pup.hold(true);
     measure(); pup.hold(false);
-    if (came || much < .6) return;
+    if (!came && much >= .6) enter();
+  }, { threshold: [0, .6] }).observe(list);
+  function enter() {
+    if (document.documentElement.classList.contains('leaps')) return void (soon = setTimeout(enter, 60));
     came = true; pup.show(true); const last = rows.length - 1, at = i => rows[i].hi - (rows[i].hi - rows[i - 1].hi) * .45;
     if (calm.matches) { row = last; zone(); return pup.place(at(last), rows[last].y); }
+    if (ice) {
+      row = 0; zone(); pup.place(rows[0].x0 - 30, rows[0].y + 12); pup.leap(rows[0].x0 + 92, rows[0].y, 6);
+      plan = [{ to: 2, x: at(2), act: 'mirror' }, { to: last, x: at(last), act: 'greet' }]; return;
+    }
     row = 0; zone(); pup.place((rows[0].lo + rows[0].hi) / 2, rows[0].y, true); pup.act('shake');
     plan = [{ to: 2, x: at(2), act: 'sniff' }, { to: last, x: at(last), act: 'greet' }];
-  }, { threshold: [0, .6] }).observe(list);
+  }
   addEventListener('resize', () => { if (rows.length) measure(); });
 }

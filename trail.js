@@ -18,23 +18,88 @@ const CFSnow = (() => {
     for (let i = 0; i < many; i++) { c.fillStyle = rnd(i + .2) > .45 ? 'rgb(255 255 255/.85)' : 'rgb(110 150 212/.35)'; c.fillRect(x + rnd(i) * w, y + rnd(i + .5) * h, .7, .7); }
     c.globalCompositeOperation = 'source-over';
   };
-  return { clamp, ease, rnd, wave, sheet, paw, print, grain };
+  const glow = (c, x, y, s, size, t, a, to) => {
+    s *= .7 + .3 * ease(t / .2); const heat = 1 - ease(t / 2.8), r = (6 + heat * 7) * size, g = c.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, `rgb(96 176 255/${.38 + heat * .5})`); g.addColorStop(1, 'rgb(40 110 255/0)'); c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = a; c.fillStyle = g; c.fillRect(x - r, y - r, 2 * r, 2 * r); c.fillStyle = heat > .3 ? '#fff' : '#c8e8ff'; paw(c, x, y, s * .95, to); c.fill(); c.globalCompositeOperation = 'source-over';
+  };
+  /* Snow that lies on an edge: a soft top, and a lower edge that hangs over. x0, x1: the ends of what it lies on, y: its upper edge.
+     high: how much of it there is, hang: how far it hangs down, turn: how round the ends are, at: a number, so no two look the same. */
+  const cover = (c, { x0, x1, y, high = 1, hang = 1, over = 4, turn = 7, at = y * 3.7 }, sharp) => {
+    const from = x0 - over, to = x1 + over + .5, round = x => { const e = clamp(Math.min(x - from, to - x) / turn); return 1 - Math.sqrt(1 - (1 - e) ** 2); };
+    const top = x => y - (4 + wave((x + at) / 19) * 2.8 + wave((x + at) / 5) * .6) * high + round(x) * 6.5, low = x => y + (4 + wave((x + at) / 9 + 70) ** 2 * 6.5 + wave((x + at) / 3.6) * .6) * hang - round(x) * 3.4;
+    c.beginPath(); c.moveTo(from, y + 2.6);
+    for (let x = from; x <= to; x += 1.2) c.lineTo(x, top(x)); c.lineTo(to, y + 2.6); for (let x = to; x >= from; x -= 1.2) c.lineTo(x, Math.max(low(x), y + 2.6));
+    c.closePath();
+    const g = c.createLinearGradient(0, y - 7, 0, y + 11); g.addColorStop(0, '#fff'); g.addColorStop(.42, '#eef5ff'); g.addColorStop(.72, '#cfe1f9'); g.addColorStop(1, '#a3c3ec');
+    c.save(); c.shadowColor = 'rgb(14 48 120/.6)'; c.shadowBlur = 5 * sharp; c.shadowOffsetY = 2 * sharp; c.fillStyle = g; c.fill(); c.restore();
+    c.save(); c.clip(); grain(c, from, y - 7, to - from, 17, to - from); c.restore();
+  };
+  return { clamp, ease, rnd, wave, sheet, paw, print, grain, glow, cover };
+})();
+
+const CFIce = (() => {
+  const { clamp, ease, rnd, sheet, glow } = CFSnow, NEAR = 6.5; // the edge in front of her, seen from the line she stands on
+
+  const sheen = (c, x, end, y) => {
+    for (let i = x; x < end - 60; x += 60 + rnd(++i) * 110) { const g = c.createLinearGradient(x, y, x + 24, y + 13); [0, .3, 0].forEach((a, k) => g.addColorStop(k / 2, `rgb(255 255 255/${a})`)); c.fillStyle = g; c.fillRect(x - 9, y, 60, 12); }
+  };
+
+  /* The steps of light. A hot one and a cold one are drawn once, and the first turns into the second. Each step shines down into the ice.
+     edge: where the front begins. The ice is dark around a step, as if it had melted in a little, so it's seen among the cracks, too. */
+  const lamps = (big, sharp) => {
+    const done = {}, R = 10 * big, pit = sheet(2 * R, 2 * R, sharp, c => { c.translate(R, R); c.scale(1, .62); const g = c.createRadialGradient(0, 0, 0, 0, 0, 6.6 * big); g.addColorStop(0, 'rgb(2 14 46/.8)'); g.addColorStop(.6, 'rgb(2 14 46/.55)'); g.addColorStop(1, 'rgb(2 14 46/0)'); c.fillStyle = g; c.fillRect(-R, -2 * R, 2 * R, 4 * R); });
+    return (c, x, y, t, a, to = 1, edge) => {
+      const [hot, cold] = done[to] ||= [.2, 9].map(t => sheet(2 * R, 2 * R, sharp, c => glow(c, R, R, big * 1.16, big * .8, t, 1, to))), put = (one, a, y, high) => { c.globalAlpha = a; c.drawImage(one, x - R, y, 2 * R, high); };
+      put(pit, a, y - R, 2 * R); c.globalCompositeOperation = 'lighter'; put(cold, a * .5, edge + 3 - R / 2, R); put(cold, a, y - R, 2 * R); if (t < 2.8) put(hot, a * (1 - ease(t / 2.8)), y - R, 2 * R);
+      c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
+    };
+  };
+
+  /* What her paws leave where they slide: two thin scratches of light, and the dust of the ice. ends: where the ice begins and
+     where it's over. Beside it there are no scratches, and the dust falls past it. */
+  const marks = ends => {
+    let lines = [], dust = [];
+    return {
+      get any() { return lines[0] || dust[0]; },
+      slide(a, b, y, hard) {
+        [a, b] = [a, b].map(x => clamp(x, ...ends())); if (a === b) return;
+        const last = lines.at(-1);
+        if (last && last.b === a && Math.abs(b - last.a) < 5 && last.t < .04) { last.b = b; last.hard = Math.max(last.hard, hard); } else lines.push({ a, b, y, hard, t: 0 });
+      },
+      spray(x, y, v, many) { for (many += Math.random(); many >= 1 && dust.length < 70; many--) dust.push({ x, y, ice: ends(), floor: y + 3 * Math.random(), vx: v * (.35 + Math.random() * .75) + Math.random() * 40 - 20, vy: -24 - Math.random() * 74, r: .9 + Math.random() * 1.4, t: .35 + Math.random() * .45 }); },
+      tick(dt) {
+        lines = lines.filter(l => (l.t += dt / 2.6) < 1);
+        dust = dust.filter(d => { d.vy += 330 * dt; d.x += d.vx * dt; d.y += d.vy * dt; if (d.y > d.floor && d.x > d.ice[0] && d.x < d.ice[1]) { d.y = d.floor; d.vy *= -.3; d.vx *= .5; } return (d.t -= dt) > 0; });
+      },
+      draw(c) {
+        const bar = (tone, a, { a: from, b: to, y }, high) => { c.fillStyle = tone; c.globalAlpha = a; for (const at of [.8, 5]) c.fillRect(Math.min(from, to), y + at - high / 2, Math.abs(to - from), high); };
+        c.globalCompositeOperation = 'lighter';
+        for (const l of lines) { const a = l.hard * (1 - l.t) ** 1.6; bar('#4b9bff', a * .34, l, 3.2); bar('#eef8ff', a, l, .8); }
+        c.globalCompositeOperation = 'source-over'; c.fillStyle = '#eef8ff';
+        for (const d of dust) { c.globalAlpha = clamp(d.t * 5); c.fillRect(d.x, d.y, d.r, d.r); }
+        c.globalAlpha = 1;
+      },
+    };
+  };
+
+  return { NEAR, sheen, lamps, marks };
 })();
 
 const CFTrail = (way, kind = 'snow') => {
-  const { clamp, ease, wave, sheet, paw, print, grain } = CFSnow, fire = kind === 'fire';
-  const UP = 34, DOWN = 14, SIDE = 18, LIFE = fire ? 3 : .25; // the canvas reaches so far over the line, under it and past its ends
+  const { clamp, ease, wave, sheet, print, grain, glow } = CFSnow, fire = kind === 'fire', ice = kind === 'ice' && CFIce;
+  const UP = 34, DOWN = ice ? 20 : 14, SIDE = 18, LIFE = fire || ice ? 3 : .25; // the canvas reaches so far over the line, under it and past its ends
   const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d'), light = document.createElement('canvas');
-  canvas.className = 'trail'; canvas.setAttribute('aria-hidden', 'true'); way.prepend(canvas); way.classList.add('tread');
-  let w = 0, sharp = 0, key = '', prints = [], loose = [], sparks = [], ground = null, fresh = null, curtain = null, clock = 0, left = 1, seen = -99, size = 1;
+  canvas.className = 'trail'; canvas.style.height = UP + DOWN + 'px'; canvas.setAttribute('aria-hidden', 'true'); way.prepend(canvas); way.classList.add('tread');
+  let w = 0, sharp = 0, key = '', prints = [], loose = [], sparks = [], ground = null, fresh = null, curtain = null, clock = 0, left = 1, seen = -99, fox = 0, slides = false, sheen, lamp, marks;
 
   function measure(spans) {
     w = way.clientWidth; sharp = Math.min(3, (devicePixelRatio || 1) * (way.getBoundingClientRect().width / w || 1));
     const is = [w, sharp, spans.flat().map(Math.round)].join();
     if (is === key || !w) return;
-    key = is; size = w > 520 ? 1.3 : 1.1;
+    key = is;
     canvas.width = light.width = Math.round((w + 2 * SIDE) * sharp); canvas.height = light.height = Math.round((UP + DOWN) * sharp);
-    const step = 8.8 * size, old = seen; prints = []; let n = 0;
+    const step = 8.8, old = seen; prints = []; let n = 0;
     const put = (x, y, deep) => { n++; prints.push({ x, y, t: x <= old ? 9 : 0, deep }); };
     for (const [a, b] of spans) {
       if (b - a < 26) { put((a + b) / 2, n % 2 ? 4.6 : .6); continue; }
@@ -48,7 +113,10 @@ const CFTrail = (way, kind = 'snow') => {
     if (fire) curtain = sheet(420, 30, sharp, c => {
       for (let x = 0; x < 420; x += 1) { const at = Math.min(x, 420 - x) < 40 ? Math.min(x, 420 - x) / 40 : 1, h = 6 + wave(x / 17) * 15 + wave(x / 4.1) * 5, g = c.createLinearGradient(0, 30 - h, 0, 30); g.addColorStop(0, 'rgb(90 150 255/0)'); g.addColorStop(.6, `rgb(98 172 255/${.24 * at})`); g.addColorStop(1, `rgb(176 226 255/${.5 * at})`); c.fillStyle = g; c.fillRect(x, 30 - h, 1, h); }
     });
-    else [ground, fresh] = [['#f4f9ff', '#d3e4fa', '128 164 220'], ['#a9c4ee', '#6f93cf', '64 98 168']].map(([light, mid, low]) => sheet(W, H, sharp, c => {
+    else if (ice) {
+      [ground, fresh] = [0, .3].map(dark => sheet(W, H, sharp, c => { CFLooks.draw(c, { x0: 8, x1: W - 11, y: UP, down: w > 520 ? 13.4 : 9.4 }); c.globalCompositeOperation = 'source-atop'; c.fillStyle = `rgb(4 18 56/${dark})`; c.fillRect(0, 0, W, H); }));
+      sheen = sheet(W + 120, 12, sharp, c => ice.sheen(c, 0, W + 120, 0)); lamp = ice.lamps(1, sharp); marks ||= ice.marks(() => [-10, w + 7]);
+    } else [ground, fresh] = [['#f4f9ff', '#d3e4fa', '128 164 220'], ['#a9c4ee', '#6f93cf', '64 98 168']].map(([light, mid, low]) => sheet(W, H, sharp, c => {
       const top = x => UP - 4.6 - wave(x / 21) * 2.6 - wave(x / 5.3) * .8, end = 1 / W;
       c.beginPath(); c.moveTo(0, H); for (let x = 0; x <= W; x += 1.5) c.lineTo(x, top(x)); c.lineTo(W, H); c.closePath();
       const g = c.createLinearGradient(0, UP - 8, 0, UP + 12); g.addColorStop(0, light); g.addColorStop(.3, mid); g.addColorStop(.74, `rgb(${low}/.72)`); g.addColorStop(1, `rgb(${low}/0)`);
@@ -56,11 +124,6 @@ const CFTrail = (way, kind = 'snow') => {
       c.globalCompositeOperation = 'destination-in';
       const f = c.createLinearGradient(0, 0, W, 0); f.addColorStop(0, 'transparent'); f.addColorStop(12 * end, '#000'); f.addColorStop(1 - 12 * end, '#000'); f.addColorStop(1, 'transparent'); c.fillStyle = f; c.fillRect(0, 0, W, H);
     }));
-  }
-  function glow(p, a) {
-    const x = p.x + SIDE, y = p.y + UP, s = size * (p.deep ? 1.14 : 1) * (.7 + .3 * ease(p.t / .2)), heat = 1 - ease(p.t / 2.8), r = (6 + heat * 7) * size, g = ctx.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, `rgb(96 176 255/${.38 + heat * .5})`); g.addColorStop(1, 'rgb(40 110 255/0)'); ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = a; ctx.fillStyle = g; ctx.fillRect(x - r, y - r, 2 * r, 2 * r); ctx.fillStyle = heat > .3 ? '#fff' : '#c8e8ff'; paw(ctx, x, y, s * .95, p.to); ctx.fill(); ctx.globalCompositeOperation = 'source-over';
   }
   function lights(W, H) {
     ctx.fillStyle = 'rgb(170 210 255/.34)'; for (let x = Math.max(0, seen + 12); x < w; x += 6) ctx.fillRect(SIDE + x, UP + 2.2, 1.6, 1.1);
@@ -78,10 +141,14 @@ const CFTrail = (way, kind = 'snow') => {
     const W = w + 2 * SIDE, H = UP + DOWN;
     ctx.setTransform(sharp, 0, 0, sharp, 0, 0); ctx.clearRect(0, 0, W, H);
     if (fire) lights(W, H); else drifts(W, H);
-    const put = fire ? glow : (p, a) => print(ctx, p.x + SIDE, p.y + UP, size * (p.deep ? 1.14 : 1), p.t, a, p.to);
+    if (ice) {
+      ctx.globalCompositeOperation = 'source-atop'; ctx.drawImage(sheen, fox * .05 - 30, UP - 5.5, W + 120, 12); ctx.globalCompositeOperation = 'source-over';
+    }
+    const put = ice ? (p, a) => lamp(ctx, p.x + SIDE, p.y + UP, p.t, a, p.to, UP + ice.NEAR) : fire ? (p, a) => glow(ctx, p.x + SIDE, p.y + UP, p.deep ? 1.14 : 1, 1, p.t, a, p.to) : (p, a) => print(ctx, p.x + SIDE, p.y + UP, p.deep ? 1.14 : 1, p.t, a, p.to);
     for (const p of prints) if (p.t > 0) put(p, clamp(p.t / .16));
     for (const p of loose) put(p, clamp(p.t / .16) * clamp((3.4 - p.t) / 1.2));
     ctx.globalAlpha = 1;
+    if (ice && marks.any) { ctx.translate(SIDE, UP); marks.draw(ctx); }
   }
   function drifts(W, H) {
     const lit = clamp(seen + SIDE + 6, 0, W);
@@ -93,18 +160,22 @@ const CFTrail = (way, kind = 'snow') => {
   const burst = (x, many) => { if (fire) for (let i = 0; i < many; i++) sparks.push({ x: x + (Math.random() - .5) * 12, y: -2 - Math.random() * 8, vx: (Math.random() - .6) * 22, vy: -14 - Math.random() * 26, r: .6 + Math.random() * .8, t: 0, long: .7 + Math.random() * .9 }); };
   return {
     measure,
-    tick(dt, reach, asleep) {
+    tick(dt, reach, asleep, x) {
       if (!w) return;
+      if (ice) { if (Math.abs(x - fox) > .3) { fox = x; left = .1; } if (marks.any) { marks.tick(dt); left = .1; } }
       if (fire) { clock += dt; if (!asleep) left = .1; for (const s of sparks) { s.t += dt; s.x += s.vx * dt + Math.sin(clock * 5 + s.r * 9) * 5 * dt; s.y += s.vy * dt; s.vy *= 1 - .7 * dt; } sparks = sparks.filter(s => s.t < s.long); }
       if (reach !== seen) { seen = reach; left = LIFE + .1; }
       for (const p of prints) {
         const on = p.x < reach - 2;
-        if (on && p.t < LIFE) { p.t = Math.min(LIFE, p.t + dt); left = Math.max(left, .1); } else if (!on && p.t > 0) { p.t = Math.max(0, Math.min(p.t, .3) - dt * 1.2); left = .1; }
+        if (on && !p.t && slides) p.t = -1.1;
+        if (on && p.t < LIFE) { p.t = Math.min(LIFE, p.t + dt); left = Math.max(left, .1); } else if (!on && p.t) { p.t = Math.max(0, Math.min(p.t, .3) - dt * 1.2); left = .1; }
       }
+      slides = false;
       for (const p of loose) p.t += dt; loose = loose.filter(p => p.t < 3.4); if (loose.length) left = .1;
       if (left > 0) { left -= dt; draw(); }
     },
     drop(x, to) { loose.push({ x, y: loose.length % 2 ? 4.6 : .8, t: .01, to }); if (loose.length > 60) loose.shift(); burst(x, 3); },
     land(x) { burst(x, 9); },
+    slide(a, b, hard) { slides = true; marks?.slide(a, b, 0, hard); }, spray(x, v, many) { marks?.spray(x, 1, v, many); },
   };
 };

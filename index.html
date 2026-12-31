@@ -105,20 +105,24 @@
       <path class="gleam" d="M1216 418C1246 384 1290 369 1338 368C1306 384 1262 398 1216 418Z"/>
       <path class="eye" d="M1216 418C1246 384 1290 369 1338 368C1306 384 1262 398 1216 418Z"/>
     </svg>
-    <!-- First a still picture, on a slow line more of them. The film takes their place once it plays without a stop (opening.js). -->
-    <div class="loop">
+    <!-- The parts of the motion, in the order in which a visitor sees them first. A part is a still picture until its film is here
+         (opening.js). data-at: the second of the film that the still shows. data-back: in these seconds the camera stands one step
+         back, with the window and the eye of the fox at the places of data-far, not at those of data-home. -->
+    <div class="loop" data-home="1129,430,2413,1499 2231,302,2344,349" data-far="1330,650,2402,1527 2261,434,2374,481">
       <div class="slides">
-        <picture data-at="4.6" data-here="yes" class="on"><source media="(max-aspect-ratio: 1079/1000)" srcset="media/video/opening-tall-poster.webp"><img src="media/video/opening-poster.webp" alt="" width="1600" height="1000" fetchpriority="high"></picture>
-        <picture data-at="17"><source media="(max-aspect-ratio: 1079/1000)" data-srcset="media/video/opening-tall-slide-1.webp"><img data-src="media/video/opening-slide-1.webp" alt="" width="1600" height="1000"></picture>
-        <picture data-at="23"><source media="(max-aspect-ratio: 1079/1000)" data-srcset="media/video/opening-tall-slide-2.webp"><img data-src="media/video/opening-slide-2.webp" alt="" width="1600" height="1000"></picture>
-        <picture data-at="27.2"><source media="(max-aspect-ratio: 1079/1000)" data-srcset="media/video/opening-tall-slide-3.webp"><img data-src="media/video/opening-slide-3.webp" alt="" width="1600" height="1000"></picture>
-        <picture data-at="34.6"><source media="(max-aspect-ratio: 1079/1000)" data-srcset="media/video/opening-tall-slide-4.webp"><img data-src="media/video/opening-slide-4.webp" alt="" width="1600" height="1000"></picture>
+        <picture data-at="4.6" data-large="media/video/opening/freeze.mp4" data-small="media/video/opening/freeze-small.mp4" data-tall="media/video/opening/freeze-tall.mp4" data-here="yes" class="on"><source media="(max-aspect-ratio: 1079/1000)" srcset="media/video/opening/freeze-tall.webp"><img src="media/video/opening/freeze.webp" alt="" width="1600" height="1000" fetchpriority="high"></picture>
+        <picture data-at="2.4" data-large="media/video/opening/find.mp4" data-small="media/video/opening/find-small.mp4" data-tall="media/video/opening/find-tall.mp4"><source media="(max-aspect-ratio: 1079/1000)" data-srcset="media/video/opening/find-tall.webp"><img data-src="media/video/opening/find.webp" alt="" width="1600" height="1000"></picture>
+        <picture data-at="0.76" data-large="media/video/opening/themes.mp4" data-small="media/video/opening/themes-small.mp4" data-tall="media/video/opening/themes-tall.mp4"><source media="(max-aspect-ratio: 1079/1000)" data-srcset="media/video/opening/themes-tall.webp"><img data-src="media/video/opening/themes.webp" alt="" width="1600" height="1000"></picture>
+        <picture data-at="4.9" data-large="media/video/opening/transform.mp4" data-small="media/video/opening/transform-small.mp4" data-tall="media/video/opening/transform-tall.mp4"><source media="(max-aspect-ratio: 1079/1000)" data-srcset="media/video/opening/transform-tall.webp"><img data-src="media/video/opening/transform.webp" alt="" width="1600" height="1000"></picture>
+        <picture data-at="4" data-large="media/video/opening/filter.mp4" data-small="media/video/opening/filter-small.mp4" data-tall="media/video/opening/filter-tall.mp4"><source media="(max-aspect-ratio: 1079/1000)" data-srcset="media/video/opening/filter-tall.webp"><img data-src="media/video/opening/filter.webp" alt="" width="1600" height="1000"></picture>
+        <picture data-at="3.6" data-back="0.4,5.6" data-large="media/video/opening/menu.mp4" data-small="media/video/opening/menu-small.mp4" data-tall="media/video/opening/menu-tall.mp4"><source media="(max-aspect-ratio: 1079/1000)" data-srcset="media/video/opening/menu-tall.webp"><img data-src="media/video/opening/menu.webp" alt="" width="1600" height="1000"></picture>
+        <picture data-at="5.45" data-back="0.4,6.6" data-large="media/video/opening/screenshot.mp4" data-small="media/video/opening/screenshot-small.mp4" data-tall="media/video/opening/screenshot-tall.mp4"><source media="(max-aspect-ratio: 1079/1000)" data-srcset="media/video/opening/screenshot-tall.webp"><img data-src="media/video/opening/screenshot.webp" alt="" width="1600" height="1000"></picture>
+        <picture data-at="3.9" data-large="media/video/opening/media.mp4" data-small="media/video/opening/media-small.mp4" data-tall="media/video/opening/media-tall.mp4"><source media="(max-aspect-ratio: 1079/1000)" data-srcset="media/video/opening/media-tall.webp"><img data-src="media/video/opening/media.webp" alt="" width="1600" height="1000"></picture>
+        <picture data-at="3.7" data-large="media/video/opening/secret.mp4" data-small="media/video/opening/secret-small.mp4" data-tall="media/video/opening/secret-tall.mp4"><source media="(max-aspect-ratio: 1079/1000)" data-srcset="media/video/opening/secret-tall.webp"><img data-src="media/video/opening/secret.webp" alt="" width="1600" height="1000"></picture>
+        <picture data-at="4.2" data-large="media/video/opening/edit.mp4" data-small="media/video/opening/edit-small.mp4" data-tall="media/video/opening/edit-tall.mp4"><source media="(max-aspect-ratio: 1079/1000)" data-srcset="media/video/opening/edit-tall.webp"><img data-src="media/video/opening/edit.webp" alt="" width="1600" height="1000"></picture>
       </div>
-      <video id="loop" data-window="1129,430,2413,1499" data-eye="2231,302,2344,349" data-back="23.5,36.55 1330,650,2402,1527 2261,434,2374,481" width="2560" height="1600" muted loop playsinline preload="none" poster="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" aria-describedby="loop-text">
-        <source media="(max-aspect-ratio: 1079/1000)" data-src="media/video/opening-tall.mp4" data-weight="27 53 106 165 186 198 217 231 252 263 283 294 322 324 349 358 380 387 407 427 451 461 488 508 548 556 582 586 611 614 638 644 666 672 692 706 752 756 777 780 814 817 840 842 861 868 890 899 920 922 951 954 996 1000" type="video/mp4">
-        <source media="(max-width: 759px), (max-height: 500px)" data-src="media/video/opening-small.mp4" data-weight="32 59 116 173 193 206 226 240 261 272 292 304 330 334 358 367 388 394 413 430 454 464 489 508 545 553 579 583 607 611 634 641 663 668 689 701 746 750 771 774 806 809 832 835 853 862 882 894 914 917 946 949 996 1000" type="video/mp4" data-slow>
-        <source data-src="media/video/opening.mp4" data-weight="21 47 109 174 193 207 225 240 259 270 289 299 324 327 350 360 380 387 404 425 446 457 482 504 543 552 578 583 607 612 633 642 661 668 687 702 747 752 770 775 807 811 832 835 851 861 879 890 908 911 938 943 995 1000" type='video/mp4; codecs="avc1.640033"'>
-      </video>
+      <video width="2560" height="1600" muted playsinline preload="none" poster="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" aria-hidden="true"></video>
+      <video width="2560" height="1600" muted playsinline preload="none" poster="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" aria-hidden="true"></video>
     </div>
     <div class="live" aria-hidden="true" data-nosnippet>
       <div class="room">
@@ -145,7 +149,7 @@
         <span class="play"><a class="quiet tour" href="#kept"><span class="with-moves">Play the tour</span><span class="without">See the app</span></a><kbd class="hint with-moves" aria-hidden="true">Space</kbd></span>
       </p>
       <p class="fine">For macOS 15 or later, on Apple silicon and Intel. In twelve languages.</p>
-      <p class="unseen" id="loop-text">Silent moving picture. Each new copy, made with ⌘C, pushes the last one out, and they fall. Frost stops the fall, and the frozen copies become the rows of the History window of CopyFrost. The word review is typed, and the lost text is found. The window turns Light and then Dark again. A line of JSON is chosen, Transform is clicked, and a window shows it as tidy JSON beside the original. Replace item and Replace stored item are clicked, and from then on the item in the list holds the tidy JSON. The set Documents is chosen: three items stay, and a PDF shows its first page. The menu opens under the fox in the menu bar. ⇧⌘4 takes a screenshot: the file lands on the desktop and, without a copy, in the list below the two pinned items. At that moment the eye of the fox behind the window turns green. The list scrolls to a video, where a boat sails for a moment, then to a sound with its wave. A protected key is chosen: its row shows dots, and its preview shows a lock and no content. Its clock counts down, sped up, and the key melts away. The rows close up, and the note below it is selected. Its pencil is clicked, the word Studio in its title becomes Launch, and ⌘S saves it: the preview and the row have the new title.</p>
+      <p class="unseen" id="loop-text">Silent moving pictures, first in this order, then in a changing one. Each new copy, made with ⌘C, pushes the last one out, and they fall. Frost stops the fall, and the frozen copies become the rows of the History window of CopyFrost. The word review is typed, and the lost text is found. The window turns Light and then Dark again. A line of JSON is chosen, Transform is clicked, and a window shows it as tidy JSON beside the original. Replace item and Replace stored item are clicked, and the item in the list holds the tidy JSON. The set Documents is chosen: three items stay, and a PDF shows its first page. The menu opens under the fox in the menu bar. ⇧⌘4 takes a screenshot: the file lands on the desktop and, without a copy, in the list below the two pinned items. At that moment the eye of the fox behind the window turns green. A boat sails in the preview of a video for a moment, then a sound shows its wave. A protected key is chosen: its row shows dots, and its preview shows a lock and no content. Its clock counts down, sped up, and the key melts away. The pencil of a note is clicked, the word Studio in its title becomes Launch, and ⌘S saves it: the preview and the row have the new title.</p>
       <button class="pause" type="button" hidden><span>Pause motion</span></button>
     </div>
   </section>
@@ -499,6 +503,7 @@ if (document.documentElement.classList.contains('early')) {
   <div class="head">
     <h2><span>No account.</span> <span>No analytics.</span> <span>No ads.</span> <span>No sync.</span> <span>No network connections.</span></h2>
     <p>You don’t have to believe it. CopyFrost is open source, so you can <a href="https://github.com/VirtualVFix/CopyFrost">read the code</a>.</p>
+    <p>This page doesn’t collect any data either. It sets no cookies and loads nothing from other servers. GitHub, which hosts it, logs the IP addresses of visitors.</p>
     <p><a class="quiet" href="privacy.html">Read the privacy policy</a></p>
   </div>
   <div>
@@ -516,7 +521,6 @@ if (document.documentElement.classList.contains('early')) {
       <details><summary><b>Never saved</b><span>Copies marked as confidential, or from apps you ignore.</span></summary><p>Also not saved: anything you copied before the setup, or while CopyFrost was paused or locked.</p></details>
       <details><summary><b>What we can’t promise</b><span>That it recognizes a password, or that no recorder sees it.</span></summary><p>Keys, card numbers and most random strings of 20 characters or more are hidden, but a password can also be a plain word. Click the shield to protect one.</p><p>CopyFrost asks macOS to leave its windows out of recordings, but some recorders ignore that.</p></details>
     </div>
-    <p class="fine">This page loads nothing from other servers and sets no cookies. GitHub, which hosts it, logs the IP addresses of visitors.</p>
   </div>
 </section>
 
@@ -593,6 +597,7 @@ if (document.documentElement.classList.contains('early')) {
 </footer>
 <!-- A browser follows the name in the address only when all scripts are here. On a slow line that takes seconds. -->
 <script>dispatchEvent(new Event('whole'));</script>
+<script src="events.js" defer></script>
 <script src="top.js" defer></script>
 <script src="window.js" defer></script>
 <script src="menu.js" defer></script>
@@ -603,12 +608,15 @@ if (document.documentElement.classList.contains('early')) {
 <script src="take.js" defer></script>
 <script src="playing.js" defer></script>
 <script src="below.js" defer></script>
-<!-- What the page can do without for a moment. later.js loads these when the first screen is complete, one group after the other. -->
+<!-- What the page can do without for a moment. later.js loads these when the first screen is complete, one group after the other. data-only: just for that style or line (events.js). -->
 <script type="text/plain" data-for="frost" data-src="rime.js"></script>
 <script type="text/plain" data-for="fox" data-src="pup.js"></script>
 <script type="text/plain" data-for="fox" data-src="trail.js"></script>
+<script type="text/plain" data-for="fox" data-only="ice" data-src="ice-looks.js"></script>
 <script type="text/plain" data-for="fox" data-src="pup-looks.js"></script>
 <script type="text/plain" data-for="fox" data-src="stairs.js"></script>
+<script type="text/plain" data-for="fox" data-src="perch.js"></script>
+<script type="text/plain" data-for="style" data-only="snow" data-src="snow-caps.js"></script>
 <script type="text/plain" data-for="night" data-src="night.js"></script>
 <script type="text/plain" data-for="night" data-src="sky.js"></script>
 <script type="text/plain" data-for="ice" data-src="ice-things.js"></script>

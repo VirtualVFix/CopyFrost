@@ -48,7 +48,7 @@ const CFRime = (button, source) => {
   art.onload = go; art.src = source; button.classList.add('rimed'); button.prepend(canvas);
   addEventListener('resize', go);
   return {
-    set(on) { if (on !== frozen) { frozen = on; go(); } },
+    set(on) { if (on !== frozen) { frozen = on; go(); button.dispatchEvent(new CustomEvent('rime', { bubbles: true, detail: on })); } },
     clear() { frozen = false; now?.fill(0); ctx.clearRect(0, 0, w, h); },
   };
 };
@@ -78,7 +78,7 @@ const CFFrost = (() => {
       it.wait = setTimeout(() => { it.rime.set(true); button.classList.remove('thaws'); }, after);
     } };
     known.set(button, it);
-    const heat = warm => () => { it.warm = warm; it.look(AGAIN); };
+    let over = false; const heat = on => event => { if (event.type.startsWith('pointer')) over = on; it.warm = over || button.matches(':focus-visible'); it.look(AGAIN); };
     for (const name of ['pointerenter', 'pointerdown', 'focus']) button.addEventListener(name, heat(true));
     for (const name of ['pointerleave', 'pointercancel', 'blur']) button.addEventListener(name, heat(false));
     new MutationObserver(() => it.look(AGAIN)).observe(button, { attributeFilter: ['aria-selected'] });

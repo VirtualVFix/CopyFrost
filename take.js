@@ -8,11 +8,15 @@
   const smooth = (a, b, value) => { const t = clamp((value - a) / (b - a)); return t * t * (3 - 2 * t); };
   const mix = (a, b, t) => a + (b - a) * t;
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), root = document.documentElement;
-  const asked = new URLSearchParams(location.search), held = asked.get('simple');
+  const asked = new URLSearchParams(location.search), held = asked.get('style') === 'simplify' ? '' : /^\d*$/.test(asked.get('simple') ?? 'no') ? asked.get('simple') : null;
+  const { style, line: ground } = window.CFEvents?.look(location.search) || { style: 'ice', line: 'ice' };
+  Object.assign(root.dataset, { style, line: ground });
+  if (!/plain|fox|snow/.test(ground) || asked.get('cursor') === 'chase') root.dataset.chase = 'yes';
+  root.classList.toggle('pale', ground !== 'ice');
   const touring = () => root.classList.contains('moves');
   let step = way => { if (seen() < scenery.length) scenery[seen() + way]?.scrollIntoView({ block: 'start', behavior: 'instant' }); };
   const none = () => {}, FERNS = 'media/art/ice-bloom-dark.webp', UPRIGHT = matchMedia('(max-aspect-ratio:1079/1000)');
-  const next = one('#more'), scenery = [one('#top'), ...all('.scenes>.scene')], opening = window.CFOpening?.();
+  const next = one('#more'), scenery = [one('#top'), ...all('.scenes>.scene')], opening = window.CFOpening?.(held === '');
   const free = () => Promise.resolve(opening?.free());
   calm.addEventListener('change', () => location.reload());
   stand();
@@ -35,6 +39,7 @@
     if (!window.CFLater) return;
     await part('frost', () => { opening?.rime(CFRime(one('.pause'), FERNS)); tour?.frost(); });
     await part('fox', tour?.fox);
+    await part('style');
     if (tour) { await part('night', tour.night); await part('ice', tour.ice); await tour.setup(); }
     root.classList.add('loaded');
     if (opening) new IntersectionObserver(([{ intersectionRatio }], watch) => { if (intersectionRatio) { watch.disconnect(); opening.last(); } }).observe(one('.take'));
@@ -102,7 +107,7 @@
 
   function stage(plays, over, halted) {
     const take = one('.take'), box = one('.stage'), win = one('.win'), glass = one('.glass'), room = one('.room'), sheets = one('.sheets');
-    const part = name => one('.' + name, box), loop = one('#loop');
+    const part = name => one('.' + name, box);
     const sky = part('sky'), fox = part('fox'), film = part('loop'), chart = part('chart'), cross = part('cross');
     const bar = one('.bar'), clockFace = one('time', bar), paw = one('.paw', bar);
     const keys = part('keys'), file = part('icon'), fly = part('fly'), block = part('block'), rime = part('rime'), rim = one('.win>.rim');
@@ -258,8 +263,7 @@
         const k = Math.min(720 * S / SHEET.w, (H - 112) / (SHEET.h + SHEET.top));
         stack = { x: W - edge - SHEET.w / 2 * k, y: middle + SHEET.top / 2 * k, k };
         const frame = film.getBoundingClientRect(), own = box.getBoundingClientRect(), big = frame.width / 1280, fx = frame.left - own.left, fy = frame.top - own.top;
-        const [span = '', ...back] = (loop.dataset.back || '').split(' '), [from, until] = span.split(',').map(Number), far = opening.time > from && opening.time < until;
-        const [[left, top, right, bottom], [el, et, er, eb]] = (far ? back : [loop.dataset.window, loop.dataset.eye]).map(part => part.split(',').map(n => n / 2));
+        const [[left, top, right, bottom], [el, et, er, eb]] = film.dataset[opening.far ? 'far' : 'home'].split(' ').map(part => part.split(',').map(n => n / 2));
         const start = P(fx + ((left + right) / 2 + 9.5) * big, fy + ((top + bottom) / 2 - 2) * big, (right - left) / 720 * 1.0374 * big, 11.5);
         const fox = Math.max(W / 1586, full / 992), k0 = big * (er - el) / 122 / fox;
         den = { k: k0, x: fx + (el + er) / 2 * big - (W - 309 * fox) * k0, y: fy + (et + eb) / 2 * big - (full / 2 - 103 * fox) * k0 };
@@ -406,11 +410,11 @@
       if (closed === true && sheet.contains(document.activeElement)) cub.focus({ preventScroll: true });
     } });
     const TRICKS = { kept: [2.95, 'sniff'], find: [1.45, 'listen'], filter: [4.3, 'sniff'], paste: [PICK + .2, 'hop'], menu: [3.6, 'nap'], screenshot: [4.4, 'flinch'], transform: [5.7, 'shake'], edit: [3, 'listen'], views: [2.3, 'glance'], key: [1.8, 'shiver'], customize: [2.6, 'stretch'], enjoy: [OPEN, 'joy'] };
-    const track = ['plain', 'fox', 'fire'].includes(asked.get('line')) ? asked.get('line') : 'snow', temper = track === 'fire' || asked.get('cursor') === 'chase' ? 'chase' : 'hunt';
     let trail = null, pup = { el: document.createElement('i'), measure: none, show: none, play: none, lead: none, act: none, dive: none };
     function whelp() {
-      if (track === 'plain') return;
-      trail = track === 'fox' ? null : CFTrail(one('.way'), track); pup = CFPup(one('.way'), { trail, temper });
+      if (ground === 'plain') return;
+      trail = ground === 'fox' ? null : CFTrail(one('.way'), ground); pup = CFPup(one('.way'), { trail, temper: root.dataset.chase ? 'chase' : 'hunt', ice: ground === 'ice' });
+      onward.addEventListener('rime', ({ detail: cold }) => { if (cold) setTimeout(() => { if (!going && clock < length()) pup.act('chill'); }, 800); });
       rule(); wake();
     }
     let trick = null, jump;
@@ -574,8 +578,8 @@
     function hand(id, c, wide, high, hidden) {
       const plan = HANDS[id] || {}, { then } = plan, late = then && c > then.way[0][0] - .2, { way: path, press } = late ? then : plan, inside = id === 'customize' || id === 'enjoy' && !late ? sheets : id === 'paste' || id === 'menu' ? null : layer;
       const on = path && !(id === 'menu' && mine) && !(id === 'paste' && turned !== null) && chosen === null && !(inside === layer && hidden);
-      const alpha = on ? smooth(path[0][0] - .2, path[0][0] + .1, c) * (1 - smooth(path.at(-1)[0] - .3, path.at(-1)[0], c)) : 0;
-      pointer.style.opacity = Math.max(alpha, waned * (1 - since / .2));
+      const leaves = scrollY + full > rests[LAST + 1] + 2, alpha = on && !leaves ? smooth(path[0][0] - .2, path[0][0] + .1, c) * (1 - smooth(path.at(-1)[0] - .3, path.at(-1)[0], c)) : 0;
+      pointer.style.opacity = leaves ? 0 : Math.max(alpha, waned * (1 - since / .2));
       const restless = (id === 'paste' || since < ahead + .9 || since - redrawn < .9) && !(Math.abs(since - gauged) < .07);
       if (restless) gauged = since;
       const find = name => { const now = (restless || !spots[name]) && point(id, name, wide, high); if (now) spots[name] = now; return spots[name]; };
@@ -697,7 +701,7 @@
         else if (!flow.busy) flow.go(scene + 1, true);
       }
       paint(true);
-      if (running() || going || (!stopped && since < 1.2)) { waiting = true; last = time; requestAnimationFrame(tick); }
+      if (running() || going || (!stopped && since < 1.2)) { wake(); last = time; }
     }
 
     const unsave = () => { box.classList.remove('saved'); bar.classList.remove('saved'); pup.el.classList.remove('saved'); };
@@ -705,7 +709,7 @@
       going = own; note();
       root.classList.toggle('touring', i <= LAST);
       if (i > LAST) { label(); opening.near(false); return; }
-      if (!scene && loop.dataset.back) { measure(); shown = wish('top', 0); }
+      if (!scene) { measure(); shown = wish('top', 0); }
       kept = shown; came = from > LAST ? i : scene; waned = +pointer.style.opacity;
       ahead = speaking && i !== scene && !posing ? GOING : 0; chosen = null;
       if (IDS[i] === 'customize') pile = [];
@@ -780,11 +784,14 @@
     take.addEventListener('click', event => { if (event.detail && !event.composedPath().some(el => el.matches?.('.cm,.cub,.onward'))) setTimeout(() => { if (take.contains(document.activeElement)) document.activeElement.blur(); }); });
     document.addEventListener('selectionchange', () => { const text = getSelection(); if (going && !text.isCollapsed && take.contains(text.anchorNode)) { going = false; label(); } });
     addEventListener('gotop', event => { event.preventDefault(); flow.home(); });
-    const down = Object.assign(document.createElement('button'), { type: 'button', className: 'to-down', textContent: 'Down', title: 'Skip the tour' }), next = one('#more h2');
+    const word = (className, textContent, title) => Object.assign(document.createElement('button'), { type: 'button', className, textContent, title });
+    const top = word('to-up', 'Top', 'To the first screen'), down = word('to-down', 'Down', 'Skip the tour'), next = one('#more h2');
     const past = (place, head) => event => { if (event.metaKey || event.ctrlKey || event.shiftKey) return; event.preventDefault(); flow.skip(place); head.tabIndex = -1; head.focus({ preventScroll: true }); };
     down.addEventListener('click', past(one('#more'), next));
     for (const link of all('.bar a[href="#support"]')) link.addEventListener('click', past(one('#support'), one('#support')));
-    line.append(down);
+    top.addEventListener('click', () => one('.to-top').click());
+    line.append(top, down);
+    new IntersectionObserver(news => root.classList.toggle('lined', news.at(-1).isIntersecting), { rootMargin: '-86% 0px 0px' }).observe(line);
     one('.brand').addEventListener('click', event => { event.preventDefault(); flow.home(); });
 
     addEventListener('resize', () => { measure(); flow.stay(); paint(false); });
