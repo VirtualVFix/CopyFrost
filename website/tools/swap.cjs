@@ -12,10 +12,11 @@
 //        stuck (a film that stops on the way doesn't hold back the rest of the page), away (whoever opens Privacy doesn't load the film),
 //        calm (reduced motion: the scenes stay below each other, with frost, fox and ice), simple (what ?simple and ?style=simplify in the address do),
 //        style (the snow on the buttons comes by the address or by the date, and nothing else is changed by it),
-//        caps (snow and frost leave a button under the pointer, the focus or a finger, come back after it, and never lie on a word or on the chosen one). OUT gets a picture before and after, but not from Firefox.
+//        caps (snow and frost leave a button under the pointer, the focus or a finger, come back after it, and never lie on a word or on the chosen one),
+//        ice (on each kind of ice, from the melted to the oldest, her steps are easy to see, the words are easy to read, and a young row looks unlike an old one; and the fox has one size on the line and on the rows). OUT gets a picture before and after, but not from Firefox.
 // In top, middle, play and press every frame of the change is looked at: no words of another scene, no opening behind a later scene, no empty stage.
 const playwright = require('playwright-core'), { exe, gpu } = require('./browser.cjs'), { mkdirSync } = require('node:fs'), http = require('node:http');
-const ALL = 'top,middle,below,play,later,early,moved,soon,steps,up,press,swipe,turn,reload,broken,frost,motion,film,line,stuck,away,calm,simple,style,caps';
+const ALL = 'top,middle,below,play,later,early,moved,soon,steps,up,press,swipe,turn,reload,broken,frost,motion,film,line,stuck,away,calm,simple,style,caps,ice';
 const [engine = 'chromium', sizes = '1440x900,390x664t,844x390t', cases = ALL, out = ''] = process.argv.slice(2);
 const FILM = /video\/opening\/[a-z-]+\.mp4/, address = process.env.ADDRESS || 'http://127.0.0.1:8791/page/', wait = ms => new Promise(done => setTimeout(done, ms)), faults = [], left_out = [];
 if (out) mkdirSync(out, { recursive: true });
@@ -390,6 +391,32 @@ async function run(browser, size, what) {
       if (changed.length) bad(`the snow changes more than the buttons, ${changed.length} places, such as ${changed.slice(0, 2).join(' and ')}`);
       // The date of the visitor decides when the address says nothing.
       for (const [date, style, when] of [[new Date(2026, 11, 25, 12), 'snow', 'on 25 December'], [new Date(2027, 6, 1, 12), 'ice', 'on 1 July']]) { await page.clock.setFixedTime(date); await show('', when); await wanted(style, when); }
+    }
+    if (what === 'ice') {
+      await page.goto(address + '?date=07-01'); if (!await comes('loaded')) bad('it never is loaded');
+      if (!await page.waitForFunction(() => CFLooks.ready(() => {}), null, { timeout: 9000 }).then(() => true, () => false)) bad('the frost never comes');
+      const found = await page.evaluate(() => {
+        const SHARP = 2, all = [], part = v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4, vs = (a, b) => ((Math.max(a, b) + .05) / (Math.min(a, b) + .05)).toFixed(2);
+        const read = (c, x, y, w, h) => { const { data } = c.getImageData(x * SHARP, y * SHARP, w * SHARP, h * SHARP), lights = []; for (let i = 0; i < data.length; i += 4) lights.push(.2126 * part(data[i]) + .7152 * part(data[i + 1]) + .0722 * part(data[i + 2])); return lights.sort((a, b) => a - b); };
+        const at = (lights, much) => lights[Math.floor((lights.length - 1) * much)], lamp = CFIce.lamps(1, SHARP), Y = 30;
+        for (const kind of CFEvents.LINES.filter(CFLooks.has)) {
+          const faces = {};
+          for (const [name, wide, down, age] of [['the line', 900, 13.4], ['the line on a phone', 330, 9.4], ...[0, .25, .5, .75, 1].flatMap(age => [180, 600].map(wide => [`a row of ${wide} px and the age ${age}`, wide, 32, age]))]) {
+            const c = CFSnow.sheet(wide + 20, 90, SHARP, c => { c.fillStyle = '#03123a'; c.fillRect(0, 0, wide + 20, 90); }).getContext('2d'), words = age === undefined ? [] : [[23, 80], [wide - 76, wide - 6]];
+            CFLooks.draw(kind, c, { x0: 10, x1: wide + 10, y: Y, down, age, words });
+            if (age !== undefined) { faces[age] = at(read(c, 84, Y + 10, wide - 164, 18), .5); for (const [a, b] of words) all.push({ kind, name, what: 'the words', least: 4.5, is: vs(part(245), at(read(c, a, Y + 10, b - a, 17), .97)) }); }
+            // The light of a paw against the ice around it, at the place where it's hardest to see
+            const steps = []; for (let x = 40; x < wide - 20; x += 26) { lamp(c, x, Y + 1, 9, 1, 1, Y + 6.5); steps.push(vs(at(read(c, x - 5, Y - 4, 10, 9), .93), at([...read(c, x - 10, Y - 4, 4, 9), ...read(c, x + 6, Y - 4, 4, 9)], .6))); }
+            all.push({ kind, name, what: 'a step', least: 3.6, is: steps.sort((a, b) => a - b)[0] });
+          }
+          all.push({ kind, name: 'the rows', what: 'the oldest against the youngest one', least: 1.15, is: vs(faces[1], faces[0]) });
+        }
+        return all;
+      });
+      if (!found.length) bad('no kind of ice was drawn');
+      const wide = await page.evaluate(() => ['.way', '.stairs'].map(place => parseFloat(getComputedStyle(document.querySelector(`${place} .pup svg`)).width))); if (!wide[0] || wide[0] !== wide[1]) bad(`the fox is ${wide[0]} px wide on the line and ${wide[1]} px on the rows`);
+      if (process.env.SAY) for (const what of new Set(found.map(one => one.what))) for (const kind of new Set(found.map(one => one.kind))) { const [worst] = found.filter(one => one.what === what && one.kind === kind).sort((a, b) => a.is - b.is); console.log(`${kind}: ${what} ${worst.is} to 1 on ${worst.name}`); }
+      for (const { kind, name, what, least, is } of found) if (!(is >= least)) bad(`${kind}: ${what} on ${name} has a contrast of ${is} to 1, and needs ${least}`);
     }
     if (what === 'caps') {
       await page.goto(address + '?style=snow'); if (!await comes('loaded')) bad('it never is loaded');

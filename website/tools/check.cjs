@@ -18,7 +18,7 @@ const JOBS = [
   ['docs', python('scripts/test_docs.py'), true],
   ['publish', python('scripts/site.py', 'publish', 'website/page', path.join(OUT, 'site')), true],
   ['visit', tool('visit', 'chromium', `${DESK},390x664t`), true, true],
-  ['styles', tool('swap', 'chromium', `${DESK},${PHONE}`, 'simple,style,calm'), true, true],
+  ['styles', tool('swap', 'chromium', `${DESK},${PHONE}`, 'simple,style,calm,ice'), true, true],
   ['swap-desk', tool('swap', 'chromium', DESK), false, true],
   ['swap-phone', tool('swap', 'chromium', PHONE), false, true],
   ['play', tool('play'), false, true],

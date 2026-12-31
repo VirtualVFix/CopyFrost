@@ -13,7 +13,7 @@
   const way = Object.assign(document.createElement('i'), { className: 'stairs' }), canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
   way.setAttribute('aria-hidden', 'true'); way.append(canvas); list.append(way); if (ice) list.classList.add(look ? 'bare' : 'clear');
   // Kinds of ice that don't end in a straight line are drawn whole, behind the words.
-  const bed = look ? Object.assign(document.createElement('canvas'), { className: 'bed' }) : null; if (bed) list.append(bed);
+  const bed = look ? Object.assign(document.createElement('canvas'), { className: 'bed' }) : null; if (bed) { list.append(bed); CFLooks.ready(() => { if (key) make(); }); }
   let rows = [], snow = null, w = 0, h = 0, sharp = 1, key = '', left = 0, row = 0, want = null, plan = [], came = false, count = 0, trod = null, lamp, looked;
 
   // Where the blocks lie: each row of the list is one.
@@ -36,10 +36,11 @@
     draw(); pup.measure(); zone();
     if (came) pup.place(clamp(pup.x, rows[row].lo, rows[row].hi), rows[row].y);
   }
+  // The shorter a row keeps a copy, the more its ice has melted.
   function make() {
     const c = bed?.getContext('2d'); if (!c) return;
     c.setTransform(sharp, 0, 0, sharp, 0, 0); c.clearRect(0, 0, bed.width, bed.height); c.translate(LEFT, UP);
-    for (const r of rows) CFLooks.draw(line, c, { ...r, words: r.words.map(word => [word.offsetLeft, word.offsetLeft + word.offsetWidth]) });
+    rows.forEach((r, i) => CFLooks.draw(line, c, { ...r, age: i / (rows.length - 1), words: r.words.map(word => [word.offsetLeft, word.offsetLeft + word.offsetWidth]) }));
   }
   function draw() {
     const W = canvas.width / sharp, H = canvas.height / sharp;

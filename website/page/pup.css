@@ -30,15 +30,17 @@
 .tread .track{display:none}
 @keyframes snowfall{0%{opacity:0;translate:0 -7px}}
 .trail{animation:snowfall 1.2s ease-out;position:absolute;left:-18px;top:-34px;width:calc(100% + 36px);height:48px;pointer-events:none}
-.tread .pup{--u:.082px;top:3px}
-@media (max-width:759px),(max-height:500px){.tread .pup{--u:.068px;--low:7px}}
+.tread .pup{top:3px}
+@media (max-width:759px),(max-height:500px){.tread .pup{--low:7px}}
 
 /* The stairs of snow and ice (stairs.js, the ice itself is in below.css) */
 /* A finger that is drawn sideways leads her. */
 .tread,.ice{touch-action:pan-y}
 .stairs{position:absolute;inset:0;pointer-events:none}
 .stairs canvas{position:absolute}
-.stairs .pup{--u:.068px;top:2px}
+.stairs .pup{top:2px}
+/* She has one size on the line and on the stairs, and on every screen. */
+:is(.tread,.stairs) .pup{--u:.068px}
 /* Other kinds of ice are drawn behind the words (ice-looks.js), because they don't end in a straight line. */
 .bare{isolation:isolate}
 .bed{position:absolute;z-index:-1;pointer-events:none}
