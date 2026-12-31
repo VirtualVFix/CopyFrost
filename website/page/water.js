@@ -72,7 +72,7 @@ window.CFOver = () => {
   const under = (row, x) => pools[row]?.find(one => one.holds(x));
   const splash = (row, x, v, force, high) => {
     const it = under(row, x), { y, x0, e } = blocks[row]; if (x < x0 + 3 || x > e - 3) return;
-    if (it) { it.hit(x, force); drops.burst(x, y - 1, v, force * 4.2, high, y); fur.soak(force * .05); } else drops.burst(x, y, v, .5 + force * 2.4, high * .7, y);
+    if (it) { it.hit(x, force); drops.burst(x, y - 1, v, .8 + force * 4.4, high, y); fur.soak(force * .05); } else drops.burst(x, y, v, .5 + force * 2.4, high * .7, y);
   };
   // A drop has come down: in a puddle it makes a ring, on the ice it breaks, and beside it it falls on.
   function ends(d) {
@@ -112,9 +112,8 @@ window.CFOver = () => {
     kick(row, x, v, many) { splash(row, x, v * .8, Math.min(1.4, many * .5), 40 + Math.abs(v) * .25); },
     // Told in each picture where she touches the ground, and what she does there (pup.js). x: where she is.
     feel(row, touches, dt, how, x) {
-      const block = blocks[row]; at = row; turn = how.dir; if (!block || !dt) return; const { fresh, speed, tongue, dir } = how, fast = Math.abs(speed);
-      // Two paws or more at once: she has jumped.
-      for (const [paw] of fresh) splash(row, paw, -speed * .25, clamp(.16 + fast / 420 + (fresh.length > 2) * .55, 0, 1.3), 34 + fast * .22 + (fresh.length > 2) * 46);
+      const block = blocks[row]; at = row; turn = how.dir; if (!block || !dt) return; const { fresh, speed, tongue, dir, lands } = how, fast = Math.abs(speed);
+      for (const [paw] of fresh) splash(row, paw, -speed * .25, clamp(.16 + fast / 420 + lands * .6, 0, 1.3), 34 + fast * .22 + lands * 105);
       // Where she slides through a puddle, she pushes a wave along.
       for (const [paw, , id] of touches) { const slip = id in last ? paw - last[id] : 0, it = under(row, paw); if (it && Math.abs(slip) > 45 * dt && Math.abs(slip) < 30) { it.hit(paw + Math.sign(slip) * 4, .1 + fast * dt * .02, Math.random() < dt * 9); drops.burst(paw + Math.sign(slip) * 6, block.y - 1, speed * .7, fast * dt * .13, 26 + fast * .2, block.y); fur.soak(dt * .12); } } last = Object.fromEntries(touches.map(([paw, , id]) => [id, paw]));
       if (touches[0]?.[2] === 'all' && under(row, x)) fur.soak(dt * .2);

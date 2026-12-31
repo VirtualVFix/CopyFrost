@@ -58,9 +58,9 @@ const CFCaps = new Map();
     }
     // She stands at touches (pup.js) and moves with speed. She stands in the water, not on it, so she's never lifted.
     function press(touches, dt, speed, hangs, how) {
-      if (!wet || !pools[0] || !dt || !how) return 0; const [water] = pools, fast = Math.abs(speed), many = how.fresh.length; let moves = false;
+      if (!wet || !pools[0] || !dt || !how) return 0; const [water] = pools, fast = Math.abs(speed); let moves = false;
       for (const [at] of how.fresh) if (at > 1 && at < w - 1) {
-        const force = clamp(.16 + fast / 420 + (many > 2) * .55, 0, 1.3); water.hit(at, force, false); drops.burst(at, -1, -speed * .25, force * 4, 32 + fast * .22 + (many > 2) * 44, 0); fur.soak(force * .05); moves = true;
+        const force = clamp(.16 + fast / 420 + how.lands * .6, 0, 1.3); water.hit(at, force, false); drops.burst(at, -1, -speed * .25, force * 4, 32 + fast * .22 + how.lands * 80, 0); fur.soak(force * .05); moves = true;
         // Some of it spills over the edge and runs down the glass.
         if (Math.random() < force * .5) beads.push({ ...bead(at, 3), r: 1.6, full: 1.6, v: 14 });
       }

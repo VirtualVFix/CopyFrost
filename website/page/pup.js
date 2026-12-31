@@ -123,7 +123,7 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
   // weary: when she got tired. away: the pointer has been somewhere else since then.
   let spent = 0, weary = 0, away = false;
   // grasp: how much she hangs by her front paws. rolled: 1 on her feet, -1 on her back. snowy: she stands in snow that flies by itself. stood: the paws that were on the ground in the last picture, was: where she was then.
-  let grasp = 0, rolled = 1, snowy = false, stood = new Set(), was = 0;
+  let grasp = 0, rolled = 1, snowy = false, stood = new Set(), flew = 0, was = 0;
   // On ice. mode: how she slides just now (skate), since: for how long, grip: how much her paws hold, whirl: for how long she has been turning around
   // while she slides, round: how far. rim: where the ice begins and ends. bored: how long she has had nothing to do.
   let mode = '', since = 0, grip = 0, mark = 0, other = false, slips = false, whirl = 0, round = 0, after = null, rim = null, bored = 0;
@@ -360,7 +360,8 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
     grasp += ((hold ? 1 : 0) - grasp) * (1 - Math.exp(-dt * 16)); rolled += ((roll ? -1 : 1) - rolled) * k2;
     wink = wink < 0 ? 2.5 + (clock * 7919 % 3) : wink - dt;
     draw(shut || (wink < .13 && wink > 0), close, asleep);
-    const at = touches(); snowy = !!(feel || trail?.feel)?.(at, dt, { fresh: at.filter(([, , id]) => !stood.has(id)), speed: dt ? (x - was) / dt : 0, shake, tongue, wag, dir }); stood = new Set(at.map(([, , id]) => id)); was = x;
+    // Her paws come down one after the other, so a landing takes a moment.
+    const at = touches(); flew = at.length ? Math.max(0, flew - dt * 1.4) : Math.min(.2, flew + dt); snowy = !!(feel || trail?.feel)?.(at, dt, { fresh: at.filter(([, , id]) => !stood.has(id)), speed: dt ? (x - was) / dt : 0, shake, tongue, wag, dir, lands: flew > .08 }); stood = new Set(at.map(([, , id]) => id)); was = x;
     // What has begun in this picture may have asked for the next one already. A second one would run beside it for good.
     if (!asleep && shown && !held) frame ||= requestAnimationFrame(step); else halt();
   }

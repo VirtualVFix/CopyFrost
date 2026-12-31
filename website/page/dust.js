@@ -67,9 +67,9 @@ window.CFOver = () => {
     },
     kick(row, x, v, many) { throws(row, x, v, many * .8); },
     // Told in each picture where she touches the ground, and what she does there (pup.js). x: where she is.
-    feel(row, touches, dt, { fresh, speed, shake, wag, dir }, x) {
+    feel(row, touches, dt, { fresh, speed, shake, wag, dir, lands }, x) {
       const block = blocks[row]; if (!block || !dt) return; const on = at => at > block.x0 + 2 && at < block.e - 2;
-      for (const [at] of fresh) if (on(at)) throws(row, at, -speed * .3, .7 + Math.abs(speed) / 90, 26 + Math.abs(speed) * .12);
+      for (const [at] of fresh) if (on(at)) throws(row, at, -speed * .3, .7 + Math.abs(speed) / 90 + lands * 2.4, 26 + Math.abs(speed) * .12 + lands * 34);
       // Paws that move while they're on the ground push the snow along. Where she stops, it stays as a small heap.
       let slides = false; for (const [at, , id] of touches) { const slip = id in last ? at - last[id] : 0; if (Math.abs(slip) > 45 * dt && Math.abs(slip) < 30 && on(at)) slides = true; } last = Object.fromEntries(touches.map(([at, , id]) => [id, at]));
       if (slides) push = Math.min(1, push + Math.abs(speed) * dt / 110); else if (push && Math.abs(speed) < 14) { if (push > .3 && on(x)) heap(row, x + way * 19, push); push = 0; } if (Math.abs(speed) > 14) way = Math.sign(speed);
