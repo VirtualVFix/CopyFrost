@@ -25,13 +25,13 @@ async function run(browser, size, line) {
     new PerformanceObserver(list => { for (const e of list.getEntries()) slow.marks[e.name] = Math.round(e.startTime); }).observe({ type: 'paint', buffered: true });
     new PerformanceObserver(list => { for (const e of list.getEntries()) slow.marks.largest = Math.round(e.startTime); }).observe({ type: 'largest-contentful-paint', buffered: true });
     document.addEventListener('DOMContentLoaded', () => {
-      slow.marks.scripts = Math.round(performance.now()); const video = document.querySelector('#loop'); if (!video) return;
+      slow.marks.scripts = Math.round(performance.now()); const box = document.querySelector('.loop'); if (!box) return;
       // What the visitor sees: the steps of later.js and opening.js write themselves into classes.
-      const at = name => { (slow.marks[name] ||= []).push(Math.round(performance.now())); }, loop = document.querySelector('.loop'); let was = '';
-      new MutationObserver(() => { const now = loop.classList.contains('rolls') ? 'film' : 'slide'; if (now !== was) at(was = now); }).observe(loop, { attributeFilter: ['class'] });
-      for (const slide of document.querySelectorAll('.slides picture')) new MutationObserver(() => { if (slide.classList.contains('on') && was !== 'film') at('slides'); }).observe(slide, { attributeFilter: ['class'] });
+      const at = name => { (slow.marks[name] ||= []).push(Math.round(performance.now())); }; let was = 'freeze still'; slow.motion = ['0.0 ' + was];
+      new MutationObserver(() => { const now = box.dataset.part + (box.classList.contains('rolls') ? '' : ' still'); if (now !== was) slow.motion.push((performance.now() / 1000).toFixed(1) + ' ' + (was = now)); }).observe(box, { attributeFilter: ['class', 'data-part'] });
       for (const name of ['posing', 'runs', 'frosted', 'loaded']) { const watch = new MutationObserver(() => { if (document.documentElement.classList.contains(name)) { at(name); watch.disconnect(); } }); watch.observe(document.documentElement, { attributeFilter: ['class'] }); }
-      for (const kind of ['play', 'playing', 'waiting', 'canplay', 'canplaythrough']) video.addEventListener(kind, () => { (slow.marks[kind] ||= []).push(Math.round(performance.now())); });
+      // A film that waits for its data freezes. That never happens, because it's shown when all of it is here.
+      for (const film of box.querySelectorAll('video')) film.addEventListener('waiting', () => { if (film.classList.contains('on')) at('stops'); });
     });
   });
   page.goto(address, { waitUntil: 'commit' }).catch(() => {});
@@ -40,8 +40,8 @@ async function run(browser, size, line) {
     await wait(Math.max(0, begin + (i + 1) * 4000 - Date.now()));
     if (out) await page.screenshot({ path: `${out}/${size}-${line}-${String((i + 1) * 4).padStart(3, '0')}.jpg`, type: 'jpeg', quality: 60, timeout: 8000 }).catch(() => {});
   }
-  const { marks, tasks } = await page.evaluate(() => slow);
-  console.log(`\n${size} ${line}: ${JSON.stringify(marks)}\n  long tasks: ${tasks.filter(([, ms]) => ms > 80).map(([at, ms]) => `${ms}@${at}`).join(' ') || 'none'}`);
+  const { marks, tasks, motion } = await page.evaluate(() => slow);
+  console.log(`\n${size} ${line}: ${JSON.stringify(marks)}\n  long tasks: ${tasks.filter(([, ms]) => ms > 80).map(([at, ms]) => `${ms}@${at}`).join(' ') || 'none'}\n  motion: ${motion.join(', ')}`);
   for (const { name, from, to, size: bytes } of files.values()) console.log(`  ${from.toFixed(1).padStart(5)} to ${to ? to.toFixed(1).padStart(5) : ' ... '} s ${String(Math.round(bytes / 1024)).padStart(5)} KB  ${name}`);
   for (const text of said) console.log('  ' + text);
   await context.close();

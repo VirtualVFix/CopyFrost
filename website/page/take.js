@@ -132,7 +132,7 @@
   // plays: it goes on by itself from the scene it begins with. over: that scene has been seen.
   function stage(plays, over, halted) {
     const take = one('.take'), box = one('.stage'), win = one('.win'), glass = one('.glass'), room = one('.room'), sheets = one('.sheets');
-    const part = name => one('.' + name, box), loop = one('#loop');
+    const part = name => one('.' + name, box);
     const sky = part('sky'), fox = part('fox'), film = part('loop'), chart = part('chart'), cross = part('cross');
     const bar = one('.bar'), clockFace = one('time', bar), paw = one('.paw', bar);
     const keys = part('keys'), file = part('icon'), fly = part('fly'), block = part('block'), rime = part('rime'), rim = one('.win>.rim');
@@ -318,9 +318,7 @@
         stack = { x: W - edge - SHEET.w / 2 * k, y: middle + SHEET.top / 2 * k, k };
         // The take begins where the window of the loop stands. The loop is a picture of 1280 x 800, take.css says where it lies.
         const frame = film.getBoundingClientRect(), own = box.getBoundingClientRect(), big = frame.width / 1280, fx = frame.left - own.left, fy = frame.top - own.top;
-        // data-back, if the film has it: "from,until window eye", the seconds in which its camera stands one step back.
-        const [span = '', ...back] = (loop.dataset.back || '').split(' '), [from, until] = span.split(',').map(Number), far = opening.time > from && opening.time < until;
-        const [[left, top, right, bottom], [el, et, er, eb]] = (far ? back : [loop.dataset.window, loop.dataset.eye]).map(part => part.split(',').map(n => n / 2));
+        const [[left, top, right, bottom], [el, et, er, eb]] = film.dataset[opening.far ? 'far' : 'home'].split(' ').map(part => part.split(',').map(n => n / 2));
         const start = P(fx + ((left + right) / 2 + 9.5) * big, fy + ((top + bottom) / 2 - 2) * big, (right - left) / 720 * 1.0374 * big, 11.5);
         // The big fox begins where her eye is in the loop. The numbers are the middle and the width of the eye, there and in her own picture.
         const fox = Math.max(W / 1586, full / 992), k0 = big * (er - el) / 122 / fox;
@@ -487,13 +485,13 @@
     // What the small fox on the line does in a scene: she notices what happens in the window.
     const TRICKS = { kept: [2.95, 'sniff'], find: [1.45, 'listen'], filter: [4.3, 'sniff'], paste: [PICK + .2, 'hop'], menu: [3.6, 'nap'], screenshot: [4.4, 'flinch'], transform: [5.7, 'shake'], edit: [3, 'listen'], views: [2.3, 'glance'], key: [1.8, 'shiver'], customize: [2.6, 'stretch'], enjoy: [OPEN, 'joy'] };
     // The line she walks on. In the address: ?line=plain is the line of frost from before the fox came, ?line=fox the same
-    // with her, and ?line=fire has steps of light. ?cursor=chase: she runs to the pointer instead of hunting it.
-    const track = ['plain', 'fox', 'fire'].includes(asked.get('line')) ? asked.get('line') : 'snow', temper = track === 'fire' || asked.get('cursor') === 'chase' ? 'chase' : 'hunt';
+    // with her, ?line=fire has steps of light, and ?line=ice clear ice on which she slides. ?cursor=chase: she runs to the pointer instead of hunting it.
+    const track = ['plain', 'fox', 'fire', 'ice'].includes(asked.get('line')) ? asked.get('line') : 'snow', temper = /fire|ice/.test(track) || asked.get('cursor') === 'chase' ? 'chase' : 'hunt';
     // She comes when everything else is here. Until then the line is a plain one.
     let trail = null, pup = { el: document.createElement('i'), measure: none, show: none, play: none, lead: none, act: none, dive: none };
     function whelp() {
       if (track === 'plain') return;
-      trail = track === 'fox' ? null : CFTrail(one('.way'), track); pup = CFPup(one('.way'), { trail, temper });
+      trail = track === 'fox' ? null : CFTrail(one('.way'), track); pup = CFPup(one('.way'), { trail, temper, ice: track === 'ice' });
       rule(); wake();
     }
     let trick = null, jump;
@@ -834,7 +832,7 @@
       root.classList.toggle('touring', i <= LAST);
       if (i > LAST) { label(); opening.near(false); return; }
       // The film knows only now where its window stands.
-      if (!scene && loop.dataset.back) { measure(); shown = wish('top', 0); }
+      if (!scene) { measure(); shown = wish('top', 0); }
       kept = shown; came = from > LAST ? i : scene; waned = +pointer.style.opacity;
       ahead = speaking && i !== scene && !posing ? GOING : 0; chosen = null;
       if (IDS[i] === 'customize') pile = [];

@@ -8,7 +8,7 @@
 #   bash tools/pairs.sh <framesDir> [fps=60] [still above dB=58]
 set -euo pipefail
 FR=$1; FPS=${2:-60}; THR=${3:-58}; LOG=$(mktemp); trap 'rm -f "$LOG"' EXIT
-T=${THREADS:+-threads $THREADS}                                          # THREADS limits the cores, as in tools/encode-loop.sh
+T=${THREADS:+-threads $THREADS}                                          # THREADS limits the cores, as in tools/part.sh
 ffmpeg -v error -y ${THREADS:+-filter_complex_threads $THREADS} $T -framerate "$FPS" -i "$FR/f%05d.png" $T -framerate "$FPS" -start_number 1 -i "$FR/f%05d.png" \
   -lavfi "[0]scale=1280:-2:flags=area[a];[1]scale=1280:-2:flags=area[b];[a][b]psnr=stats_file=$LOG:shortest=1[o]" -map "[o]" -f null -
 python3 - "$LOG" "$FPS" "$THR" <<'P'

@@ -52,7 +52,7 @@ await page.addScriptTag({ content: readFileSync(path.join(here, 'film.js'), 'utf
 
 // Everything the page loads by itself gets its time, with the clock going on. On the first screen that changes nothing.
 const ready = await page.evaluate(async plan => {
-  const loop = document.querySelector('#loop');
+  const loop = document.querySelector('.loop video');
   await document.fonts.ready;
   await Promise.all(['600 68px "Red Hat Display"', '700 104px "Red Hat Display"', '500 42px "Red Hat Display"'].map(font => document.fonts.load(font)));
   tourFilm.setup(plan);
@@ -88,7 +88,7 @@ const step = given => page.evaluate(async ({ enter, id, sec, last, by, loop, car
     await tourClock.drawn();
   }
   tourClock.advance(by);
-  const video = document.querySelector('#loop');
+  const video = document.querySelector('.loop video.on');
   if (loop !== null && Math.abs(video.currentTime - loop) > 0.001) {
     await new Promise(seeked => { video.addEventListener('seeked', seeked, { once: true }); video.currentTime = loop; });
   }

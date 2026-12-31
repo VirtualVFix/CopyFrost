@@ -62,18 +62,32 @@ class SiteTests(unittest.TestCase):
 
     def test_pictures_and_films(self):
         (self.site / "a.webp").write_bytes(b"1" * 10)
-        for name, size in (("opening.mp4", 9_000_000), ("opening-small.mp4", 2_600_000), ("opening-tall.mp4", 3_400_000), ("tour-short.mp4", 9_000_000),
+        (self.site / "opening").mkdir()
+        for name, size in (("opening/find.mp4", 1_300_000), ("opening/find-small.mp4", 390_000), ("opening/find-tall.mp4", 470_000), ("tour-short.mp4", 9_000_000),
                            ("a.mp4", 14_000_000), ("b.mp4", 16_000_000)):
             (self.site / name).write_bytes(b"1" * size)
         self.finds("img without alt", '<img src="a.webp" width="1" height="1">')
         self.finds("without width", '<img src="a.webp" alt="">')
         self.finds("autoplay needs", '<video autoplay poster="a.webp" aria-label="A"></video>')
-        video = '<video poster="a.webp" aria-label="A"><source src="%s"></video>'
-        for text in ("opening.mp4 has 9000 KB, the limit is 8000", "opening-small.mp4 has 2600 KB, the limit is 2500",
-                     "tour-short.mp4 has 9000 KB, the limit is 8000", "b.mp4 has 16000 KB, the limit is 15000"):
-            self.finds(text, video % text.split()[0])
-        self.write(video % "a.mp4" + video % "opening-tall.mp4")
+        self.finds("without a description", '<video poster="a.webp"></video>')
+        self.write('<video poster="a.webp" aria-hidden="true"></video>')
         self.assertEqual(site_tool.check_site(self.site), [])
+        video = '<video poster="a.webp" aria-label="A"><source src="%s"></video>'
+        for name, text in (("opening/find.mp4", "find.mp4 has 1300 KB, the limit is 1250"), ("opening/find-small.mp4", "find-small.mp4 has 390 KB, the limit is 380"),
+                           ("tour-short.mp4", "tour-short.mp4 has 9000 KB, the limit is 8000"), ("b.mp4", "b.mp4 has 16000 KB, the limit is 15000")):
+            self.finds(text, video % name)
+        # The page names the three films of a part in data-large, data-small and data-tall.
+        self.finds("find.mp4 has 1300 KB", '<i data-large="opening/find.mp4"></i>')
+        self.finds("opening/gone-tall.mp4", '<i data-tall="opening/gone-tall.mp4"></i>')
+        self.write(video % "a.mp4" + video % "opening/find-tall.mp4")
+        self.assertEqual(site_tool.check_site(self.site), [])
+
+    def test_only_the_films_of_the_motion_are_fetched(self):
+        page, films = '<script src="%s"></script>', "const answer = await fetch(address, { signal: stop.signal });"
+        for name, text, found in (("a.js", films, True), ("opening.js", films, False), ("opening.js", films + "fetch('b')", True), ("opening.js", films * 2, True)):
+            (self.site / name).write_text(text)
+            self.write(page % name)
+            self.assertEqual(site_tool.check_site(self.site), [name + " uses fetch"] if found else [], text)
 
     def test_missing_parts_and_motion(self):
         (self.site / "index.html").write_text(HEAD % "" + "<body><h1>A</h1></body></html>")

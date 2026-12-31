@@ -9,7 +9,7 @@ F=$1; FR=$2; SRC=${3:-60}; FPS=${4:-$SRC}; W=${5:-0}; LOG=$(mktemp); trap 'rm -f
 FMT=$(ffprobe -v error -select_streams v:0 -show_entries stream=pix_fmt -of csv=p=0 "$F")
 SEL=""; [ "$FPS" != "$SRC" ] && SEL="select='not(mod(n\,$((SRC / FPS))))',"
 SC=""; [ "$W" != 0 ] && SC="scale=$W:-2:flags=lanczos,"
-T=(); [ -n "${THREADS:-}" ] && T=(-threads "$THREADS")          # THREADS limits the cores, as in tools/encode-loop.sh
+T=(); [ -n "${THREADS:-}" ] && T=(-threads "$THREADS")          # THREADS limits the cores, as in tools/part.sh
 ffmpeg -v error -y ${THREADS:+-filter_complex_threads $THREADS} ${T[@]+"${T[@]}"} -i "$F" ${T[@]+"${T[@]}"} -framerate "$SRC" -i "$FR/f%05d.png" -filter_complex \
   "[0:v]settb=1/$FPS,setpts=N,format=$FMT[a];[1:v]${SEL}${SC}scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int,format=$FMT,settb=1/$FPS,setpts=N[b];[a][b]psnr=stats_file=$LOG[o]" -map "[o]" -f null -
 python3 - "$LOG" "$F" <<'P'

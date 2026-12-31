@@ -92,7 +92,7 @@ const APPWIN = (() => {
     // The pictures with the item replaced by the tidy JSON. One that isn't there yet is replaced by the picture
     // with the old item, and its name is put into S.missing, so nobody takes such a frame for final.
     const later = async (key, name, instead) => { P[key] = await load(`${path}${name}.webp`).catch(() => { S.missing.push(name); return instead; }); };
-    await Promise.all([later('jsonTidy', 'json-tidy-dark', P['code-json']), later('tidy', 'tidy-history-dark', P.history)]);
+    await later('jsonTidy', 'json-tidy-dark', P['code-json']);
     // At rest: the photo is selected. The row of filters and the list from row 5 down come from history-dark,
     // which is the newer picture of the same list (it has "Proxies" and the badge of "Harbor cut.mp4").
     S.base = compose(P.photo, [[P.history, 0, 120, W, 78, 0, 120], [P.history, 0, 734, 648, 316, 0, 734]]);
@@ -110,10 +110,8 @@ const APPWIN = (() => {
       [J, 0, FOOT.y, W, FOOT.h, 0, FOOT.y], [S.base, 1100, 1052, 200, 68, 1100, 1052],
     ]);
     S.json = jsonOf(P['code-json']);
-    // The same after "Replace stored item": the row and the preview show the tidy JSON (json-tidy-dark), and
-    // the list as it stands from then on, with the tidy item in row 3 (tidy-history-dark).
+    // The same after "Replace stored item": the row and the preview show the tidy JSON (json-tidy-dark).
     S.jsonT = jsonOf(P.jsonTidy);
-    S.histT = cut(P.tidy, 0, 0, W, H);
     // The long list, no row selected.
     const k = v => v + MV0;
     S.mlist = compose(null, [
@@ -159,7 +157,7 @@ const APPWIN = (() => {
       NUMS.forEach(([, mid], i) => { const cy = mid - 468; x.drawImage(src, 21, mid - 17, 2, 34, 24, cy - 17, 34, 34); x.fillStyle = '#a3a6b0'; x.fillText(String(i + 4), 41, cy + 8.5); });
       return c;
     };
-    S.rowsNew = rowsNew(P.history); S.rowsNewT = rowsNew(P.tidy);
+    S.rowsNew = rowsNew(S.base);
     return S;
   }
   /* The states only the film uses. `S` comes from build(). */
@@ -214,12 +212,12 @@ const APPWIN = (() => {
     S.selNotesNew = bare(N, 0, 550, 648, 150, 'row'); writeTitle(S.selNotesNew.getContext('2d'), 'row', now + ' A', 0, 550);
     return S;
   }
-  /** Writes one of the counts of COUNTS over the old number. src is the picture the ground comes from. */
-  function count(g, src, name, alpha = 1) {
+  /** Writes one of the counts of COUNTS over the old number, or `other` instead of it. src is the picture the ground comes from. */
+  function count(g, src, name, alpha = 1, other = '') {
     if (alpha <= 0.001) return;
     const [text, font, ink, tx, ty, rx, ry, rw, rh, sx] = COUNTS[name];
     g.save(); g.globalAlpha = alpha; g.drawImage(src, sx, ry, 2, rh, rx, ry, rw, rh);
-    g.font = font; g.fillStyle = ink; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.letterSpacing = '0.4px'; g.fillText(text, tx, ty); g.restore();
+    g.font = font; g.fillStyle = ink; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.letterSpacing = '0.4px'; g.fillText(other || text, tx, ty); g.restore();
   }
   /** Lays a state over what is drawn in g, from the left edge up to a leaning line of light. e runs from 0 to 1
       while the line crosses the window. This is how the window changes between Light and Dark. */

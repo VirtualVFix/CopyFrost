@@ -16,9 +16,9 @@ async function visit(browser, size) {
   page.on('pageerror', error => bad.add('error: ' + error.message));
   page.on('console', message => { if (message.type() === 'error') bad.add('console: ' + message.text()); });
   await page.goto(address);
-  // The opening begins as slides. The film takes their place when enough of it is here.
+  // The motion begins as a still picture. The film of its first part takes its place when it's here.
   await page.waitForFunction(() => document.querySelector('.loop.rolls') && document.documentElement.classList.contains('loaded'), null, { timeout: 25000 }).catch(() => bad.add('not everything has loaded after 25 s')); await wait(400);
-  const film = await page.evaluate(() => { const video = document.querySelector('video'); return video ? `${video.currentSrc.split('/').pop()} ${video.paused ? 'stands still' : 'plays'}` : 'none'; });
+  const film = await page.evaluate(() => { const box = document.querySelector('.loop'), video = box.querySelector('video.on'); return video ? `${box.dataset.part} ${video.paused && !video.ended ? 'stands still' : 'plays'}` : 'none'; });
   if (!film.endsWith('plays')) bad.add('the opening: ' + film);
   const total = await page.evaluate(() => document.documentElement.scrollHeight), step = Math.max(height * .8, total / 45);
   for (let y = 0; y < total; y += step) { await page.evaluate(y => scrollTo({ top: y, behavior: 'instant' }), y); await wait(420); }

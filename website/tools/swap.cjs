@@ -7,18 +7,19 @@
 //        early (Play and Pause, pressed before any script is here), moved (a name, the address, Play or the keys before the scripts, and then another place), soon (a reload and a turn of the phone before the scripts), steps (Customize, whose pictures come slowly), up (Top leads to the first screen, not past the scenes), press (Top, pressed while the tour begins to move),
 //        swipe (one scroll with a wheel), turn (a phone is turned in a section and in the tour), reload (in the tour and below it), broken (each script is missing once, and the pictures of the melting ice),
 //        frost (the ferns on the buttons come in two halves, and the button of the first screen freezes when it can be seen),
-//        film (the film of the opening is here for whoever comes back up), line (nothing takes the line from it when they come back early),
+//        motion (the parts of the motion follow each other, and no frame of it is empty), film (the motion is here for whoever comes back up),
+//        line (nothing takes the line from it when they come back early),
 //        stuck (a film that stops on the way doesn't hold back the rest of the page), away (whoever opens Privacy doesn't load the film),
 //        calm (reduced motion: the scenes stay below each other, with frost, fox and ice), simple (what ?simple in the address does). OUT gets a picture before and after, but not from Firefox.
 // In top, middle, play and press every frame of the change is looked at: no words of another scene, no opening behind a later scene, no empty stage.
 const playwright = require('playwright-core'), { exe, gpu } = require('./browser.cjs'), { mkdirSync } = require('node:fs'), http = require('node:http');
-const ALL = 'top,middle,below,play,later,early,moved,soon,steps,up,press,swipe,turn,reload,broken,frost,film,line,stuck,away,calm,simple';
+const ALL = 'top,middle,below,play,later,early,moved,soon,steps,up,press,swipe,turn,reload,broken,frost,motion,film,line,stuck,away,calm,simple';
 const [engine = 'chromium', sizes = '1440x900,390x664t,844x390t', cases = ALL, out = ''] = process.argv.slice(2);
-const address = process.env.ADDRESS || 'http://127.0.0.1:8791/page/', wait = ms => new Promise(done => setTimeout(done, ms)), faults = [], left_out = [];
+const FILM = /video\/opening\/[a-z-]+\.mp4/, address = process.env.ADDRESS || 'http://127.0.0.1:8791/page/', wait = ms => new Promise(done => setTimeout(done, ms)), faults = [], left_out = [];
 if (out) mkdirSync(out, { recursive: true });
 
 // What stands in the first view, and where
-const FIRST = ['.bar', '.brand', '.brand img', '.bar nav', '.bar nav a:last-child', 'h1', '.lead', '.store', '.tour', '.hint', '.hero .fine', '.pause', '.loop', '.loop .on img'];
+const FIRST = ['.bar', '.brand', '.brand img', '.bar nav', '.bar nav a:last-child', 'h1', '.lead', '.store', '.tour', '.hint', '.hero .fine', '.pause', '.loop', '.loop img'];
 const view = page => page.evaluate(names => ({
   is: ['early', 'posing', 'runs'].find(name => document.documentElement.classList.contains(name)) || 'below each other', y: scrollY, playing: document.querySelector('.onward')?.dataset.is === 'pause',
   scene: document.querySelector('.scene.on')?.id, words: [...document.querySelectorAll('.scene h2,.scene h1')].filter(head => { const box = head.getBoundingClientRect(); return box.top > -5 && box.top < innerHeight * .75 && head.checkVisibility({ opacityProperty: true, visibilityProperty: true }); }).map(head => head.closest('.scene').id),
@@ -125,7 +126,7 @@ async function run(browser, size, what) {
     if (what === 'moved') {
       // A browser goes to the name in the address when the scripts are here. Whoever has moved on since stays where they are.
       const scroll = async by => { if (phone) await page.evaluate(by => { dispatchEvent(new Event('touchstart')); scrollBy({ top: by, behavior: 'instant' }); }, by); else { await page.mouse.move(width / 2, height / 3); await page.mouse.wheel(0, by); } await wait(500); };
-      const long = () => page.evaluate(() => -parseFloat(getComputedStyle(document.querySelector('#kept')).scrollMarginTop)), where = () => page.evaluate(() => (window.title ||= [...document.querySelectorAll('main>section,main>section :is(h3,summary),footer')].find(title => title.getBoundingClientRect().top >= 0)).getBoundingClientRect().top);
+      const long = () => page.evaluate(() => -parseFloat(getComputedStyle(document.querySelector('#kept')).scrollMarginTop)), where = () => page.evaluate(() => (window.title ||= [...document.querySelectorAll('main>section,main>section :is(h3,summary),footer,footer a')].find(title => title.getBoundingClientRect().top >= 0)).getBoundingClientRect().top);
       // A scrollbar and a search in the page scroll without any other sign, and Command with an arrow is no sign that something is wanted from the page.
       const bar = by => () => page.evaluate(by => scrollBy({ top: by, behavior: 'instant' }), by);
       const go = {
@@ -255,24 +256,42 @@ async function run(browser, size, what) {
         const at = await page.evaluate(() => scrollY); if (at > 2) bad(`Top leads to ${at} px`);
       } finally { line.close(); }
     }
+    if (what === 'motion') {
+      await page.addInitScript(() => {
+        window.motion = { parts: [], faults: new Set() };
+        const look = () => {
+          const box = document.querySelector('.loop'), on = box ? [...box.querySelectorAll('video.on,picture.on')] : [];
+          if (on.length) {
+            const [one] = on, film = one.tagName === 'VIDEO', name = (box.dataset.part || 'freeze') + (film ? '' : ' still'); if (motion.parts.at(-1) !== name) motion.parts.push(name);
+            if (on.length > 1) motion.faults.add('two parts at once'); if (film && one.readyState < 2) motion.faults.add(`${name} is empty`); if (!film && !one.querySelector('img').naturalWidth && performance.now() > 3000) motion.faults.add(`${name} has no picture`);
+            // While one part comes, the one before still covers the night.
+            const least = [...box.querySelectorAll('video,.slides img')].reduce((left, el) => left * (1 - getComputedStyle(el).opacity), 1); if (least > .02 && performance.now() > 3000) motion.faults.add(`${name} comes out of the night (${least.toFixed(2)})`);
+          }
+          requestAnimationFrame(look);
+        }; look();
+      });
+      await open(); if (!await page.waitForSelector('.loop.rolls').then(() => true, () => false)) bad('the motion never begins'); await wait(21000);
+      const { parts, faults: found } = await page.evaluate(() => ({ parts: motion.parts, faults: [...motion.faults] })); for (const fault of found) bad(fault);
+      const names = await page.evaluate(() => [...document.querySelectorAll('.slides picture')].map(part => part.dataset.small.match(/(\w+)-small/)[1])), films = parts.filter(name => !name.endsWith('still')); if (films.length < 4 || films.join() !== names.slice(0, films.length).join()) bad(`the parts come as ${parts.join(', ')}`);
+    }
     if (what === 'film' || what === 'line') {
-      const asked = []; page.on('request', ask => asked.push(ask.url().split('/').pop().split('?')[0])); const films = () => asked.filter(file => file.endsWith('.mp4') && file.startsWith('opening')).length, rolls = ms => page.waitForSelector('.loop.rolls', { timeout: ms }).then(() => true, () => false);
+      const asked = []; page.on('request', ask => asked.push(ask.url().split('?')[0])); const films = () => asked.filter(file => FILM.test(file)), rolls = ms => page.waitForSelector('.loop.rolls', { timeout: ms }).then(() => true, () => false);
       const up = async () => { await click('.to-top'); await page.waitForFunction(() => document.querySelector('#top').classList.contains('here')); };
       if (what === 'film') {
         // The visitor is in the tour before the film has come. Once the rest is here, the film loads although nobody sees it.
-        await hold('runs'); await open(); if (!await comes('posing')) bad('it never is posing'); await click('.line a[href="#find"]'); await wait(600); await come('runs'); if (!await comes('loaded')) bad('it never is loaded');
-        await wait(3000); if (!films()) bad('nothing loads the film while the visitor is in the tour'); const before = films(); await up(); if (!await rolls(1500)) bad('the film is not here for the visitor who comes back'); if (films() > before) bad('the film is loaded once more'); await shot('back');
+        await hold('runs'); await open(); if (!await comes('posing')) bad('it never is posing'); await click('.line a[href="#find"]'); await wait(600); const before = films().length; await come('runs'); if (!await comes('loaded')) bad('it never is loaded');
+        await wait(3000); if (films().length === before) bad('nothing loads the motion while the visitor is in the tour'); await up(); if (!await rolls(1500)) bad('the motion is not here for the visitor who comes back'); if (new Set(films().slice(before)).size < films().length - before) bad('a film is loaded twice'); await shot('back');
       } else {
         // They come back while the rest is still on its way. The film gets the line, and the rest waits for it.
-        await hold('runs'); await gate('fox', /pup\.js/); await gate('film', /opening[a-z-]*\.mp4/); await open(); await comes('posing'); await click('.line a[href="#find"]'); await wait(600); await come('runs'); if (!await comes('frosted')) bad('it never is frosted');
-        await page.waitForFunction(() => document.querySelector('script[src="pup.js"]')); await up(); await wait(500); asked.length = 0; gates.fox(); await wait(2500); if (asked.includes('night.js')) bad('the night takes the line from the film'); gates.film(); if (!await rolls(4000)) bad('the film never comes'); if (!await comes('loaded')) bad('the rest never comes');
+        await hold('runs'); await gate('fox', /pup\.js/); await gate('film', FILM); await open(); await comes('posing'); await click('.line a[href="#find"]'); await wait(600); await come('runs'); if (!await comes('frosted')) bad('it never is frosted');
+        await page.waitForFunction(() => document.querySelector('script[src="pup.js"]')); await up(); await wait(500); asked.length = 0; gates.fox(); await wait(2500); if (asked.some(file => file.endsWith('night.js'))) bad('the night takes the line from the film'); gates.film(); if (!await rolls(4000)) bad('the film never comes'); if (!await comes('loaded')) bad('the rest never comes');
       }
     }
     if (what === 'stuck') {
       const line = await halves('.mp4'); try { await page.goto(line.address, commit); if (!await page.waitForFunction(() => document.documentElement.classList.contains('loaded'), null, { timeout: 20000 }).then(() => true, () => false)) bad('the rest of the page waits for a film that has stopped'); } finally { line.close(); }
     }
     if (what === 'away') {
-      const asked = []; page.on('request', ask => { if (/opening[a-z-]*\.mp4/.test(ask.url())) asked.push(ask.url()); });
+      const asked = []; page.on('request', ask => { if (FILM.test(ask.url())) asked.push(ask.url()); });
       await open('#privacy'); if (!await comes('loaded')) bad('it never is loaded'); await wait(1500); if (asked.length) bad('the film loads for a visitor below the tour');
       await click('.to-top'); if (!await page.waitForSelector('.loop.rolls', { timeout: 8000 }).then(() => true, () => false)) bad('the film never comes for whoever goes up');
     }

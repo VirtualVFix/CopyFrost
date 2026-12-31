@@ -50,14 +50,14 @@ From `website/`, with the first command still open:
 
 | Command | What it finds | Time |
 |---------|---------------|------|
-| `node tools/test.cjs` | Faults in the scrolling of the tour, films or slides that are behind the page, and pictures that load too early. No browser. | 10 s |
+| `node tools/test.cjs` | Faults in the scrolling of the tour and in the order and loading of the motion (`opening.test.cjs`), films or slides that are behind the page, and pictures that load too early. No browser. | 12 s |
 | `node tools/visit.cjs` | Broken pictures, errors, dead tabs, requests to other servers, pages that are too wide | 1 min |
 | `node tools/play.cjs` | If the first scroll plays the tour and the next one stops it, with a wheel, a trackpad and a finger | 1.5 min |
 | `node tools/fit.cjs OUT chrome 1440x790,390x664t` | Words that are cut or covered, at any window size. It also saves a picture of each scene, so look at them. It uses the installed Chrome. | 40 s a size |
 | `node tools/press.cjs OUT` | If the pointer of the tour hits what it presses, and the control shows that it's pressed, in 14 sizes. It saves a picture of every press. | 1 min |
 | `node tools/swap.cjs` | If a slow line shows the same page and keeps showing it: first a still picture for each scene, then slides, then the moving tour, without a jump and without an empty stage. Also after a press on **Play the tour** or **Pause**, a scroll or a key before the scripts are here, a reload, **Top**, a turn of the phone, when the pictures of **Customize** come slowly, when a script or a picture is missing, when the frost on the buttons comes slowly, when the visitor goes back up before the opening is here, and with reduced motion. It looks at every frame | 2 min |
 | `node tools/swipe.cjs chromium 390x664t` | If a swipe to the side leads through the tour and the pictures below it, and if the picture is in view after each choice | 1 min a size |
-| `node tools/slow.cjs` | How the webpage loads on a bad line: when the words, the first picture, the opening and the tour are there, and how often the opening stops | 1.5 min |
+| `node tools/slow.cjs` | How the webpage loads on a bad line: when the words, the first picture, the motion and the tour are there, and which parts of the motion were seen as stills and as films | 1.5 min |
 
 `visit.cjs`, `play.cjs` and `fit.cjs` take another browser and size, see their first lines. Safari and Firefox come with `PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright-core install webkit firefox`. On a busy Mac `play.cjs` and `fit.cjs` can report a fault that isn't there, so run that case again alone. `play.cjs firefox swipe` does so about every third time, also for a page that didn't change.
 
@@ -90,7 +90,8 @@ This table repeats the headlines of `index.html`. No check compares them, so cha
 | Tutorial, answers, privacy | `docs/release/docs/tutorial.md`, `faq.md`, `PRIVACY.md` | `python3 -B scripts/site.py pages website/page` |
 | How long a scene rests | `TIME` in `page/take.js`, the second number | The same number in `tools/test.cjs`, which repeats some of `TIME`. The films stay: they hold a scene as long as the music wants. |
 | What happens when in a scene | `page/take.js`, see the table in the [style guide](../docs/engineering/site-style.md) | `PAGE` and `FILMS` in `film/tour-film/timeline.cjs`, then both films and the songs again |
-| The opening | `film/opening/index.html`, the list `STEPS` | Both cuts, the slides, the numbers and the description on the page: see [film/README.md](film/README.md) |
+| A part of the motion behind the first words | `film/opening/index.html`, the moments of that part | Its films and stills in both cuts, the numbers and the description on the page: see [film/README.md](film/README.md) |
+| Which part of the motion comes next | `CFOpening.next` in `page/opening.js` | `node tools/test.cjs`, and `node tools/swap.cjs chromium 1440x900 motion` |
 | What a slow line sees first (`?simple` in the address holds it) | `page/index.html`, the `<figure class="still">` of a scene, and `SLIDES` in `page/take.js` | `bash tools/stills.sh` for the small pictures, then `node tools/swap.cjs` |
 | What loads when | `page/opening.js`, `page/later.js` and the end of `page/take.js` | `node tools/slow.cjs`. The order is under "Loading" in the [style guide](../docs/engineering/site-style.md). |
 | The films | `FILMS` in `film/tour-film/timeline.cjs` | The songs again |

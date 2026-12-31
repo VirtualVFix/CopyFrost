@@ -6,7 +6,7 @@
 > [Style of the page](site-style.md): the look that the films share  
 > [Prompts for the site](../prompts/site.md): briefs for picture, sound and review
 
-There are two kinds. The **opening** runs without sound behind the first words of the webpage. The **tour films** are the tour of the webpage itself, filmed and set to music: 30 s for the App Store, and all of it for sharing. All look like the page: one night, one window, one shot. This guide says how they have to look and sound. The commands are beside the sources.
+There are two kinds. The **opening** is ten short films without sound behind the first words of the webpage, one for each thing it shows. The **tour films** are the tour of the webpage itself, filmed and set to music: 30 s for the App Store, and all of it for sharing. All look like the page: one night, one window, one shot. This guide says how they have to look and sound. The commands are beside the sources.
 
 ## Links
 **Internal**:
@@ -20,16 +20,17 @@ There are two kinds. The **opening** runs without sound behind the first words o
 ## Files
 | File | Size | Length | Limit | Sound |
 |---|---|---|---|---|
-| `opening.mp4` | 2560x1600, 60 fps | 40 to 54 s | 8,000 KB | None |
-| `opening-small.mp4` | 1280x800, 60 fps | The same | 2,500 KB | None |
-| `opening-tall.mp4` | 1280x960, 60 fps | The same | 3,500 KB | None |
+| `opening/PART.mp4` | 2560x1600, 60 fps | 4 to 10 s, all parts 55 to 66 s | 1,250 KB, all parts 8,600 KB | None |
+| `opening/PART-small.mp4` | 1280x800, 60 fps | The same | 380 KB, all parts 2,700 KB | None |
+| `opening/PART-tall.mp4` | 1280x960, 60 fps | The same | 480 KB, all parts 3,500 KB | None |
 | `tour-short.mp4` | 1920x1080, 30 fps | 29.5 to 29.97 s | 8,000 KB | Yes, after the owner's choice |
 | `tour.mp4`, `tour.vtt` | 1920x1080, 30 fps | 96 s | 15,000 KB on a webpage, no limit elsewhere | Yes, after the owner's choice |
 
-The three cuts of the opening are in `website/shared/video/`, and the webpage plays them. No film is on the webpage (owner, 2026-12-28), so the tour films are in no folder of the repository: they're made again from their sources. The opening and the long film have a poster that shows the app and works on its own. 1 KB is 1000 bytes. The short film in the form that Apple asks for has about 33 MB and stays out of the repository.
+The parts of the opening are in `website/shared/video/opening/`, each with a still picture for a slow line, and the webpage plays them. The light files matter most: on a slow line a visitor waits for each of them. No film is on the webpage (owner, 2026-12-28), so the tour films are in no folder of the repository: they're made again from their sources. The opening and the long film have a poster that shows the app and works on its own. 1 KB is 1000 bytes. The short film in the form that Apple asks for has about 33 MB and stays out of the repository.
 
 ## The look
-- **One shot.** Nothing is cut. A thing changes into the next one: a row opens, a window turns, frost grows over it.
+- **The parts of the opening fit together in any order.** The page shows them in their order once and then by chance. So each begins and ends with the camera at home and the window at rest, shows nothing that only another part explains, and has a pointer of its own. (Owner, 2026-12-31.)
+- **One shot.** Inside a part nothing is cut. A thing changes into the next one: a row opens, a window turns, frost grows over it.
 - **Place.** The window stands on the right, tilted a little in space, with one soft shadow. The words stand on the left on calm, almost black ground. Frost grows from the right edge.
 - **Words.** Red Hat Display 600, white, two short lines, the small ice blue bar above them. One thought at a time. They stand for at least 1.5 s. The opening has no words, because the headline of the page lies over it.
 - **Camera.** Slow, with few moves. It never stops hard. It never comes so close that a picture is larger than its own pixels.
@@ -44,9 +45,9 @@ The three cuts of the opening are in `website/shared/video/`, and the webpage pl
 - **Lists.** Rows have a thin line between them, always, also while they move up, get filtered or make room. This was wrong once and is the first thing to check. (Owner, 2026-12-28.)
 
 ## The story
-Loss, relief, use, calm. A copy is pushed out and falls. Frost holds it, and it becomes a row of History. Then the app does its daily work, one thing after the other. A screenshot arrives by itself, and the eye turns green. At the end a key melts, and the pin stays.
+Loss, relief, use, calm. A copy is pushed out and falls. Frost holds it, and it becomes a row of History. Then the app does its daily work, one thing after the other. A screenshot arrives by itself, and the eye turns green. At the end a key melts, and the pin stays. The tour films tell it in this order. The first round of the opening begins the same way and then shows one thing the app does after the other.
 
-A new feature of the app gets a place in the middle part only when it can be seen in three seconds without words. Everything else belongs to the page or the tutorial.
+A new feature of the app gets a part of its own in the opening, or a place in the middle of the tour film, only when it can be seen in three seconds without words. Everything else belongs to the page or the tutorial.
 
 ## The tour film
 `website/film/tour-film/` opens the real page with a clock that stands still between two pictures, puts a film look over it and takes one picture for each frame. So the film shows exactly what the page shows, and a change of the page needs a new take, not a new scene.
@@ -95,10 +96,10 @@ The songs of the first film stay as they are on the owner's Mac, outside the rep
 ## Change something
 1. Find the time. For the opening it's the list `STEPS` in `website/film/opening/index.html`, for the tour films `FILMS` in `website/film/tour-film/timeline.cjs`. Change the number, the text or the picture there.
 2. Render single frames around the change first and look at them. Then render only the part that changed, from one still moment to the next.
-3. Look at a sheet with two frames for each second, and at the seam of the opening: last frame beside the first one.
-4. Encode, check size and quality, write the poster and the captions again. A change of the opening needs both cuts, the wide and the upright one, and the slides of both (`slides.sh`), which visitors on a slow line see instead of the film.
+3. Look at a sheet with two frames for each second. For the opening, look at the joins, too: the first frame of each part beside the last frame of the others. Outside the window they're the same picture.
+4. Encode, check size and quality, write the poster and the captions again. A changed part of the opening needs both cuts, the wide and the upright one, and its still pictures, which visitors on a slow line see instead of the film.
 5. Render the songs again when a beat moved. They read the times of the film themselves.
-6. For the opening, update its description on the webpage (`#loop-text`), the places and seconds of the window and the eye (`data-window`, `data-eye`, `data-back`, measured with `rect.mjs`), and `LOOP` in `timeline.cjs`. For a tour film, write the captions file again. People who can't see or hear the film get the same story.
+6. For the opening, update its description on the webpage (`#loop-text`) and the numbers in `.loop` (`data-at`, `data-back`, `data-home`, `data-far`), which come from `parts.json`. `test.cjs` compares them. The tour films use the part `freeze`, so when its times move, change `LOOP` in `timeline.cjs`, too. For a tour film, write the captions file again. People who can't see or hear the film get the same story.
 7. Run `site.py check`, and play the page once at each of the three sizes.
 
 [website/film/README.md](../../website/film/README.md) has the command for each step, and a table of the mistakes that were made with the check that finds each of them.

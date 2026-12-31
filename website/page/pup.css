@@ -23,7 +23,7 @@
 @keyframes snowfall{0%{opacity:0;translate:0 -7px}}
 .trail{animation:snowfall 1.2s ease-out;position:absolute;left:-18px;top:-34px;width:calc(100% + 36px);height:48px;pointer-events:none}
 .tread .pup{--u:.082px;top:3px}
-@media (max-width:759px),(max-height:500px){.tread .pup{--u:.068px}}
+@media (max-width:759px),(max-height:500px){.tread .pup{--u:.068px;--low:7px}}
 
 /* The stairs of snow and ice (stairs.js, the ice itself is in below.css) */
 /* A finger that is drawn sideways leads her. */
@@ -31,4 +31,12 @@
 .stairs{position:absolute;inset:0;pointer-events:none}
 .stairs canvas{position:absolute}
 .stairs .pup{--u:.068px;top:2px}
+/* Clear ice. Her mirror image lies below her paws, and the blocks are dark enough for the light of her steps. */
+.pup .flip{position:absolute;left:calc(-400*var(--u));top:0;width:calc(800*var(--u));height:var(--low,13px);overflow:hidden;opacity:.4;pointer-events:none;mask:linear-gradient(#000 20%,transparent)}
+.pup .flip svg{left:0;top:calc(-460*var(--u));transform:scaleY(-.7);transform-origin:50% calc(460*var(--u));filter:none}
+.clear .pup{animation:snowfall .3s ease-out}
+.ice.clear>div:nth-child(n){color:var(--ice);text-shadow:none;
+  background:linear-gradient(90deg,rgb(20 58 118/.86) 30%,rgb(20 58 118/.62),rgb(20 58 118/.86) 70%) 0 0/100% var(--dry,100%) no-repeat,var(--ferns) 100% var(--from)/max(900px,100%) auto,linear-gradient(#3568ae,#1c4584 46%,#143566 var(--dry,80%),#5fa5e2);background-blend-mode:normal,screen,normal;
+  box-shadow:inset 0 0 0 1px rgb(170 212 255/.3),inset 0 -4px 6px -3px rgb(140 206 255/.8)}
+.ice.clear>div:first-child{--dry:calc(100% - 17px)}
 @media (prefers-reduced-motion:reduce){.pup.asleep .curl{animation:none}}
