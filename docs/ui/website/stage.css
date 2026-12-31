@@ -1,0 +1,52 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* A stage of ../website.html. The line, the rows, the buttons and the fox bring their own style from website/page. */
+html,body{height:auto;min-height:0;overflow:hidden;background:#04173a}
+body{margin:0;color:#b4c9e6;font:16px/1.4 system-ui,sans-serif}
+.night{position:relative;overflow:hidden;padding:64px 26px 8px;background:radial-gradient(90% 130% at 82% 0,#0d2a5c,transparent 60%),linear-gradient(#020817,#051230)}
+.night.near{padding:92px 0 4px}
+.night.near .row{zoom:2.2;width:max-content;padding:0 14px;transition:translate .5s ease-out}
+.night.near .way{width:var(--full)}
+.night .way{position:relative;height:42px}
+.night ol{display:flex;justify-content:space-between;height:100%;margin:0;padding:0;list-style:none}
+.night li{display:grid;align-items:center;padding:4px 2px 0;font-size:14.5px;line-height:1;white-space:nowrap;cursor:pointer}
+.night li:hover,.night li.now{color:#fff}
+.bits{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 26px 16px;background:linear-gradient(#051230,#04173a)}
+.bits button{padding:8px 14px;border:1px solid #33548a;border-radius:8px;background:#0b2350;color:#dbe9fb;font:inherit;font-size:15px;cursor:pointer}
+.bits button:hover{border-color:#8fc0ff}
+.bits button[aria-pressed=true]{background:#dbe9fb;color:#0b2350}
+.rows{padding:22px 26px 12px}
+.rows .ice{margin:0;border:0;max-width:940px}
+.rows .ice>div:nth-child(5){width:100%;padding-right:14px}
+/* The line of frost from before the fox */
+.track{position:absolute;inset:0 0 auto;height:1px;background:rgb(170 210 255/.24)}
+.track>i{position:absolute;left:0;bottom:0;width:100%;height:1px;transform:scaleX(var(--done,0));transform-origin:0 0;background:#dff1ff}
+.track::before{content:"";position:absolute;inset:auto 0 0;height:15px;clip-path:inset(0 calc(100% - var(--done,0)*100%) 0 0);mix-blend-mode:screen;mask:linear-gradient(transparent,#000 90%);--f:url(../../../website/shared/art/ice-bloom-dark.webp);background:var(--f) 0 34%/230px auto repeat-x,var(--f) 78px 72%/230px auto repeat-x,var(--f) 150px 52%/230px auto repeat-x;background-blend-mode:screen}
+.track::after{content:"";position:absolute;left:calc(var(--done,0)*100%);bottom:-3px;width:7px;height:7px;margin-left:-4px;border-radius:50%;background:#eef8ff;box-shadow:0 0 14px 4px rgb(143 208 255/.8)}
+/* The fox, large */
+.big{position:relative;height:330px;overflow:hidden;background:radial-gradient(90% 130% at 82% 0,#0d2a5c,transparent 60%),linear-gradient(#020817,#051230)}
+.big .row{position:absolute;left:0;top:0;zoom:3.4}
+.big .way{position:relative;height:42px;margin:0 16px}
+.big ol{height:100%;margin:0;padding:0;list-style:none}
+.big li{height:100%}
+:is(.big,.corner) .to-top{position:absolute!important;inset:0 auto auto 0!important;opacity:1!important;visibility:visible!important;margin:0!important}
+:is(.big,.corner) .perch{position:absolute!important;inset:0 auto auto 0!important}
+.unseen .perch{visibility:hidden}
+/* The buttons */
+.all-buttons{display:grid;grid-template-columns:auto auto;justify-content:space-between;align-items:center;gap:30px 24px;padding:34px 30px 38px;background:radial-gradient(90% 130% at 82% 0,#0d2a5c,transparent 60%),linear-gradient(#020817,#04173a)}
+.all-buttons>*{margin:0!important}
+.all-buttons>*{justify-self:start}
+.all-buttons>:nth-child(2n){justify-self:end}
+.all-buttons .onward{width:158px!important}
+.all-buttons>.tabs{display:flex!important;flex-flow:row wrap!important;gap:8px!important;padding:0;min-height:0}
+.all-buttons .corner{position:relative;width:76px;height:34px}
+@media(max-width:860px){
+  .night{padding-inline:14px}
+  .night ol{display:grid;grid-template-columns:repeat(12,minmax(0,1fr))}
+  .night li{position:relative;justify-content:center;padding-top:16px;font-size:0}
+  .night li::before{content:"";position:absolute;left:50%;top:12px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:#6f90be}
+  .night li.now{font-size:14px}
+  .night li.now::before{background:#dff1ff}
+  .night li:nth-last-child(-n+3){justify-content:end}
+  .night li:nth-child(-n+3){justify-content:start}
+}
+@media(max-width:400px){.all-buttons{padding-inline:18px}}

@@ -1,9 +1,11 @@
 # CopyFrost: secure clipboard manager for macOS.
 # Copyright (C) 2026 CopyFrost.
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The gallery shows four dated blocks, and every page behind them leads back to it."""
+"""The gallery shows dated blocks for the app and the website, and every page behind them leads back to it. The page about the website
+shows what is really there, and works from the disk."""
 from html.parser import HTMLParser
 from pathlib import Path
+import importlib.util
 import json
 import re
 import sys
@@ -13,7 +15,9 @@ sys.dont_write_bytecode = True
 UI = Path(__file__).resolve().parent.parent
 # Built locally and kept out of git, so a fresh checkout doesn't have them.
 BUILT = {"compare.html"}
-BLOCKS = ["studio", "compare", "artwork", "initial"]
+BLOCKS = ["studio", "compare", "artwork", "initial", "website-fox", "website-tour", "website-rows", "website-buttons", "website-ice"]
+WEBSITE = UI / "website"
+PAGE = UI.parents[1] / "website/page"
 
 
 class Outline(HTMLParser):
@@ -62,7 +66,7 @@ class GalleryTests(unittest.TestCase):
     def local(self, links):
         return [l for l in links if not re.match(r"[a-z]+:", l)]
 
-    def test_four_blocks_in_order(self):
+    def test_blocks_in_order(self):
         self.assertEqual(list(self.gallery.cards), BLOCKS)
 
     def test_every_block_has_a_date_and_a_description(self):
@@ -72,7 +76,7 @@ class GalleryTests(unittest.TestCase):
                 with self.subTest(name):
                     self.assertTrue(card["times"])
                     for day in card["times"]:
-                        self.assertRegex(day, r"^2026-\d\d-\d\d$")
+                        self.assertRegex(day, r"^202[67]-\d\d-\d\d$")
                     self.assertIn("p", card["tags"])
 
     def test_links_open(self):
@@ -85,12 +89,14 @@ class GalleryTests(unittest.TestCase):
                         self.assertTrue((UI / name).exists())
                     if not name:
                         self.assertIn(part.partition("/")[0], page.ids)
+                    if name == "website.html" and part:
+                        self.assertIn(part, Outline(read(name)).ids)
 
     def test_every_page_leads_back_to_the_gallery(self):
         names = {l.partition("#")[0].partition("?")[0]
                  for page in (self.gallery, self.initial) for l in self.local(page.links)}
         pages = {n for n in names if n.endswith(".html")} - {"gallery.html"}
-        self.assertLessEqual({"studio.html", "copyfrost.html", "icons.html", "initial-design.html"}, pages)
+        self.assertLessEqual({"studio.html", "copyfrost.html", "icons.html", "initial-design.html", "website.html"}, pages)
         for name in pages:
             if name in BUILT and not (UI / name).exists():
                 continue
@@ -118,6 +124,79 @@ class GalleryTests(unittest.TestCase):
         self.assertIn(f"{sum(e['status'] == 'pair' for e in english)} screens", card["text"])
         self.assertIn(f"in {len({e['language'] for e in index['entries']} - {''})} languages", card["text"])
         self.assertEqual(card["times"], [index["date"]])
+
+
+class WebsiteTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.controls = (WEBSITE / "gallery.js").read_text(encoding="utf-8")
+        cls.stage = (WEBSITE / "stage.js").read_text(encoding="utf-8")
+        cls.outline = Outline(read("website.html"))
+
+    def test_links_and_parts_open(self):
+        for link in self.outline.links:
+            name, _, part = link.partition("#")
+            name = name.partition("?")[0]
+            with self.subTest(link):
+                target = UI / name if name else UI / "website.html"
+                self.assertTrue(target.exists())
+                if part:
+                    self.assertIn(part, Outline(target.read_text(encoding="utf-8")).ids)
+
+    def test_every_style_is_there(self):
+        styles = re.search(r"const STYLES = \{(.*?)\n\s*\};", (PAGE / "events.js").read_text(encoding="utf-8"), re.S)[1]
+        names = re.findall(r"^\s*'?([a-z-]+)'?: \{", styles, re.M)
+        self.assertLessEqual({"ice", "light-snow", "wet", "snow"}, set(names))
+        page = read("website.html")
+        for name in names:
+            with self.subTest(name):
+                for show, part in (("line", f"tour-{name}"), ("rows", f"rows-{name}"), ("buttons", "buttons")):
+                    self.assertIn(part, self.outline.ids)
+                    self.assertIn(f"stage.html?show={show}&amp;style={name}", page)
+                self.assertIn(f'data-style="{name}"', page)
+
+    def test_the_fox_can_do_all_she_can(self):
+        # The names of her acts, in pup.js and in what a style adds at the end of its file
+        acts = set(re.findall(r"(?:^    |\], )([a-z]+): \[\[", re.search(r"const ACTS = \{(.*?)\n  \};", (PAGE / "pup.js").read_text(encoding="utf-8"), re.S)[1], re.M))
+        for name in ("dust.js", "water.js"):
+            acts |= set(re.findall(r"(?:^    |\], )([a-z]+): \[\[", (PAGE / name).read_text(encoding="utf-8").split("CFPup.more")[1], re.M))
+        self.assertGreater(len(acts), 35)
+        shown = set(re.findall(r"([a-z]+): '", re.search(r"const ACTS = \{(.*?)\n  \};", self.controls, re.S)[1]))
+        # Parts of other acts: the end of a fall, of the dive, and how she comes out of the snow again
+        self.assertEqual(acts - shown - {"drop", "caught"}, set())
+
+    def test_every_kind_of_ice_has_its_scripts_and_its_picture(self):
+        kinds = re.search(r"const ICE = \[(.*?)\n  \];", self.controls, re.S)[1]
+        found = 0
+        for row in re.findall(r"^    \['[^']+', '([a-z]*)', \[(.*)\]\],$", kinds, re.M):
+            for line, old in re.findall(r"\['([a-z-]+)', '[^']+', '[^']+'(?:, '([a-z]+)')?\]", row[1]):
+                old = old or row[0]
+                with self.subTest(f"{old or 'now'}-{line}"):
+                    found += 1
+                    self.assertTrue((WEBSITE / f"ice/{old or 'now'}-{line}.webp").exists())
+                    if old == "pale":
+                        self.assertRegex((WEBSITE / "pale.js").read_text(encoding="utf-8"), rf"\n    {line}: \{{|KINDS\.{line} =")
+                    elif old:
+                        self.assertRegex((WEBSITE / f"old/{old}/ice-looks.js").read_text(encoding="utf-8"), rf"\b{line}\b")
+        self.assertEqual(found, len(list((WEBSITE / "ice").iterdir())))
+
+    def test_only_the_parts_are_there(self):
+        # The owner wants the design and the animations here, not the webpage or a copy of it.
+        for link in self.outline.links:
+            self.assertNotIn("website/page", link)
+        self.assertEqual(list(WEBSITE.rglob("index.html")), [])
+
+    def test_the_rows_are_the_ones_of_the_page(self):
+        rows = re.search(r'<dl class="ice">.*?</dl>', (PAGE / "index.html").read_text(encoding="utf-8"), re.S)[0]
+        self.assertIn("'" + re.sub(r">\s+<", "><", rows) + "'", self.stage)
+
+    def test_it_works_from_the_disk(self):
+        for source in (self.controls, self.stage):
+            self.assertNotIn("fetch(", source)
+        spec = importlib.util.spec_from_file_location("art", WEBSITE / "art.py")
+        art = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(art)
+        self.assertEqual((WEBSITE / "art.js").read_text(encoding="utf-8"), art.art(), "run python3 -B docs/ui/website/art.py")
 
 
 if __name__ == "__main__":

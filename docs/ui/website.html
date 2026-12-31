@@ -1,0 +1,96 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CopyFrost · Website: fox, tour line, time rows, buttons and ice</title>
+<link rel="icon" href="copyfrost/ice-fold-dark.png">
+<script>
+const tone = new URLSearchParams(location.search).get('appearance');
+if (tone === 'light' || tone === 'dark') document.documentElement.dataset.tone = tone;
+</script>
+<link rel="stylesheet" href="website/gallery.css">
+</head>
+<body>
+<main>
+<header>
+  <a class="back" href="gallery.html#website">Back to the gallery</a>
+  <h1>The moving parts of the website</h1>
+  <p>Everything here is live. Only the parts are here, not the webpage.</p>
+  <nav class="parts" aria-label="Parts of this page"><a href="#fox">What the fox does</a><a href="#tour">The line of the tour</a><a href="#rows">How long a copy stays on ice</a><a href="#buttons">The buttons</a><a href="#ice">All kinds of ice</a></nav>
+</header>
+
+<section id="fox">
+  <h2>What the fox does</h2>
+  <p>Choose what she stands on, then click on what she should do. She also comes to your pointer or finger.</p>
+  <div class="bits"><button type="button" data-style="ice">Ice</button><button type="button" data-style="light-snow">Light snow</button><button type="button" data-style="wet">Wet</button><button type="button" data-style="snow">Snow</button><i></i><button type="button" data-show="fox">On the line</button><button type="button" data-show="top">On the button Top</button><i></i><button type="button" data-all>Play them all</button></div>
+  <iframe class="stage" title="The fox, large"></iframe>
+  <div class="acts"></div>
+</section>
+
+<section id="tour">
+  <h2>The line of the tour</h2>
+  <p>In each of the four styles. Move the pointer over it, or draw a finger over it, and she comes.</p>
+  <div class="card" id="tour-ice">
+    <h3>Ice, the usual one</h3>
+    <p>Clear ice with fine cracks. Her steps glow and cool down, and she slides when she brakes.</p>
+    <iframe class="stage line" src="website/stage.html?show=line&amp;style=ice" loading="lazy" title="The line of the tour. Ice, the usual one"></iframe>
+  </div>
+  <div class="card" id="tour-light-snow">
+    <h3>Light snow, new</h3>
+    <p>The same ice with a little snow on it. She treads it away, it flies when she runs, and she pushes it along when she slides.</p>
+    <iframe class="stage line" src="website/stage.html?show=line&amp;style=light-snow" loading="lazy" title="The line of the tour. Light snow, new"></iframe>
+  </div>
+  <div class="card" id="tour-wet">
+    <h3>Wet, new</h3>
+    <p>The ice melts. Puddles make waves and rings, she splashes through them, drinks, and shakes herself dry.</p>
+    <iframe class="stage line" src="website/stage.html?show=line&amp;style=wet" loading="lazy" title="The line of the tour. Wet, new"></iframe>
+  </div>
+  <div class="card" id="tour-snow">
+    <h3>Snow, for Christmas</h3>
+    <p>Deep snow with her paw prints. It comes by itself from 20 December to 7 January.</p>
+    <iframe class="stage line" src="website/stage.html?show=line&amp;style=snow" loading="lazy" title="The line of the tour. Snow, for Christmas"></iframe>
+  </div>
+  <div class="card" id="lines">
+    <h3>Older lines</h3>
+    <div class="bits"><button type="button" aria-pressed="true" data-query="show=line&amp;line=fire" data-says="Steps of light that glow and cool down, with northern lights over them.">Glowing steps</button><button type="button" aria-pressed="false" data-query="show=line&amp;style=snow&amp;temper=chase" data-says="Paw prints in the snow. She runs to your pointer or finger.">Snow, she runs to the pointer</button><button type="button" aria-pressed="false" data-query="show=line&amp;style=snow&amp;temper=hunt" data-says="Paw prints in the snow. She sneaks up to your pointer and dives after it.">Snow, she hunts the pointer</button><button type="button" aria-pressed="false" data-query="show=line&amp;line=fox" data-says="The first line with the first, larger fox. She looks at the pointer and stays where she is.">The first fox</button><button type="button" aria-pressed="false" data-query="show=line&amp;line=plain" data-says="Frost creeps along a thin line. Unchanged since before the fox came.">Before the fox</button></div>
+    <iframe class="stage line" src="website/stage.html?show=line&amp;line=fire" loading="lazy" title="An older line of the tour"></iframe>
+    <p class="says">Steps of light that glow and cool down, with northern lights over them.</p>
+  </div>
+</section>
+
+<section id="rows">
+  <h2>The rows of "How long a copy stays on ice"</h2>
+  <p>She uses them as stairs. Point at a row, and she comes there.</p>
+  <div class="four">
+    <div id="rows-ice"><h3>Ice, the usual one</h3><p>The younger a row, the more it has melted and broken.</p><iframe class="stage" src="website/stage.html?show=rows&amp;style=ice" loading="lazy" title="The time rows. Ice, the usual one"></iframe></div>
+    <div id="rows-light-snow"><h3>Light snow, new</h3><p>A little snow on each row. Where she walked it is gone, and it comes back.</p><iframe class="stage" src="website/stage.html?show=rows&amp;style=light-snow" loading="lazy" title="The time rows. Light snow, new"></iframe></div>
+    <div id="rows-wet"><h3>Wet, new</h3><p>Water runs down and drips on the row below.</p><iframe class="stage" src="website/stage.html?show=rows&amp;style=wet" loading="lazy" title="The time rows. Wet, new"></iframe></div>
+    <div id="rows-snow"><h3>Snow, for Christmas</h3><p>Pale blue ice under deep snow.</p><iframe class="stage" src="website/stage.html?show=rows&amp;style=snow" loading="lazy" title="The time rows. Snow, for Christmas"></iframe></div>
+  </div>
+</section>
+
+<section id="buttons">
+  <h2>The buttons</h2>
+  <p>All buttons that get cold, in their real size. Point at one and it gets warm. Play and Pause freeze while they rest, and the chosen tab stays clear.</p>
+  <div class="bits"><button type="button" data-warm>Warm them all</button></div>
+  <div class="four">
+    <div><h3>Ice, the usual one</h3><p>Frost creeps in from two corners.</p><iframe class="stage" src="website/stage.html?show=buttons&amp;style=ice" loading="lazy" title="The buttons. Ice, the usual one"></iframe></div>
+    <div><h3>Light snow, new</h3><p>Frost, and a little snow that bends around the corners.</p><iframe class="stage" src="website/stage.html?show=buttons&amp;style=light-snow" loading="lazy" title="The buttons. Light snow, new"></iframe></div>
+    <div><h3>Wet, new</h3><p>No frost. They mist over like a cold glass, and drops run down.</p><iframe class="stage" src="website/stage.html?show=buttons&amp;style=wet" loading="lazy" title="The buttons. Wet, new"></iframe></div>
+    <div><h3>Snow, for Christmas</h3><p>Frost under a thick cap of snow. It slides off when a button gets warm.</p><iframe class="stage" src="website/stage.html?show=buttons&amp;style=snow" loading="lazy" title="The buttons. Snow, for Christmas"></iframe></div>
+  </div>
+</section>
+
+<section id="ice">
+  <h2>All kinds of ice</h2>
+  <p>First five new pale ones to choose from, in the light blue of the rows at Christmas. Then the ice that is on the webpage now, and all the kinds from before. Click on one to see it live.</p>
+  <iframe class="stage both" src="website/stage.html?show=both&amp;style=ice&amp;tone=ages" loading="lazy" title="The line of the tour and the time rows in the chosen kind of ice"></iframe>
+  <p class="says"><b>From fog to blue. </b>The color tells the age, as in a glacier: young ice is foggy, then it's white, and after a hundred years it's deep blue.</p>
+  <div class="kinds"></div>
+</section>
+</main>
+<script src="website/gallery.js"></script>
+</body>
+</html>
