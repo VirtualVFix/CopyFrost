@@ -609,13 +609,14 @@ async function run(browser, size, what) {
       await page.addInitScript(() => {
         window.layers = []; let make;
         Object.defineProperty(window, 'CFOver', { configurable: true, get: () => make, set(factory) { make = () => {
-          const over = factory(), seen = { blocks: [], steps: 0, paws: 0, landings: 0, puddle: 0, astray: 0, ticks: 0, flew: false }, { lay, below, feel, tick } = over;
+          const over = factory(), seen = { blocks: [], steps: 0, paws: 0, landings: 0, puddle: 0, astray: 0, slid: 0, ticks: 0, flew: false }, { lay, below, feel, tick } = over;
           over.below = (c, steps, ...more) => { let n = 0; below(c, put => steps((...step) => { n++; put(...step); }), ...more); seen.steps = Math.max(seen.steps, n); };
           over.lay = (blocks, ...size) => { seen.blocks = blocks.map(block => ({ ...block, tips: [] })); if (!layers.includes(seen)) layers.push(seen); lay(seen.blocks, ...size); };
           over.feel = (row, touches, dt, how, x) => {
             const block = seen.blocks[row];
             // What she does is told in the same places as where her paws are.
             seen.astray += [...how.fresh, ...how.slides || []].filter(([at]) => !touches.some(([x]) => x === at)).length;
+            seen.slid += how.slides?.length || 0;
             if (block && dt) for (const [at] of how.fresh) if (at > block.x0 && at < block.e) { seen.paws++; seen.landings += how.lands; seen.puddle += !!block.pools?.some(([x, wide]) => Math.abs(at - x) < wide * 1.4); }
             feel(row, touches, dt, how, x);
           };
@@ -687,9 +688,10 @@ async function run(browser, size, what) {
       const go = (to, block = 'center') => page.evaluate(([to, block]) => document.querySelector(to).scrollIntoView({ block, behavior: 'instant' }), [to, block]);
       const told = many => page.evaluate(many => layers.find(layer => layer.blocks.length === many), many);
       const check = (seen, where, landed) => {
-        if (!seen) return say(`nothing lies on the ${where}`); if (process.env.SAY) console.log(name, style, where, `steps ${seen.steps}, paws ${seen.paws}, in puddles ${seen.puddle}, landings ${seen.landings}, flew ${seen.flew}`);
+        if (!seen) return say(`nothing lies on the ${where}`); if (process.env.SAY) console.log(name, style, where, `steps ${seen.steps}, paws ${seen.paws}, in puddles ${seen.puddle}, landings ${seen.landings}, slid ${seen.slid}, flew ${seen.flew}`);
         // Only the snow is given her steps: it isn't there where they are.
         if (!water && seen.steps < 4 || seen.paws < 4 || landed && !seen.landings) say(`on the ${where} it isn't told of her: ${seen.steps} steps, ${seen.paws} paws and ${seen.landings} landings`);
+        if (!seen.slid) say(`on the ${where} it isn't told that she slides`);
         if (seen.astray) say(`on the ${where} ${seen.astray} times it's told of a paw where none of hers is`);
         if (!seen.flew) say(`on the ${where} nothing of it moves when she walks`); if (water && !seen.puddle) say(`on the ${where} no paw comes down in a puddle`);
       };
