@@ -16,10 +16,11 @@
 //        ice (on each kind of ice, from the melted to the oldest, her steps are easy to see, the words are easy to read, and a young row looks unlike an old one; and the fox has one size on the line and on the rows),
 //        clock (no script draws the same thing twice in one picture, or the page gets slower the longer it's open),
 //        corner (Top leaves with the line of the tour, and the button comes to the corner when the line is gone),
+//        tread (the snow on Top gives way under the fox, flies when she runs, comes back, and is gone while the button is warm),
 //        perch (the fox is on Top only where she is neither on the line nor on the rows, she never lies in the way of the button, and all that she does fits on it). OUT gets a picture before and after, but not from Firefox.
 // In top, middle, play and press every frame of the change is looked at: no words of another scene, no opening behind a later scene, no empty stage.
 const playwright = require('playwright-core'), { exe, gpu } = require('./browser.cjs'), { mkdirSync } = require('node:fs'), http = require('node:http');
-const ALL = 'top,middle,below,play,later,early,moved,soon,steps,up,press,swipe,turn,reload,broken,frost,motion,film,line,stuck,away,calm,simple,style,caps,ice,clock,corner,perch';
+const ALL = 'top,middle,below,play,later,early,moved,soon,steps,up,press,swipe,turn,reload,broken,frost,motion,film,line,stuck,away,calm,simple,style,caps,ice,clock,corner,tread,perch';
 const [engine = 'chromium', sizes = '1440x900,390x664t,844x390t', cases = ALL, out = ''] = process.argv.slice(2);
 const FILM = /video\/opening\/[a-z-]+\.mp4/, address = process.env.ADDRESS || 'http://127.0.0.1:8791/page/', wait = ms => new Promise(done => setTimeout(done, ms)), faults = [], left_out = [];
 if (out) mkdirSync(out, { recursive: true });
@@ -455,6 +456,29 @@ async function run(browser, size, what) {
       // It needs a moment to come, and by then the line is far up.
       say(ways.find(one => one.way === 'down' && one.free > 250 && !one.button), "the corner is free, but there's no Top"); say(ways.find(one => one.fox && !one.button), 'the fox stands there without the button');
       if (!ways.find(one => one.way === 'up, at rest').word) bad('back in the tour there is no Top');
+    }
+    if (what === 'tread') {
+      await page.goto(address + '?style=snow'); if (!await comes('loaded')) bad('it never is loaded');
+      const go = to => page.evaluate(to => { document.querySelector(to).scrollIntoView({ block: 'center', behavior: 'instant' }); }, to);
+      // The snow as it is painted: how high it lies at each px of the button, and how much flies over it. And her: how far she reaches over the ends, and how high she stands.
+      const look = () => page.evaluate(() => {
+        const button = document.querySelector('.to-top'), canvas = button.querySelector('.cap'), box = canvas.getBoundingClientRect(), b = button.getBoundingClientRect(), one = canvas.width / box.width, { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height), edge = Math.round((b.top - box.top) * one), high = []; let flies = 0;
+        for (let x = b.left - box.left + 3; x < b.right - box.left - 3; x++) { const at = Math.round(x * one), there = y => data[(y * canvas.width + at) * 4 + 3] > 150; let y = edge - 1; while (y > 0 && there(y)) y--; high.push((edge - 1 - y) / one); for (y -= 2; y > 0; y--) flies += there(y); }
+        const pup = document.querySelector('.perch .pup'), her = pup.querySelector('.turn').getBoundingClientRect();
+        return { high, flies, over: pup.checkVisibility() ? Math.max(b.left - her.left, her.right - b.right) : 0, lift: -parseFloat(getComputedStyle(pup.parentNode).translate.split(' ')[1] || 0) };
+      });
+      const film = async (act, ms) => { const all = []; if (act) await page.evaluate(act => CFPerch.act(act), act); for (const end = Date.now() + ms; Date.now() < end; await wait(40)) all.push(await look()); return all; }, mean = list => list.reduce((sum, v) => sum + v, 0) / list.length, trench = ({ high }) => high.filter(v => v < Math.max(...high) * .62).length;
+      await go('#more h2'); await wait(5200); await film('pace', 2600); const walked = await look(), run = await film('romp', 2000), ran = await look();
+      if (process.env.SAY) console.log(name, `trench ${trench(walked)} and ${trench(ran)} of ${ran.high.length} px, flies ${Math.max(...run.map(one => one.flies))}, over the ends ${Math.max(...run.map(one => one.over)).toFixed(1)}, lift ${run.map(one => one.lift.toFixed(1)).slice(0, 5)}`);
+      if (trench(walked) < walked.high.length * .3) bad(`her walk leaves a trench of ${trench(walked)} px in ${walked.high.length} px of snow`); if (Math.max(...ran.high) < 4) bad('nothing is left of the snow beside it');
+      if (run.filter(one => one.flies > 3).length < 6) bad('no snow flies when she runs'); if (Math.max(...run.map(one => one.over)) > 14) bad(`she runs ${Math.max(...run.map(one => one.over)).toFixed(0)} px over the end of the button`);
+      if (run.some(one => !(one.lift > .5 && one.lift < 8))) bad(`she doesn't stand on the snow: ${run.map(one => one.lift.toFixed(1))} px over the edge`);
+      // Warm: all of it slides off, she stays. Cold again: it comes back, and gives way again.
+      const spot = await page.locator('.to-top').boundingBox(), touch = type => page.evaluate(([type, x, y]) => document.querySelector('.to-top').dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y })), [type, spot.x + 20, spot.y + 20]);
+      await touch('pointerenter'); await wait(1300); const warm = await look(); if (mean(warm.high) > .3) bad(`on the warm button lie ${mean(warm.high).toFixed(1)} px of snow`); if (warm.lift > .6) bad(`on the warm button she stands ${warm.lift.toFixed(1)} px over its edge`);
+      await touch('pointerleave'); await wait(5000); const cold = await look(); if (Math.max(...cold.high) < 4) bad('the snow never comes back'); if (!trench(cold)) bad('the new snow lies under her paws as if she had no weight');
+      // Without her it fills her prints.
+      await film('romp', 1800); await go('.ice'); await wait(900); const left = await look(); await wait(7000); const later = await look(); if (mean(later.high) < mean(left.high) * 1.08) bad(`her prints never fill: ${mean(left.high).toFixed(2)} px of snow, and ${mean(later.high).toFixed(2)} px after 7 s`);
     }
     if (what === 'perch') {
       await open('?date=07-01'); if (!await comes('loaded')) bad('it never is loaded');

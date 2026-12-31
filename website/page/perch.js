@@ -3,24 +3,36 @@
 // The small fox on the button Top. In the tour she's on the line, and at "How long a copy stays on ice" on the rows. Everywhere else
 // below the first screen she's on this button. When the page scrolls there, she climbs up from behind it, and when it scrolls on, she jumps
 // down in front of it. There's no room to run, so she does small things: she licks the ice, jumps on the spot, taps it with a paw, or
-// goes after her tail. She's cold when the button freezes, and while it's warm she lies on it and enjoys it. She looks up when others
+// goes after her tail. In the style snow she also walks and runs from one end to the other, and the snow gives way under her
+// (snow-caps.js). She's cold when the button freezes, and while it's warm she lies on it and enjoys it. She looks up when others
 // freeze or melt near her. After a while she sleeps, until the pointer comes or the page has moved on by nearly a screen.
 const CFPerch = (() => {
   const button = document.querySelector('.to-top'), root = document.documentElement, rows = document.querySelector('.ice'), calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const ALONE = ['lick', 'bounce', 'tap', 'spin', 'shake', 'howl', 'listen', 'yawn', 'hop'], WARM = ['bask', 'knead', 'roll', 'toast'], acts = [...ALONE, ...WARM, 'chill', 'heed'], LOW = 40, MANY = 9;
+  const ALONE = ['lick', 'bounce', 'tap', 'spin', 'shake', 'howl', 'listen', 'yawn', 'hop'], WARM = ['bask', 'knead', 'roll', 'toast'], LOW = 40, MANY = 9;
+  // Where she goes in the snow: -1 is the left end, 1 the right one.
+  const WALKS = { pace: [-1, 1, 0], romp: [1, -1, 1, -1, 0] }, snow = () => typeof CFCaps === 'undefined' ? null : CFCaps.get(button);
   const way = Object.assign(document.createElement('i'), { className: 'perch' }); way.setAttribute('aria-hidden', 'true'); button.after(way);
   // left: so many things she does before she sleeps. pause: until the next one. told: when she last looked at another button.
   // came: how often she has climbed up. climbs: she's on her way up, and does next when she's there.
+  // path: where she still wants to go. high: how high she stands on the snow, at: where she was in the last frame.
+  let path = [], high = 0, at = 0;
   let here = false, going = false, busy = false, hot = false, climbs = false, next = '', left = 0, pause = 0, came = 0, bag = [], slept = 0, told = 0;
+  const alone = () => snow() ? ['pace', 'romp', 'bounce', 'roll', ...ALONE.filter(name => name !== 'bounce')] : [...ALONE];
   const pup = CFPup(way, { guide(dt) {
+    if (here && !climbs && path.length) { if (!pup.moving) { const [to] = path.splice(0, 1); pup.go(middle() + to * Math.max(5, button.offsetWidth / 2 - 15)); } return; }
+    if (!pup.moving) pup.hurry(false);
     if (!here || climbs || !left || (pause -= dt) > 0 || pup.moving) return;
     // First in this order, then in a new one each time. Warmth is enjoyed without a pause.
-    if (!bag.length) bag = hot ? [...WARM].reverse() : left > MANY - 1 ? [...ALONE].reverse() : [...ALONE].sort(() => Math.random() - .5);
-    pause = hot ? 0 : 2.4 + Math.random() * 2.6; if (!--left) slept = scrollY; pup.act(bag.pop());
+    if (!bag.length) bag = hot ? [...WARM].reverse() : left > MANY - 1 ? alone().reverse() : alone().sort(() => Math.random() - .5);
+    pause = hot ? 0 : 2.4 + Math.random() * 2.6; if (!--left) slept = scrollY; act(bag.pop());
+  }, feel(touches, dt) {
+    const to = here && snow()?.(touches, dt, dt && (pup.x - at) / dt, pup.hangs) || 0; at = pup.x;
+    if (touches.length && Math.abs(high - to) > .02) way.style.translate = `0 ${-(high += (to - high) * (1 - Math.exp(-dt * 16))).toFixed(2)}px`;
+    return high > .5;
   } });
   const middle = () => way.clientWidth / 2;
   function come() {
-    here = true; way.classList.remove('free'); way.style.width = button.offsetWidth + 'px'; pup.show(true); left = MANY; bag = []; pause = 2.2; next = 'greet';
+    here = true; way.classList.remove('free'); way.style.width = button.offsetWidth + 'px'; pup.show(true); left = MANY; bag = []; path = []; pause = 2.2; next = 'greet';
     if (calm.matches) return pup.place(middle(), 0);
     // She looks into the page.
     climbs = true; pup.face(-1); pup.climb(middle() + 2, LOW, came++ % 3 === 1, () => { climbs = false; act(next); });
@@ -41,7 +53,10 @@ const CFPerch = (() => {
     const b = pup.el.querySelector('.turn').getBoundingClientRect();
     if (!target.closest('a,button,summary,label,input') && x > b.left && x < b.right && y > b.top && y < b.bottom) { left = Math.max(left, 3); pause = 3; act('joy'); }
   });
-  const act = name => { if (climbs) next = name; else if (here && !going) pup.act(name); };
+  const act = name => {
+    if (climbs) return void (next = name); if (!here || going) return;
+    path = snow() && WALKS[name] ? [...WALKS[name]] : []; if (path.length) pup.hurry(name === 'romp'); else pup.act(name);
+  };
   for (const el of [button, root]) new MutationObserver(check).observe(el, { attributeFilter: ['class'] });
   // She's off the button before the first row comes into view, where she is next.
   new IntersectionObserver(news => { busy = news.at(-1).isIntersecting; check(); }, { rootMargin: '90px 0px' }).observe(rows);
@@ -54,5 +69,5 @@ const CFPerch = (() => {
     told = now; pause = Math.max(pause, 2); pup.face(box.left > way.getBoundingClientRect().left ? 1 : -1); act('heed');
   });
   check();
-  return { acts, act };
+  return { get acts() { return [...new Set([...alone(), ...WARM, 'chill', 'heed'])]; }, act };
 })();

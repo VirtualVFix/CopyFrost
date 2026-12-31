@@ -5,9 +5,10 @@
 // decides herself how to stand, sit, look around and sleep. Her looks are drawings with the same joints (pup-looks.js).
 // trail: the snow she leaves her steps in (trail.js, stairs.js). temper: what she does with the pointer: she hunts it like a
 // mouse, she runs to it wherever it goes (chase), or she only looks at it, as on the line without steps. guide: a function that leads her instead of the tour, asked in each frame in which she's free (stairs.js).
-// ice: she walks on clear ice, and slides.
+// ice: she walks on clear ice, and slides. feel: is told in each frame where she touches the ground, and says if there's
+// snow that flies by itself (snow-caps.js).
 // stamina: so many seconds she goes after the pointer. Then she goes to sleep where she is (rests is called), until the pointer has left and comes again.
-const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, stamina = Infinity, rests } = {}) => {
+const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, stamina = Infinity, rests, feel } = {}) => {
   const LOOK = CFPup.look, calm = matchMedia('(prefers-reduced-motion: reduce)');
   const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t;
   const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -148,9 +149,10 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
     return Object.assign(put, run ? { root: beat * 6, hips: beat * 7, chest: -beat * 4, neck: 14 - beat * 7, head: 2 + beat * 4, tail: 2 + beat * 9, tail2: 4 + beat * 12, earn: -18, earf: -14 }
       : { root: quick * .8, neck: -6 + quick * 2, head: 10 - quick * 2, tail: 8 + beat * 5, tail2: 8 + beat * 8, earn: -2 + quick * 3, earf: 2 + quick * 3 });
   }
-  // How far the lowest paw is below the root, so that she always stands on the line
+  // How far the lowest paw is below the root, so that she always stands on the line. spots: where all her joints are.
+  let spots = {};
   function sole(paws = PAWS) {
-    const at = {}; let low = paws === PAWS ? 0 : -999;
+    const at = spots = {}; let low = paws === PAWS ? 0 : -999;
     for (const { id, x: jx, y: jy, parent } of joints) {
       const [px, py, pa] = parent ? at[parent] : [0, 0, 0], c = Math.cos(pa), s = Math.sin(pa), own = pa + now[id] * Math.PI / 180;
       at[id] = parent ? [px + jx * c - jy * s, py + jx * s + jy * c, own] : [0, 0, own];
@@ -160,7 +162,14 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
     if (paws === PAWS) for (const qx of [-60, 44]) low = Math.max(low, qx * Math.sin(at.root[2]) + 56 * Math.cos(at.root[2]));
     return low;
   }
-  const puff = () => flakes.forEach((flake, i) => {
+  // Where she touches the ground: [place, half of its width] in px. In the air it's nowhere, and lying down it's all of her.
+  function touches() {
+    if (up > .6 || leap && leap.t > .15) return [];
+    const paws = grasp > .5 ? PAWS.slice(0, 2) : PAWS, low = sole(paws); if (asleep || rolled < .5 || grasp < .5 && low < 56 * Math.cos(now.root * Math.PI / 180) + 4) return [[x, 130 * size]];
+    return paws.filter(id => spots[id][1] > low - 24).map(id => [x + turned * spots[id][0] * size, 28 * size]);
+  }
+  let snowy = false;
+  const puff = () => snowy || flakes.forEach((flake, i) => {
     const to = (i - 2) * 6;
     flake.animate([{ opacity: .95, transform: 'translate(0,0) scale(1)' }, { opacity: .9, transform: `translate(${to * .7}px,${-7 + Math.abs(to) * .3}px) scale(.9)`, offset: .45 }, { opacity: 0, transform: `translate(${to * 1.3}px,0) scale(.5)` }], { duration: 420 + i * 30, easing: 'ease-out' });
   });
@@ -347,7 +356,7 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
     face += ((look && dir * turned > 0 ? 1 : 0) - face) * (hold ? 1 - Math.exp(-dt * 26) : k2); turned = round || turned + (dir - turned) * (1 - Math.exp(-dt * (slides() ? 13 : 20))); round = 0;
     grasp += ((hold ? 1 : 0) - grasp) * (1 - Math.exp(-dt * 16)); rolled += ((roll ? -1 : 1) - rolled) * k2;
     wink = wink < 0 ? 2.5 + (clock * 7919 % 3) : wink - dt;
-    draw(shut || (wink < .13 && wink > 0), close, asleep);
+    draw(shut || (wink < .13 && wink > 0), close, asleep); snowy = !!feel?.(touches(), dt);
     // What has begun in this picture may have asked for the next one already. A second one would run beside it for good.
     if (!asleep && shown && !held) frame ||= requestAnimationFrame(step); else { cancelAnimationFrame(frame); frame = last = 0; }
   }
@@ -367,8 +376,9 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
       const [a, b] = rims(), half = 400 * size, { style } = flip; style.clipPath = `inset(0 ${Math.max(0, x + half - b)}px 0 ${Math.max(0, a - x + half)}px)`; style.opacity = +!(leap && leap.y0 !== leap.y1);
       style.transform = `translateY(${up}px)`; flip.firstChild.style.transform = `translateY(${up * .7}px) scaleY(-.7)`;
     }
-    // On ice she turns slowly, but never gets as thin as paper.
-    put(turn, 'transform', `translate(0 ${(sunk * 330 - over * 118).toFixed(1)}) scale(${(ice && Math.abs(turned) < .3 ? turned < 0 ? -.3 : .3 : turned).toFixed(3)} ${rolled.toFixed(3)})`);
+    // She turns around and over like a sheet of paper, but never gets as thin as one.
+    const thick = by => (Math.abs(by) < .3 ? by < 0 ? -.3 : .3 : by).toFixed(3);
+    put(turn, 'transform', `translate(0 ${(sunk * 330 - over * 118).toFixed(1)}) scale(${thick(turned)} ${thick(rolled)})`);
     for (const { id, g, x: jx, y: jy, parent } of joints) put(g, 'transform', `translate(${jx} ${(parent ? jy : -low).toFixed(1)}) rotate(${now[id].toFixed(1)})`);
     // The head turns to the visitor: the one from the side gets narrow, and the one from the front comes.
     const s = Math.cos(face * Math.PI), facing = face > .5;
