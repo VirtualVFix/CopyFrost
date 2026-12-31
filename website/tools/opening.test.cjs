@@ -46,6 +46,7 @@ function open({ kbit = 40000, wait = .05, page: known = kbit, upright = false, c
       return { ok: true, headers: { get: () => String(kilobytes * 1024) }, body: { getReader: () => ({ read }) } };
     },
   };
+  const outside = listens(); world.addEventListener = outside.addEventListener;
   world.window = world; vm.createContext(world); vm.runInContext(code, world);
   const it = world.CFOpening(), STEP = .05, settle = () => new Promise(setImmediate);
   const on = () => { const film = films.filter(film => film.classList.contains('on')), still = slides.filter(slide => slide.classList.contains('on')); assert.equal(film.length + still.length, 1, `${film.length} films and ${still.length} stills are shown`); return film.length ? /(\w+?)(?:-\w+)?\.mp4$/.exec(film[0].src)[1] : still[0].name + ' still'; };
@@ -62,7 +63,7 @@ function open({ kbit = 40000, wait = .05, page: known = kbit, upright = false, c
       const front = films.find(film => film.classList.contains('on')); unbroken.push(!front || !front.paused || front.ended);
     }
   }
-  return { it, run, seen, asked, films, queries, button, on, names: () => seen.map(([, name]) => name), loads: () => requests.map(({ address }) => address).filter(name => name.endsWith('.mp4')), moves: () => films.some(film => film.classList.contains('on') && !film.paused), whole: () => unbroken.every(Boolean),
+  return { it, run, seen, asked, outside, films, queries, button, on, names: () => seen.map(([, name]) => name), loads: () => requests.filter(({ from }) => from < Infinity).map(({ address }) => address).filter(name => name.endsWith('.mp4')), moves: () => films.some(film => film.classList.contains('on') && !film.paused), whole: () => unbroken.every(Boolean),
     also: get, async starts(seconds) { this.it.turn(); this.it.load(); await run(seconds); return this; } };
 }
 const films = names => names.filter(name => !name.endsWith('still')), first = names => [...new Set(names.map(name => name.split(' ')[0]))];
@@ -118,6 +119,21 @@ test('a film that never comes is a still, and it is not asked for all the time',
 });
 test('a server that stops answering holds back neither the page nor the other parts', async () => {
   const page = open({ dead: name => name === 'freeze.mp4' || name === 'freeze-small.mp4' }); let free = 0; page.it.turn(); page.it.load(); page.it.free().then(() => { free = page.seen.at(-1)[0]; }); await page.run(14); assert.ok(free, 'the page waits'); await page.run(90); assert.ok(films(page.names()).length > 4, page.names().join());
+});
+test('a line that breaks holds the motion up neither while it is gone nor after', async () => {
+  for (const from of [4, 8, 20]) for (const kind of ['lost', 'dead']) for (const told of [true, false]) {
+    let off = false; const page = open({ kbit: 1440, wait: .5, compact: true, [kind]: () => off }), when = `gone from ${from}, ${kind}, ${told ? 'the browser says when it is back' : 'nobody says that it is back'}`;
+    page.it.turn(); page.it.load(); await page.run(from); off = true; const before = page.asked.length; let still = 0;
+    for (let i = 0; i < 300; i++) { await page.run(1); still = page.moves() ? 0 : still + 1; assert.ok(still < 9, `nothing moves for ${still} s, ${when}: ${page.names().slice(-6)}`); }
+    assert.ok(page.asked.length - before < 130, `${page.asked.length - before} requests, ${when}`);
+    off = false; if (told) page.outside.emit('online'); const { length } = page.asked, shown = page.seen.length; let wait = 0; while (wait < 99 && !page.loads().length && !page.asked.slice(length).some(name => name.endsWith('.mp4'))) { await page.run(.5); wait += .5; } assert.ok(wait <= (told ? 1 : 31), `the first film is asked for after ${wait} s, ${when}`);
+    await page.run(260); const names = page.names().slice(shown), late = films(names).slice(2); assert.equal(new Set(films(names)).size, 10, `${when}: ${names}`); for (let i = 3; i < late.length; i++) assert.ok(!late.slice(i - 3, i).includes(late[i]), `${late[i]} comes again too soon, ${when}: ${names}`);
+  }
+});
+test('the only film that is here plays again', async () => { const page = await open({ lost: name => !/freeze/.test(name) }).starts(60); let moving = 0; for (let i = 0; i < 60; i++) { await page.run(1); moving += page.moves(); } assert.ok(moving > 45, `it moves for ${moving} of 60 s`); });
+test('a picture that is lost counts for nothing', async () => { let off = true; const page = await open({ lost: name => off && !/freeze/.test(name) }).starts(120); off = false; page.outside.emit('online'); const { length } = page.seen; await page.run(75); assert.deepEqual(films(page.names().slice(length)).filter(name => name !== 'freeze').slice(0, 9), NAMES.slice(1)); });
+test('a paused film stays where it is, also when the browser takes it back to its beginning', async () => {
+  const page = await open().starts(9), front = () => page.films.find(film => film.classList.contains('on')); page.button.emit('click'); await page.run(1); const at = front().currentTime; assert.ok(at > 1); page.it.near(false); await page.run(1); page.it.near(true); front().currentTime = 0; await page.run(.6); assert.ok(Math.abs(front().currentTime - at) < .4, `${front().currentTime} and not ${at}`); assert.ok(!page.moves());
 });
 test('a phone that is turned gets the other cut', async () => { const page = await open({ upright: true }).starts(8); page.queries.upright.matches = false; page.queries.upright.emit('change'); await page.run(.1); assert.ok(!page.moves()); await page.run(4); assert.ok(page.moves()); assert.ok(!page.films.find(film => film.classList.contains('on')).src.includes('-tall')); });
 test('a page that is opened from a file plays its films', async () => { const page = await open({ file: true }).starts(14); assert.deepEqual(page.names().slice(-3), NAMES.slice(0, 3)); });

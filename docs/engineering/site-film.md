@@ -45,7 +45,7 @@ The parts of the opening are in `website/shared/video/opening/`, each with a sti
 - **Lists.** Rows have a thin line between them, always, also while they move up, get filtered or make room. This was wrong once and is the first thing to check. (Owner, 2026-12-28.)
 
 ## The story
-Loss, relief, use, calm. A copy is pushed out and falls. Frost holds it, and it becomes a row of History. Then the app does its daily work, one thing after the other. A screenshot arrives by itself, and the eye turns green. At the end a key melts, and the pin stays. The first round of the opening tells it in this order.
+Loss, relief, use, calm. A copy is pushed out and falls. Frost holds it, and it becomes a row of History. Then the app does its daily work, one thing after the other. A screenshot arrives by itself, and the eye turns green. At the end a key melts, and the pin stays. The tour films tell it in this order. The first round of the opening begins the same way and then shows one thing the app does after the other.
 
 A new feature of the app gets a part of its own in the opening, or a place in the middle of the tour film, only when it can be seen in three seconds without words. Everything else belongs to the page or the tutorial.
 
