@@ -1,7 +1,4 @@
 /* Copyright (C) 2026 CopyFrost. SPDX-License-Identifier: GPL-3.0-or-later */
-/* Everything below the tour, and the footer of the help pages.
-   One grid: the words of a section on the left, what it shows on the right, with the same two edges in all of them.
-   Four sizes of type: h2, a name (--name), text, .fine. Sections are told apart by space and by the ground. */
 :root{
   --gap:clamp(36px,4.6vw,88px);
   --air:clamp(80px,10.4vw,170px);
@@ -22,11 +19,9 @@
 .go:hover{background:#2a5596}
 @media (min-width:1001px) and (min-height:560px){.part>.head{position:sticky;top:clamp(40px,8vh,96px)}}
 
-/* Rows: the questions, the facts, the ways to reach us */
 .rows>*{border-top:var(--hair)}
 .rows>:last-child{border-bottom:var(--hair)}
 
-/* What else it does. Without a script: each group with its choices and one picture, one below the other. */
 .groups{grid-column:2;display:grid;grid-template-columns:minmax(0,1fr);gap:72px}
 .group ul{display:inline;color:var(--haze)}
 .group li{display:inline-block;margin-right:18px}
@@ -34,21 +29,20 @@
 .group img,.pane img{border-radius:12px;box-shadow:0 26px 70px rgb(0 0 0/.6)}
 .more figcaption{margin-top:22px;color:#d3e2f6}
 
-/* The tour ends a little darker than the night. Without this a faint line crosses the page. */
 .moves .more{background:linear-gradient(#020819,var(--night) 200px)}
 .scripts .groups{grid-column:1;display:block}
 .scripts .group>figure{display:none}
 .scripts .show{grid-template-rows:auto 1fr;row-gap:30px}
 .scripts .show>.head{position:static}
 .view{grid-area:1/2/3/3}
-/* The window and the line below it fit into the screen together, above the button Top. */
 .view{--wide:min(100%,max(420px,(100svh - 150px)*1440/1120))}
 .pane,.view figcaption{width:var(--wide)}
 @media (min-width:1001px){.scripts .show{padding-top:clamp(56px,100svh - 130px - 45vw,var(--air))}}
 .pane{position:relative;aspect-ratio:1440/1120}
-.pane img{position:absolute;inset:0;margin:auto;width:auto;height:auto;max-width:100%;max-height:100%;opacity:0;transition:opacity .45s}
+.pane img{position:absolute;inset:0;margin:auto;width:auto;height:auto;max-width:100%;max-height:100%;opacity:0;transition:opacity .45s,transform .45s cubic-bezier(.2,.8,.2,1)}
 .pane .on{opacity:1}
-/* Over the picture: what plays in it (playing.js) */
+.pane img,.player{transform:translateX(var(--off,0))}
+.pane.held img{transition:none}
 .player{position:absolute;inset:0;z-index:1}
 .player>*{position:absolute;left:47.361%;top:31.607%;width:50.417%;height:43.571%}
 .player video{height:36.429%;object-fit:cover;border-radius:2.48% 2.48% 0 0/4.41% 4.41% 0 0;opacity:0}
@@ -59,13 +53,11 @@
 @keyframes sweep{from{clip-path:polygon(-60% -20%,-6% -20%,-24% 120%,-60% 120%)}to{clip-path:polygon(-60% -20%,124% -20%,106% 120%,-60% 120%)}}
 .pane.sweep::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(97deg,transparent 47%,rgb(255 255 255/.85) 49.6%,rgb(190 226 255/.5) 51%,transparent 58%) no-repeat 0 0/300% 100%;border-radius:12px;animation:shine .8s cubic-bezier(.45,0,.3,1) both}
 @keyframes shine{from{background-position:103% 0}to{background-position:-3% 0}}
-/* The line below the picture, centered under it */
 .view figcaption{margin:20px 0 0;text-align:center;text-wrap:balance}
 
 .group h3 button{display:block;width:100%;padding:9px 0;border:0;background:none;color:#7f9cc6;font:inherit;letter-spacing:inherit;text-align:left;cursor:pointer;transition:color .25s}
 .group h3 button:hover{color:#cfe0f7}
 .group h3 [aria-expanded=true]{color:#fff;cursor:default}
-/* The link stands in the row of the choices, on the line of their words. */
 .scripts .choices{margin:0;padding:4px 0 16px}
 .scripts .group li{margin:0 8px 8px 0}
 .scripts .choices>a{display:inline-block;padding:8px 0 9px;font-size:16px;line-height:1.2}
@@ -77,36 +69,41 @@
 .little{padding-top:0}
 .little ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px var(--gap);color:#d3e2f6}
 
-/* Privacy. The bars are drawn, the times are written: they aren't to scale. The last one has no end. */
 .privacy{position:relative;isolation:isolate;overflow:clip}
-.privacy::before{content:"";position:absolute;z-index:-1;right:0;bottom:0;width:min(44%,760px);height:min(46%,620px);opacity:.42;background:url(media/art/ice-bloom-dark.webp) 100% 100%/auto 190% no-repeat;mask:radial-gradient(100% 100% at 100% 100%,#000 24%,transparent 82%)}
+.privacy::before{content:"";position:absolute;z-index:-1;right:0;bottom:0;width:min(44%,760px);height:min(46%,620px);opacity:.42;background:var(--ferns) 100% 100%/auto 190% no-repeat;mask:radial-gradient(100% 100% at 100% 100%,#000 24%,transparent 82%)}
+.privacy{padding-block:clamp(52px,5vw,84px)}
 .privacy h2{line-height:1.2}
-.ice{position:relative;margin:14px 0 34px}
-.ice>div{--long:100%;display:grid;grid-template-columns:var(--first) clamp(128px,10.6vw,190px) minmax(0,1fr);align-items:center;padding:8px 0}
-.ice>div:first-child{padding-bottom:18px}
-/* With the fox: room for her over each block. */
-.scripts .ice>div{padding:32px 0 2px}
-.scripts .ice>div:first-child{padding-bottom:16px}
-.ice dd{font:var(--name);letter-spacing:-.01em}
-.ice>div::after{content:"";height:36px;width:var(--long);border-radius:9px 13px 11px 8px/12px 10px 14px 9px;
-  background:url(media/art/ice-bloom-dark.webp) var(--from,0) 88%/900px auto,linear-gradient(#c9dcfa,#93b6e6 46%,#5c9fdb 86%,#a4dcff);background-blend-mode:screen;
-  box-shadow:inset 0 1px 1px rgb(255 255 255/.9),inset 0 -5px 8px -3px rgb(60 150 215/.75),inset 5px 0 7px -4px rgb(255 255 255/.8),inset -5px 0 7px -4px rgb(110 180 235/.8)}
-/* Secrets: the shortest block, and it melts. The same ice, cut by a shape with a wet lower edge and three drops. */
-.ice>:nth-child(1)::after{width:60px;height:54px;margin-bottom:-18px;border-radius:0;
-  background:url(media/art/ice-bloom-dark.webp) -590px 88%/900px auto,linear-gradient(#c9dcfa,#93b6e6 31%,#5c9fdb 52%,#bfe6ff 62%);
-  box-shadow:inset 0 1px 1px rgb(255 255 255/.9);mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 54'%3E%3Cpath d='M9 0H47Q60 0 60 12V26q0 6-6 6c-3 0-4 1-5 4s-4 3-5 0-2-5-6-5-6 2-9 2-3 1-4 5-5 4-6 0-2-7-5-7-4 3-7 3-7-3-7-8V10Q0 0 9 0ZM23 44c1 3 2 4 2 6a2 2 0 0 1-5 0c0-2 2-3 3-6M47 42q2 3 2 5a2 2 0 0 1-4 0q0-2 2-5M8 38q2 2 1 4a1 1 0 0 1-3 0q0-2 2-4'/%3E%3C/svg%3E")}
-.ice>:nth-child(2){--long:24%;--from:-560px}
-.ice>:nth-child(3){--long:50%;--from:-660px}
-.ice>:nth-child(4){--long:78%;--from:-500px}
-.ice>:nth-child(5){--long:calc(100% + var(--side) + 20px);--from:-400px}
-.note{color:#d3e2f6;max-width:38em}
-.facts{margin:64px 0 26px}
-.facts>div{display:grid;grid-template-columns:var(--first) minmax(0,1fr);padding:22px 0 24px}
-.facts dt{font:var(--name);letter-spacing:-.01em}
-.facts dd{color:#d3e2f6}
-.facts p+p{margin-top:.7em}
+.ice{--least:180px;position:relative;margin:14px 0 26px}
+.ice>div{--more:0;box-sizing:border-box;display:flex;align-items:baseline;justify-content:space-between;gap:18px;width:calc(var(--least) + (100% - var(--least))*var(--more));min-width:max-content;margin-top:7px;padding:5px 14px 6px 13px;border-radius:7px 10px 9px 6px/9px 8px 11px 7px;font-size:15px;line-height:17px;color:#051a42;text-shadow:0 1px 0 rgb(255 255 255/.45);
+  background:var(--ferns) 100% var(--from)/max(900px,100%) auto,linear-gradient(#c9dcfa,#9dbdea 46%,#6faae0 84%,#a4dcff);background-blend-mode:screen;
+  box-shadow:inset 0 1px 1px rgb(255 255 255/.9),inset 0 -4px 6px -3px rgb(60 150 215/.75),inset 4px 0 5px -3px rgb(255 255 255/.8),inset -4px 0 5px -3px rgb(110 180 235/.8)}
+.ice :is(dt,dd){font-weight:640}
+.scripts .ice>div{margin-top:17px;padding-top:12px}
+.scripts .ice>div:first-child{margin-top:30px}
+.ice>div:first-child{--from:88%;padding-bottom:23px;margin-bottom:-11px;border-radius:0;box-shadow:inset 0 1px 1px rgb(255 255 255/.9);--wet:15px;
+  background-image:var(--ferns),linear-gradient(#c9dcfa,#9dbdea 34%,#6faae0 calc(100% - var(--wet) - 4px),#bfe6ff calc(100% - var(--wet) + 5px));
+  mask:linear-gradient(#000 0 0) 0 0/100% calc(100% - var(--wet) - 7px) no-repeat,url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 38' preserveAspectRatio='none'%3E%3Cpath d='M0 0H300V5Q300 14 290 14C283 14 281 15 279 19S274 24 272 19 268 14 262 14H226C219 14 217 16 215 22S209 29 207 22 203 14 196 14H167C161 14 160 16 158 19S154 22 152 19 149 14 143 14H112C105 14 103 16 101 23S95 31 93 23 89 14 82 14H53C47 14 46 16 44 19S39 23 37 19 34 14 28 14H10Q0 14 0 5ZM97 30q2.6 3.6 2.6 5.2a2.6 2.6 0 0 1-5.2 0q0-1.6 2.6-5.2M211 29q2.4 3.3 2.4 5a2.4 2.4 0 0 1-4.8 0q0-1.7 2.4-5M41 24q1.8 2.6 1.8 3.8a1.8 1.8 0 0 1-3.6 0q0-1.2 1.8-3.8'/%3E%3C/svg%3E") 0 100%/100% calc(var(--wet) + 8px) no-repeat}
+.ice>div:nth-child(2){--more:.17;--from:95%}
+.ice>div:nth-child(3){--more:.41;--from:86%}
+.ice>div:nth-child(4){--more:.72;--from:93%}
+.ice>div:nth-child(5){width:calc(100% + var(--side) + 20px);--from:89%;padding-right:calc(var(--side) + 38px)}
+:is(.faq,.facts) summary{position:relative;display:block;margin-inline:-8px;padding:14px 42px 15px 8px;font:600 clamp(17px,1.3vw,21px)/1.3 var(--head);letter-spacing:-.01em;cursor:pointer;list-style:none;outline-offset:-2px}
+:is(.faq,.facts) summary b{font-weight:inherit}
+:is(.faq,.facts) summary::-webkit-details-marker{display:none}
+:is(.faq,.facts) summary::before,:is(.faq,.facts) summary::after{content:"";position:absolute;right:11px;top:calc(14px + .64em);width:15px;height:2px;margin-top:-1px;border-radius:1px;background:#9cc3f0;transition:rotate .25s}
+:is(.faq,.facts) summary::after{rotate:90deg}
+:is(.faq,.facts) [open] summary::after{rotate:0deg}
+:is(.faq,.facts) summary:hover{color:#fff}
+:is(.faq,.facts) summary:hover::before,:is(.faq,.facts) summary:hover::after{background:#fff}
+:is(.faq,.facts) details p{color:#d3e2f6;font-size:17px;line-height:1.5}
+:is(.faq,.facts) details p+p{margin-top:.6em}
+:is(.faq,.facts) details>p:last-child{padding-bottom:20px}
+.facts summary{display:grid;grid-template-columns:var(--first) minmax(0,1fr);align-items:baseline;padding-block:10px 11px}
+.facts summary::before,.facts summary::after{top:calc(10px + .64em)}
+.facts summary span{font:420 16px/1.4 Albert,system-ui,sans-serif;letter-spacing:0;color:#d3e2f6}
+.facts details>p{padding-right:34px;margin-left:var(--first)}
+.facts+.fine{margin-top:22px}
 
-/* Your first minute */
 .steps{counter-reset:step;display:grid;gap:88px}
 .steps li{counter-increment:step;position:relative}
 .steps li::before{content:counter(step);position:absolute;right:100%;margin-right:20px;top:-.04em;font:600 40px/1 var(--head);color:#7fb8f2}
@@ -114,34 +111,20 @@
 .steps li>p:has(+p){margin-bottom:0}
 .steps figure{aspect-ratio:16/9;overflow:hidden;mask:linear-gradient(#000 70%,transparent)}
 .steps img{width:100%;border-radius:12px}
-/* The menu hangs from the top right, as on a Mac. Beside it stand the keys that filled it. */
 .steps .hang{display:grid;grid-template:100%/minmax(0,1fr) 56%}
 .hang p{display:flex;gap:12px;place-self:center}
 .hang kbd{width:72px;height:72px;display:grid;place-items:center;padding:0;font-size:31px;border-radius:15px;box-shadow:0 14px 30px rgb(0 0 0/.5)}
-/* A part of the setup, large enough to read: the upper left of the step Capture */
 .steps .cut{display:grid;grid-template-columns:minmax(0,1fr) 56%;align-items:center;aspect-ratio:auto;margin-top:34px;mask:none}
 .cut figcaption{padding-right:var(--gap);color:#d3e2f6}
 .cut div{aspect-ratio:836/528;overflow:hidden;border-radius:12px;box-shadow:0 0 0 1px rgb(180 215 255/.2)}
 .cut img{width:213.9%;max-width:none;translate:0 -25.8%;border-radius:0}
 
-/* Before you try it: two columns of their own, so that an open answer moves only the questions below it */
 .faq{padding-block:clamp(52px,5vw,84px)}
 .two{display:grid;column-gap:var(--gap);align-items:start}
-.faq summary{position:relative;display:block;padding:14px 34px 15px 0;font:600 clamp(17px,1.3vw,21px)/1.3 var(--head);letter-spacing:-.01em;cursor:pointer;list-style:none}
-.faq summary::-webkit-details-marker{display:none}
-.faq summary::before,.faq summary::after{content:"";position:absolute;right:3px;top:calc(14px + .64em);width:15px;height:2px;margin-top:-1px;border-radius:1px;background:#9cc3f0;transition:rotate .25s}
-.faq summary::after{rotate:90deg}
-.faq [open] summary::after{rotate:0deg}
-.faq summary:hover{color:#fff}
-.faq summary:hover::before,.faq summary:hover::after{background:#fff}
-.faq details p{color:#d3e2f6;font-size:17px;line-height:1.5}
-.faq details p+p{margin-top:.6em}
-.faq details>p:last-child{padding-bottom:20px}
 @media (min-width:1280px),(min-width:720px) and (max-width:1000px){.two{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
-/* The end: the app, Tell us and the links of the page, on one ground */
 footer{position:relative;isolation:isolate;overflow:hidden;padding:var(--air) var(--side) 44px;color:var(--haze);font-size:16px}
-footer::before{content:"";position:absolute;z-index:-1;inset:0;background:url(media/art/ice-bloom-dark.webp) 100% 60%/cover;opacity:.75;mask:linear-gradient(100deg,transparent 45%,#000)}
+footer::before{content:"";position:absolute;z-index:-1;inset:0;background:var(--ferns) 100% 60%/cover;opacity:.75;mask:linear-gradient(100deg,transparent 45%,#000)}
 .end{padding:0;grid-template-columns:minmax(0,1fr) clamp(280px,23vw,360px);align-items:center;font-size:18px;color:var(--ice)}
 .end h2{font-size:clamp(32px,3.6vw,64px);margin-bottom:26px;max-width:none}
 .end h3{margin:52px 0 16px}
@@ -155,7 +138,6 @@ footer::before{content:"";position:absolute;z-index:-1;inset:0;background:url(me
 footer nav{display:flex;flex-wrap:wrap;gap:8px 28px;margin:64px 0 14px;color:#d9e7fb}
 footer>p:last-child{font-size:15px;max-width:44em;color:#b5cae8}
 
-/* One column. The window comes before its choices and stays in view while they scroll. */
 @media (max-width:1000px){
   .part{grid-template-columns:minmax(0,1fr);row-gap:40px}
   .groups{grid-column:auto}
@@ -167,28 +149,30 @@ footer>p:last-child{font-size:15px;max-width:44em;color:#b5cae8}
   .steps li::before{right:auto;left:0}
   .end{grid-template-columns:minmax(0,1fr) clamp(236px,31vw,300px)}
 }
-@media (max-width:1000px) and (min-height:640px){
-  .scripts .view{position:sticky;top:0;z-index:2;margin:0 calc(var(--side)*-1);padding:14px var(--side) 0;background:linear-gradient(var(--night) 96%,transparent)}
+@media (max-width:1000px){.pane,.view figcaption{margin-inline:auto}}
+@media (max-width:1000px) and (min-height:640px) and (max-aspect-ratio:1079/1000){
+  .scripts .view{--wide:min(100%,55svh*1440/1120);position:sticky;top:0;z-index:2;margin:0 calc(var(--side)*-1) -12px;padding:14px var(--side) 18px;background:linear-gradient(var(--night) calc(100% - 16px),transparent)}
+  .group :is(h3 button,[role=tab],a){scroll-margin:calc(min(100vw - 2*var(--side),55svh*1440/1120)*1120/1440 + 92px) 0 64px}
 }
-@media (max-width:700px){
-  :root{--name:600 20px/1.3 var(--head)}
-  .part{row-gap:32px}
-  /* A whole window is too small to read here, so the part that matters fills the frame. */
-  .pane,.view figcaption{width:100%}
+@media (max-width:700px),(max-width:1000px) and (min-aspect-ratio:108/100){
   .pane{aspect-ratio:350/332;overflow:hidden;border-radius:12px;background:#20222b;box-shadow:0 18px 44px rgb(0 0 0/.5)}
   .pane img{inset:0 auto auto 0;margin:0;width:calc(100%/var(--w,1));max-width:none;max-height:none;border-radius:0;box-shadow:none;translate:calc(var(--x,0)*-100%) calc(var(--y,0)*-100%)}
   .player{inset:0 auto auto 0;width:calc(100%/var(--w,1));aspect-ratio:1440/1120;translate:calc(var(--x,0)*-100%) calc(var(--y,0)*-100%)}
   .pane img[data-whole]{inset:0;margin:auto;width:100%;translate:none;border-radius:12px}
   .pane:has([data-whole].on){background:none;box-shadow:none}
+}
+@media (max-width:700px){
+  :root{--name:600 20px/1.3 var(--head)}
+  .part{row-gap:32px}
+  .pane,.view figcaption{width:100%}
+  .group :is(h3 button,[role=tab],a){scroll-margin-top:calc((100vw - 2*var(--side))*332/350 + 102px)}
   .view figcaption{min-height:46px;margin-top:12px;font-size:16px;line-height:1.4}
   .little ul{grid-template-columns:minmax(0,1fr);gap:12px}
-  .ice>div{grid-template-columns:minmax(0,1fr) auto;gap:9px 16px;padding:11px 0}
-  .scripts .ice>div{gap:33px 16px;padding:14px 0 0}
-  .scripts .ice>div:first-child{padding-bottom:20px}
-  .ice>div::after{grid-column:1/3}
   .privacy::before{width:90%;height:260px}
-  .facts{margin-top:44px}
-  .facts>div,.end li{grid-template-columns:minmax(0,1fr);gap:6px;padding:18px 0 20px}
+  .facts summary{grid-template-columns:minmax(0,1fr);gap:1px}
+  .facts details:not([open],:first-child) span{display:none}
+  .facts details>p{margin-left:0;padding-right:0}
+  .end li{grid-template-columns:minmax(0,1fr);gap:6px;padding:18px 0 20px}
   .steps{gap:64px}
   .steps li{padding-left:0}
   .steps li::before{position:static;display:block;margin:0 0 10px}
@@ -209,10 +193,18 @@ footer>p:last-child{font-size:15px;max-width:44em;color:#b5cae8}
   .end h3{margin-top:44px}
   footer::before{opacity:.35}
 }
-/* A phone on its side: the picture stays in view beside the list, or a tap would change something out of sight. */
-@media (max-width:1000px) and (max-height:500px) and (min-aspect-ratio:3/2){
-  .scripts .show{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);grid-template-rows:auto 1fr;align-items:start;gap:10px 28px}
-  .scripts .view{--wide:min(100%,(100svh - 84px)*1.17);position:sticky;top:14px}
-  .pane,.view figcaption{width:var(--wide)}
-  .view figcaption{min-height:0;margin-top:10px;font-size:15px;line-height:1.35}
+@media (max-width:560px){
+  .ice{--least:152px}
+  .ice>div{gap:10px;padding-inline:11px 12px;font-size:14px}
 }
+@media (min-width:600px) and (max-width:1000px) and (min-aspect-ratio:108/100),(max-width:1000px) and (max-height:500px) and (min-aspect-ratio:3/2){
+  .scripts .show{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);grid-template-rows:auto 1fr;align-items:start;gap:10px 28px}
+  .scripts .view{--wide:min(100%,(100svh - 96px)*350/332);position:sticky;top:14px}
+  .pane,.view figcaption{width:var(--wide)}
+  .view figcaption{min-height:0;margin-top:10px;padding-inline:72px;font-size:15px;line-height:1.35}
+}
+@media (max-width:1000px) and (max-height:500px) and (min-aspect-ratio:108/100){
+  .scripts .view{--wide:min(100% - 74px,(100svh - 96px)*350/332)}
+  .pane,.view figcaption{margin-inline:0;padding-inline:0}
+}
+@media (max-width:759px) and (max-height:500px) and (min-aspect-ratio:108/100){.scripts .view{--wide:min(100% - 50px,(100svh - 96px)*350/332)}}

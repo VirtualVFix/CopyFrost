@@ -1,13 +1,8 @@
 // Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The previews Video and Audio of "What else it does" play once when they are picked, without sound, and a click on them
-// plays and pauses. The picture of the window stays. Over it lie the clip and a canvas with the parts that change, drawn
-// as the app draws them: the blue part of the waveform, the knob, the clock and the sign in the button.
-// All numbers are pixels of the pictures video-dark and music-dark, 1440 x 1120.
 window.CFPlaying = pane => {
   'use strict';
   const [X, Y, W, H] = [682, 354, 726, 488], CLIP = 'media/video/sail.mp4', BLUE = '#0a84ff', TURN = Math.PI * 2;
-  // How high each of the 96 bars of the waveform is, in pairs of pixels
   const BARS = [...'vrkk6eeiplwwhmhcd7nnrwpoo7ebiliwvoqhee8jitvmsqcf8hhjusttghfagcssouqii5fekrnvvfkfce8pprwpmm6ebknj'].map(one => parseInt(one, 36) * 2);
   const KIND = {
     video: { long: 6, name: 'the video', knob: [778, 1238, 796, 'rgb(141,142,146)'], track: [762, 1254, 'rgb(47,48,57)'], digit: [1312.5, 804, '500 22px', 'system-ui', '#fff', 'rgb(24,25,34)'], sign: [708, 782, 32, 28, 'rgb(24,25,34)', '#fff', 717, 727, 789, 5, 14] },
@@ -25,7 +20,6 @@ window.CFPlaying = pane => {
   const box = (color, ...rect) => { g.fillStyle = color; g.fillRect(...rect); };
   const bar = (color, x, y, w, h, r) => { g.fillStyle = color; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
   const disc = (color, x, y, r) => { g.fillStyle = color; g.beginPath(); g.arc(x, y, r, 0, TURN); g.fill(); };
-  // The ground of the sound runs from one color to another, so a part of it is covered with the ground beside it.
   const cover = (from, x, y, w, h) => g.drawImage(picture, from, y, 2, h, x, y, w, h);
 
   function draw() {
@@ -38,7 +32,6 @@ window.CFPlaying = pane => {
     if (kind === KIND.audio) {
       BARS.forEach((h, i) => { if (i / BARS.length < part) bar(BLUE, 712 + i * 6.937, 648 - h / 2, 4, h, 2); });
       cover(706, 709, 681, 38, 39);
-      // It plays without sound, so the speaker is crossed out.
       g.lineCap = 'round';
       for (const [ink, wide] of [['rgb(27,33,40)', 7], ['rgb(176,182,186)', 2.6]]) { g.strokeStyle = ink; g.lineWidth = wide; g.beginPath(); g.moveTo(1130, 769); g.lineTo(1158, 795); g.stroke(); }
     } else box('rgb(24,25,34)', 758, 776, 42, 40);
@@ -52,7 +45,6 @@ window.CFPlaying = pane => {
       const [sx, sy, sw, sh, under, over, a, b, top, w, h] = kind.sign;
       box(under, sx, sy, sw, sh); box(over, a, top, w, h); box(over, b, top, w, h);
     } else if (kind === KIND.video) {
-      // Paused: the button in the middle of the picture is back.
       disc('rgba(0,0,0,.6)', 1045, 558, 43); g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 2; g.stroke();
       g.fillStyle = '#fff'; g.beginPath(); g.moveTo(1036, 545); g.lineTo(1059, 558); g.lineTo(1036, 571); g.fill();
     }
@@ -70,7 +62,6 @@ window.CFPlaying = pane => {
   }
   function back() { at = 0; if (clip.src) clip.currentTime = 0; draw(); }
   function label() { button.setAttribute('aria-label', `${wants ? 'Pause' : 'Play'} ${kind.name}`); }
-  // It runs only while it's wanted and in sight.
   function run() {
     const goes = wants && seen && !document.hidden;
     cancelAnimationFrame(frame); clearTimeout(timer); stamp = 0;
@@ -83,7 +74,6 @@ window.CFPlaying = pane => {
   document.addEventListener('visibilitychange', run);
   new IntersectionObserver(all => { seen = all.at(-1).isIntersecting; run(); }, { threshold: .4 }).observe(pane);
 
-  // Shows what `name` plays over the image, or nothing.
   return (name, image) => {
     wants = false; run();
     kind = KIND[name] || null; at = 0; live.hidden = !kind;

@@ -1,5 +1,3 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
-/* The History window of the app, drawn in its real size: 720 x 560 points. */
 .cf, .cf * { box-sizing: border-box; }
 .cf { --line: #353840; --text: #f2f3f8; --dim: #adb0ba; --accent: #0a84ff; --link: #51a7fb; --pick: #1a3654; position: relative; display: flex; flex-direction: column; width: 720px; height: 560px; overflow: hidden; border-radius: 12px; color: var(--text); text-align: left; font: 400 13px/16px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", sans-serif; background: linear-gradient(rgb(30 32 41 / .93), rgb(30 32 41 / .93)), url(media/art/folded-tail-dark.webp) center / cover #1e2029; -webkit-user-select: none; user-select: none; color-scheme: dark; }
 .cf-btn, .cf-tool, .cf-set, .cf-act, .cf-next, .cf-chip { display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; }
@@ -7,7 +5,6 @@
 .cf kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 4px; background: #2c2f3a; color: #b4b7c1; font: 500 11px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif; }
 .cf [hidden] { display: none !important; }
 
-/* Search */
 .cf-bar { flex: none; display: flex; align-items: center; height: 56px; padding: 0 8px 0 12px; border-bottom: 1px solid var(--line); }
 .cf-search { flex: 1; min-width: 0; display: flex; align-items: center; height: 33px; padding: 0 9px 0 10px; border: 1px solid #2f323b; border-radius: 7.5px; background: #181920; box-shadow: none; }
 .cf-search > svg { width: 16px; height: 16px; margin-right: 1px; color: #b3b6bf; }
@@ -16,7 +13,6 @@
 .cf-clear svg { width: 13px; height: 13px; color: #5c6068; }
 .cf .cf-tool { width: 34px; height: 30px; border-radius: 6px; color: #4c5058; }
 
-/* Filters */
 .cf-filters { flex: none; display: flex; align-items: center; height: 45px; padding: 0 8px 0 12px; border-bottom: 1px solid var(--line); }
 .cf .cf-set { height: 25px; padding: 0 8px 0 8.5px; margin-right: 7px; border-radius: 6px; background: #193555; color: #55aaf8; font-size: 12px; font-weight: 600; }
 .cf-set svg:first-child { width: 13px; height: 13px; }
@@ -31,7 +27,6 @@
 .cf .cf-filters .cf-tool { width: 30px; }
 .cf-filters .cf-tool svg { width: 14px; height: 14px; }
 
-/* List */
 .cf-main { flex: 1; min-height: 0; display: flex; }
 .cf-list { position: relative; flex: none; width: 325px; overflow: hidden; border-right: 1px solid #36383f; }
 .cf-row { position: relative; display: flex; padding: 11.5px 13.5px 11.5px 0; border-bottom: 1px solid var(--line); }
@@ -73,7 +68,6 @@
 .cf .cf-row[aria-selected=false] .cf-act.pinned { margin-right: 25px; background: #3c2f2a; }
 .cf mark { padding: 1px 0; background: #57492e; color: inherit; box-shadow: inset 0 -1px #f0a93a; border-radius: 1px; }
 
-/* Preview */
 .cf-view { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; background: rgb(22 23 28 / .42); }
 .cf-head { flex: none; display: flex; align-items: center; height: 61px; padding: 0 9px 0 15px; border-bottom: 1px solid #34363d; }
 .cf-head > div { flex: 1; min-width: 0; }
@@ -96,7 +90,7 @@
 .cf-f { color: #74d6d0; }
 .cf-c { color: #969ba8; font-style: italic; }
 .cf-p { color: #a3a7b1; }
-.cf-photo { display: block; width: 100%; height: auto; border-radius: 7px; }
+.cf-photo { background: rgb(140 170 220 / .1); display: block; width: 100%; height: auto; border-radius: 7px; }
 .cf-note { margin: 11px 0 0; font-size: 12px; color: var(--dim); }
 .cf-facts { flex: none; display: flex; gap: 6px; padding: 6px 16px 15px; font-size: 12px; line-height: 15px; color: var(--dim); }
 .cf-do { flex: none; display: flex; align-items: center; gap: 7px; height: 51px; padding: 0 13px; border-top: 1px solid #33363f; }
@@ -106,14 +100,12 @@
 .cf .cf-btn.wand { width: 120px; padding: 0; }
 .cf .cf-btn.wand svg:last-child { width: 10px; height: 10px; }
 
-/* Foot */
 .cf-foot { flex: none; display: flex; align-items: center; gap: 13px; height: 35px; padding: 0 10px; border-top: 1px solid #3a3f47; background: rgb(30 33 44 / .8); font-size: 11.5px; color: #b3b6c1; }
 .cf .cf-foot span { display: inline-flex; align-items: center; gap: 4px; }
 .cf .cf-foot .cf-count { margin-left: auto; }
 .cf .cf-clear svg, .cf .cf-tool { color: #b3b6bf; }
 .cf [aria-selected=true] > .cf-num { color: #48a6fa; }
 
-/* What Mix's window doesn't have: the narrow views, the strip and files that stay where they are. */
 .cf { width: 100%; height: 100%; }
 .cf-row { transition: background-color .25s; }
 .cf-acts { position: relative; z-index: 1; }
@@ -133,13 +125,11 @@
 .cf-search .cf-ask { flex: 1; display: flex; align-items: center; padding: 0 8px 1px 5px; font-size: 14px; color: #9a9ca9; }
 .cf-search .cf-ask b { font-weight: 400; color: var(--text); }
 
-/* Space peek opens the item inside the list */
 .cf-peek { padding: 15px 18px 14px; border-bottom: 1px solid var(--line); box-shadow: inset 3px 0 0 var(--accent); }
 .cf-peek .cf-photo { max-height: 200px; object-fit: cover; }
 .cf-peek .cf-do { height: auto; margin-top: 9px; padding: 11px 0 0; border-top: 1px solid var(--line); }
 .cf-peek .cf-btn[data-do=more] { gap: 7px; }
 
-/* Quick strip: 984 x 174 points */
 .cf-strip { position: relative; flex: 1; padding: 13px 14px 0; overflow: hidden; }
 .cf-strip-head { display: flex; align-items: center; gap: 10px; height: 26px; padding: 0 3px; font-size: 12px; font-weight: 500; }
 .cf-strip-head b { font-size: 13.5px; font-weight: 600; }
@@ -173,7 +163,6 @@
 .cf-on { position: absolute; z-index: 1; right: 16px; top: 92px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #23252f; box-shadow: inset 0 0 0 1px #454855; }
 .cf .cf-on svg { width: 10px; height: 10px; }
 
-/* The PDF in the preview, with its pages */
 .cf-pdf { border: 1px solid #3a3d45; border-radius: 7px; background: rgb(255 255 255 / .06); overflow: hidden; }
 .cf-pdf > div { display: grid; place-items: center; height: 222px; }
 .cf-pdf img { width: 156px; height: 198px; }
@@ -183,7 +172,6 @@
 .cf-pdf p svg:first-child { opacity: .4; }
 .cf-peek .cf-pdf > div { height: 212px; }
 
-/* The menus of the Mac, above the window */
 .cf-layer, .cf-layer * { box-sizing: border-box; }
 .cf-layer { position: absolute; inset: 0; font: 400 13px/16px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", sans-serif; color: #f2f3f8; --line: #353840; --text: #f2f3f8; --dim: #adb0ba; }
 .cf-layer svg { flex: none; display: block; width: 14px; height: 14px; }
@@ -196,15 +184,13 @@
 .cf-item span { padding-right: 26px; }
 .cf-item > svg { width: 9px; height: 9px; margin-left: auto; }
 .cf-item.over { background: #0a6be0; color: #fff; }
-/* Under the pointer, and pressed */
 .cf-row.over[aria-selected=false] { background: rgb(255 255 255 / .05); }
 :is(.cf-set, .cf-chip, .cf-tool, .cf-act, .cf-btn).over { filter: brightness(1.22); }
 .cf .cf-tool.over { background: rgb(255 255 255 / .1); }
-:is(.cf-set, .cf-chip, .cf-tool, .cf-act).down { filter: brightness(1.7); scale: .94; }
-:is(.cf-btn, .cf-item).down { filter: brightness(.74); }
-.cf-btn.down { scale: .96; }
+.cf :is(.cf-set, .cf-chip, .cf-tool, .cf-act).down, .cf-layer :is(.cf-btn, .cf-item).down, .cf .cf-btn.down { filter: none; box-shadow: inset 0 0 0 99px var(--press); scale: .92; }
+.cf-layer .cf-item.down { scale: .97; }
+.cf .cf-row.down { box-shadow: inset 0 0 0 999px rgb(196 228 255 / .2); scale: .985; }
 
-/* The result of a transform, before anything is pasted */
 .cf .cf-top, .cf .cf-main, .cf .cf-foot { transition: opacity .3s; }
 .cf.behind .cf-top, .cf.behind .cf-main, .cf.behind .cf-foot { opacity: .38; }
 .cf-sheet { position: absolute; inset: 0; margin: auto; width: min(550px, 100% - 20px); height: fit-content; overflow: hidden; border-radius: 12px; background: #222126; box-shadow: 0 24px 60px rgb(0 0 0 / .6), 0 0 0 .5px #000, inset 0 0 0 .5px rgb(255 255 255 / .28); animation: sheet .16s cubic-bezier(.2, .8, .2, 1); }
@@ -232,7 +218,6 @@
 .cf-layer.narrow .cf-sheet-body pre + small { margin-top: 9px; }
 .cf-layer.narrow .cf-sheet-foot { height: 48px; padding: 0 12px; }
 
-/* The editor, where the preview was */
 .cf.editing .cf-filters > *, .cf.editing .cf-bar > .cf-tool:nth-child(2) { opacity: .45; }
 .cf-head em { padding: 0 6px; border-radius: 4px; background: rgb(10 132 255 / .16); color: var(--link); font-size: 11.5px; font-style: normal; font-weight: 500; line-height: 17px; }
 .cf-tools { flex: none; display: flex; align-items: center; gap: 4px; height: 46px; padding: 0 13px 0 19px; border-bottom: 1px solid var(--line); }

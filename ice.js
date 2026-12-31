@@ -1,6 +1,5 @@
 // Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Draws a thing inside a block of ice that freezes and thaws. One hidden WebGL canvas serves every block on the page.
 window.Ice = (() => {
   'use strict';
 
@@ -23,11 +22,9 @@ float rnd(float n){return fract(sin(n*78.233+seed*12.9898)*43758.5453);}
 float box(vec2 p,vec2 b,float r){vec2 q=abs(p)-b+r;return length(max(q,0.))+min(max(q.x,q.y),0.)-r;}
 float join(float a,float b,float k){float h=max(k-abs(a-b),0.)/k;return min(a,b)-h*h*k*.25;}
 
-// Distance to the edge of the ice, below zero inside.
 float high;
 float dome(float d,float w){float e=clamp(-d/w,0.,1.);return sqrt(max(0.,1.-(1.-e)*(1.-e)));}
 float top_(float a,float b,float k){float h=max(k-abs(a-b),0.)/k;return max(a,b)+h*h*k*.25;}
-// Sets high, how far the ice stands out at this place.
 float edge(vec2 p){
 
  float wet=smoothstep(.0,.5,melt);
@@ -36,7 +33,6 @@ float edge(vec2 p){
  q.y-=melt*melt*(.10+.34*lane0);
  q.x+=melt*melt*(noise(vec2(p.y*2.4,seed))-.5)*.22;
  float d=box(q,half_,min(.49,.07+.18*wet+.34*melt));
- // Cut corners, like a block that was sawn by hand.
  for(int i=0;i<4;i++){
   float n=float(i);
   vec2 corner=half_*vec2(mod(n,2.)*2.-1.,n<2.?-1.:1.);
@@ -45,17 +41,14 @@ float edge(vec2 p){
   d=max(d,mix(dot(q-corner,dir)+.04+.17*rnd(n+7.),d,wet));
  }
  d+=(noise(q*3.1+seed)-.5)*.035+(noise(q*9.+seed*2.)-.5)*.012;
- // Thawing eats the block from the top and the sides.
  float bite=melt*(.16+.46*melt)*(.40+.8*noise(q*1.6+seed*3.)+.55*smoothstep(.7,-.8,q.y/half_.y));
  bite+=smoothstep(.72,1.,melt)*.55;
  d+=bite*.85;
- // Late, holes open in what is left.
  float hole=smoothstep(.42,1.,melt);
  float gap=(cloud(q*vec2(2.1,1.5)+seed*6.)-mix(.02,.62,hole))*.5;
  d=-join(-d,gap,.10);
  high=dome(d,.17)*.17;
  float runs=9.,beads=0.;
- // Drops run down, hang and fall.
  float foot=half_.y+melt*melt*.2-bite*.55;
  for(int i=0;i<7;i++){
   float n=float(i),start=.08+.62*rnd(n+20.);
@@ -94,7 +87,6 @@ vec4 sample_(vec2 p){
 void main(){
  vec2 p=frame.xy+vec2(v.x,1.-v.y)*frame.zw;
  float reach=length(p-vec2(-half_.x,half_.y))/length(half_*2.);
- // Ice grows from the lower left corner.
  float grown=freeze>=1.?1.:smoothstep(0.,.22,freeze*1.35-reach-.14*(cloud(p*5.+seed)-.5)*2.);
  float d=edge(p)+(1.-grown)*.3;
  float aa=pixel*1.2;
@@ -106,7 +98,6 @@ void main(){
  float t=dome(d,.17);
  vec2 bend=N.xy*mix(.015,.10,1.-t*.35)*grown;
 
- // A crack shifts what lies behind it.
  vec2 cp=vec2((rnd(60.)-.5)*half_.x*1.1,(rnd(61.)-.5)*half_.y);
  float ca=rnd(62.)*1.2+.5;vec2 cn=vec2(cos(ca),sin(ca));
  float cs=dot(p-cp,cn)+(noise(p*4.+seed*9.)-.5)*.09;
@@ -114,7 +105,6 @@ void main(){
  float crack=smoothstep(.62,.1,abs(along+.15))*grown*(1.-smoothstep(.1,.5,melt));
  bend+=cn*sign(cs)*.0045*crack;
 
- // The thing itself. When the ice is gone its ink runs down with the water.
  float run=smoothstep(.22,1.,melt);
  float lane=noise(vec2(p.x*9.+seed,p.y*.7))*.7+noise(vec2(p.x*24.,p.y*1.4+seed))*.3;
  vec2 q=p-bend;
@@ -127,7 +117,6 @@ void main(){
  inner.a*=1.-gone;
  inner.a*=grown*body; // the thing comes with its ice, never before it
 
- // Sky behind and around the block.
  vec3 behind=texture2D(sky,clamp(vec2(.5)+N.xy*.42+p*.10+light*.05,0.,1.)).rgb;
  vec3 mirror=texture2D(sky,clamp(vec2(.5)+N.xy*vec2(.62,.8)-light*.12,0.,1.)).rgb;
  float veil=cloud(p*vec2(2.6,1.3)+seed*4.);
@@ -139,7 +128,6 @@ void main(){
  vec3 ice=vec3(.10,.21,.40)*.55+behind*.85+vec3(.55,.73,.95)*milk*.38;
  float iceA=.34+.34*milk+.5*smoothstep(.65,.0,t);
 
- // Frost grows on the outside, first at the edges.
  float cold=(1.-smoothstep(.0,.32,melt))*grown;
  vec2 fu=p*.62+vec2(seed*.37,seed*.21);
  float f1=texture2D(fern,fract(vec2(p.x+half_.x,p.y+half_.y)*.52)).r;
@@ -174,7 +162,6 @@ void main(){
  col+=vec3(.8,.9,1.)*bub*.20*(1.-melt);
  col+=mirror*(rim*1.5+.05);
  col+=vec3(.78,1.,.93)*s1*.85+vec3(.70,.86,1.)*s2*.55+vec3(.30,.72,.68)*s3*.35;
- // The rim is lit from the upper left only, the far side stays in the dark.
  float facing=dot(N.xy/(length(N.xy)+.0001),normalize(vec2(-.55+light.x*.5,-.83+light.y*.4)));
  float moon=smoothstep(-.1,1.,facing),back=smoothstep(.35,1.,-facing);
  col+=(vec3(.80,.95,1.)*moon*1.05+vec3(.12,.36,.62)*back*.55)*pow(rim,1.7);
@@ -184,13 +171,11 @@ void main(){
  vec4 frozen=vec4(col,al)*body;
  vec4 bare=vec4(inner.rgb,1.)*inner.a;
  vec4 outc=mix(bare,frozen,smoothstep(.15,.8,grown)*mix(1.,body,inner.a*(1.-smoothstep(.85,1.,grown))));
- // The front of the frost is white.
  float crystal=texture2D(fern,fract(p*.9+seed*.13)).r;
  float front=grown*(1.-grown)*4.*smoothstep(.08,.62,crystal+.22);
  float ground=max(inner.a,smoothstep(.01,-.05,edge(p))*.55);
  outc.rgb+=vec3(.78,.91,1.)*front*.8*ground;outc.a=max(outc.a,min(1.,front*.8)*ground);
  outc=max(outc,vec4(0.));
- // Light that leaves the block and falls into the night around it.
  float glow=exp(-max(d,0.)*4.2)*(1.-body)*.045*grown*(1.-smoothstep(.55,.95,melt));
  vec2 rest=smoothstep(vec2(0.),vec2(.12),v)*smoothstep(vec2(0.),vec2(.12),1.-v);
  outc+=vec4(.30,.55,.85,.0)*glow*rest.x*rest.y;
@@ -246,7 +231,6 @@ void main(){
     return ready;
   }
 
-  // Room around the block, in heights of the block. The room below is for the drops.
   const ROOM = {side: .16, top: .16, foot: .62};
   const RIM = .17;
   const SEEDS = {secret: 3.1, picture: 7.7, text: 1.6, link: 5.2, pin: 9.4, code: 2.3, color: 6.6};

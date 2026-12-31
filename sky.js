@@ -1,7 +1,5 @@
 // Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The night behind the stage: aurora, and frost that grows in from the right. The same drawing as in the film,
-// so the loop, the stage and the film are one place. Nothing in it moves while the page rests.
 window.Sky = (() => {
   'use strict';
   const FRAGMENT = `precision highp float;
@@ -31,7 +29,6 @@ void main(){
  vec3 au=curtain(uv,lp,0.,.58,.26)*1.5+curtain(uv*vec2(.8,1.)+vec2(.3,0.),-lp.yx,4.7,.40,.30)*.5;
  col+=au*right*(1.-.30*COLD);
  col+=vec3(.02,.05,.10)*COLD*right;
- // The ferns keep their shape on a narrow screen: only the right part of the picture is used there.
  vec2 fuv=vec2(1.-(1.-iuv.x)*WIDE,iuv.y);
  vec3 t1=texture2D(ICE,fuv).rgb;vec3 t2=texture2D(ICE,vec2(1.-fuv.x,fuv.y)).rgb;
  float f1=smoothstep(.20,.62,dot(t1,vec3(.3,.5,.2)))*smoothstep(.42,.54,fuv.x);

@@ -1,11 +1,5 @@
 // Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The small fox on the line of scenes. The frost creeps along the line behind her. When it reaches her paws she trots a few
-// steps on, and when a scene is over she leaps to the next name. take.js tells her what the tour does (lead, play, act), and she
-// decides herself how to stand, sit, look around and sleep. Her looks are drawings with the same joints (pup-looks.js).
-// trail: the snow she leaves her steps in (trail.js, stairs.js). temper: what she does with the pointer: she hunts it like a
-// mouse, she runs to it wherever it goes (chase), or she only looks at it, as on the line without steps. guide: a function that leads her instead of the tour, asked in each frame in which she's free (stairs.js).
-// stamina: so many seconds she goes after the pointer. Then she goes to sleep where she is (rests is called), until the pointer has left and comes again.
 const CFPup = (way, { trail = null, guide = null, temper = 'hunt', stamina = Infinity, rests } = {}) => {
   const LOOK = CFPup.look, calm = matchMedia('(prefers-reduced-motion: reduce)');
   const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t;
@@ -17,7 +11,6 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', stamina = Inf
   const svg = box.firstChild, turn = svg.firstChild, curl = turn.querySelector('.curl'), side = turn.querySelector('.side'), front = turn.querySelector('.front'), pupils = [...turn.querySelectorAll('.pupil')];
   const lids = [...turn.querySelectorAll('.lid')], eyes = [...turn.querySelectorAll('.eye')], flakes = [...box.querySelectorAll('i')];
 
-  // The joints: where each one sits on the one before it. The angle comes from a pose. Positive turns clockwise, so a leg goes back.
   const joints = [...turn.querySelectorAll('[data-j]')].map(g => {
     const [x, y] = g.dataset.at.split(' ').map(Number), up = g.parentNode.closest('[data-j]');
     return { id: g.dataset.j, g, x, y, parent: up && up.dataset.j };
@@ -34,12 +27,10 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', stamina = Inf
     sniff: { ...STAND, root: 5, chest: 6, neck: 46, head: 6, earn: -8, earf: -4, tail: 0, tail2: 6, fn: -14, ff: -26 },
     stretch: { root: 15, chest: 6, neck: -24, head: -4, earn: -10, earf: -8, tail: -44, tail2: -30, fn: -62, fn2: 14, fnp: 34, ff: -70, ff2: 14, ffp: 40, hn: -14, hf: -22, hn2: 0, hf2: 4, hf3: 6 },
     sing: { ...SIT, neck: -6, head: -18, jaw: 15, earn: -26, earf: -22 },
-    // Nose first into the snow, as foxes catch mice
     dive: { root: 44, hips: -10, chest: 4, neck: 34, head: 12, earn: -30, earf: -26, tail: -58, tail2: -24, fn: -58, fn2: 34, fnp: 30, ff: -66, ff2: 40, ffp: 30, hn: -34, hf: -44, hn2: 8, hf2: 10 },
     bow: { root: 17, chest: 6, neck: -34, head: -8, earn: -8, earf: -4, tail: -52, tail2: -30, fn: -64, fn2: 14, fnp: 34, ff: -72, ff2: 14, ffp: 40, hn: -16, hf: -24, hn2: 0, hf2: 4, hf3: 6 },
     down: { neck: 44, head: -8, earn: -8, earf: -4, tail: 26, tail2: 10, fn: -70, fn2: -14, fnp: 74, ff: -76, ff2: -8, ffp: 74, hn: -34, hn2: 96, hn3: -148, hnp: 86, hf: -30, hf2: 92, hf3: -146, hfp: 84 },
   };
-  // What she does at a word from the tour or by herself: [pose, seconds, what else]. face: she looks at the visitor.
   const ACTS = {
     sniff: [['sniff', .9], ['watch', .3]], listen: [['stand', .5, { prick: 1 }], ['watch', .4]], shake: [['stand', .62, { shake: 1 }], ['stand', .15]], shiver: [['crouch', .8, { shake: .35 }], ['watch', .2]],
     stretch: [['stretch', .8], ['stand', .2]], hop: [['crouch', .13], ['leap', .3, { hop: 13 }], ['land', .1]], joy: [['crouch', .14], ['leap', .32, { hop: 17 }], ['land', .1], ['crouch', .08], ['leap', .3, { hop: 12 }], ['land', .1], ['sit', .5, { wag: 2 }], ['sing', 1.1, { wag: 1 }]],
@@ -49,11 +40,8 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', stamina = Inf
   const now = Object.fromEntries(joints.map(j => [j.id, STAND[j.id] || 0])), GAIT = { trot: [30, 26], run: [44, 46] };
   let x = 0, goal = 0, dir = 1, turned = 1, up = 0, phase = 0, speed = 0, leap = null, act = null, face = 0, asleep = false, drowsy = 0, rested = 0, wink = 2, shown = false;
   let playing = false, frame = 0, last = 0, clock = 0, size = 1, wide = 1, mouse = null, moved = 0, wag = 0;
-  // home: where the tour wants her. astray: she is somewhere else, because of the pointer. game: what she is doing there.
   let home = 0, astray = false, game = null, tired = 0, sunk = 0, found = false, trod = 0, reach = -30, spot = null, held = false, hurry = false;
-  // ground: how far below the top of the way she stands. zone: where the pointer counts, from left to right and around the ground.
   let ground = 0, zone = null;
-  // weary: when she got tired. away: the pointer has been somewhere else since then.
   let spent = 0, weary = 0, away = false;
 
   const measure = () => { wide = way.clientWidth; size = svg.getBoundingClientRect().width / 800 / (way.getBoundingClientRect().width / wide || 1) || .1; };
@@ -76,7 +64,6 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', stamina = Inf
     return Object.assign(put, run ? { root: beat * 6, hips: beat * 7, chest: -beat * 4, neck: 14 - beat * 7, head: 2 + beat * 4, tail: 2 + beat * 9, tail2: 4 + beat * 12, earn: -18, earf: -14 }
       : { root: quick * .8, neck: -6 + quick * 2, head: 10 - quick * 2, tail: 8 + beat * 5, tail2: 8 + beat * 8, earn: -2 + quick * 3, earf: 2 + quick * 3 });
   }
-  // How far the lowest paw is below the root, so that she always stands on the line
   function sole() {
     const at = {}; let low = 0;
     for (const { id, x: jx, y: jy, parent } of joints) {
@@ -84,7 +71,6 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', stamina = Inf
       at[id] = parent ? [px + jx * c - jy * s, py + jx * s + jy * c, own] : [0, 0, own];
       if (PAWS.includes(id)) for (const [qx, qy] of [[-8, 12], [23, 12]]) low = Math.max(low, at[id][1] + qx * Math.sin(own) + qy * Math.cos(own));
     }
-    // Lying down, it's the belly.
     for (const qx of [-60, 44]) low = Math.max(low, qx * Math.sin(at.root[2]) + 56 * Math.cos(at.root[2]));
     return low;
   }
@@ -94,13 +80,11 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', stamina = Inf
   });
 
   const leapTo = (to, high, more) => { leap = { from: x, to, t: 0, y0: ground, y1: ground, high, ...more }; leap.air = clamp(.26 + Math.hypot(to - x, leap.y1 - ground) / 420, .32, .6); dir = to < x ? -1 : 1; act = null; };
-  // The pointer is near the line: what does she do? Returns a pose, or nothing when she does what she would do anyway.
   function tease(dt) {
     tired = Math.max(0, tired - dt);
     const [px, py] = spot ? [spot[0], spot[1] - ground] : [0, 0], [least, most, over, under] = zone || [-26, wide + 8, -84, 46], dx = px - x, side = dx < 0 ? -1 : 1;
     const lately = clock - moved < (guide ? 5 : 1.3), seen = spot && py > over && py < under && px > least && px < most;
     const back = rest => { game = null; tired = rest; if (astray) { goal = home; run.from = x; } };
-    // She runs to it, asks it to play, and sits down beside it when it keeps still.
     if (temper === 'chase') {
       if (!game) { if (seen && lately && !tired && Math.abs(dx) > 16) game = { is: 'run', t: 0, still: 0 }; else return; }
       if (!seen) return back(.2);
@@ -141,7 +125,6 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', stamina = Inf
     if (spent > stamina && !weary && !leap && !(game && /pounce|dig|lost/.test(game.is))) {
       weary = performance.now(); away = false; game = null; astray = hurry = false; home = goal = x; far = 0; rests?.(); start('greet', () => { drowsy = 9.3; });
     }
-    // Words like a greeting can wait, the others are finished first.
     if (guide && !weary && !leap && !game && !asleep && (!act || /greet|seek/.test(act.name))) { guide(dt, spot, clock - moved); far = goal - x; }
     if (trail && !asleep && !weary && !(act && act.name === 'caught')) { played = tease(dt); far = goal - x; }
     if (played) {
@@ -154,13 +137,11 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', stamina = Inf
       if (u >= 1 && !leap.down) { leap.down = true; puff(); trail?.land?.(x, leap.dive); }
       if (t > pre + air + (leap.dive ? 0 : .1)) { const { then } = leap; leap = null; then?.(); }
     } else if (Math.abs(far) > .8) {
-      // She starts fast and slows down on the last steps.
       const top = game ? clamp(Math.abs(far) * 5, 120, 760) : Math.abs(far) > 70 || speed > 130 ? clamp(Math.abs(goal - run.from) * 1.5, 170, 900) : hurry ? 230 : 62;
       speed = Math.min(top, speed + top * 5 * dt, 16 + Math.sqrt(Math.abs(far) * (top > 100 ? 5200 : 700)));
       const by = Math.min(Math.abs(far), speed * dt), quick = speed > 110; dir = far > 0 ? 1 : -1; act = null;
       x += by * dir; phase += by / (size * (quick ? 460 : 300)); pose = stride(quick ? 'run' : 'trot'); soft = 34; rested = 0;
       if (quick) up = Math.max(0, Math.sin(phase * 2 * Math.PI + 2.4)) * 3;
-      // In the snow she follows her nose.
       else if (trail && !astray) pose = { ...pose, root: 5 + pose.root, neck: 22 + pose.neck, head: pose.head - 12, tail: pose.tail - 12 };
       if (trail?.walk) trail.walk(x, dir); else if (astray && (trod += by) > 9) { trod = 0; trail.drop(x - dir * 4, dir); }
     } else if (act) {
@@ -175,7 +156,6 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', stamina = Inf
       speed = 0; rested += dt;
       if (playing && !found) { pose = rested > 2.6 ? POSES.gaze : POSES.watch; if (close) look = 1; }
       else {
-        // At rest: she sits and looks at the visitor, then she looks for the visitor, and then she sleeps.
         if (!weary && (close || clock - moved < .3)) drowsy = Math.min(drowsy, 1.5);
         drowsy += dt;
         pose = drowsy > 9.5 ? POSES.down : POSES.sit; look = drowsy < 4 || close && !weary ? 1 : 0; shut = drowsy > 10.3 ? 1 : 0;
@@ -188,7 +168,6 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', stamina = Inf
     sunk *= Math.exp(-dt * 7);
     box.classList.toggle('deep', !!deep || sunk > .02);
     trail?.tick(dt, reach, asleep);
-    // Joints follow their pose softly, so every change of mind is a movement.
     const k = 1 - Math.exp(-dt * soft), k2 = 1 - Math.exp(-dt * 11); wag *= Math.exp(-dt * .8);
     const sway = Math.sin(clock * 1.7) * 3 + Math.sin(clock * (wag > .3 ? 13 : 5)) * 13 * Math.min(1, wag), flick = clock % 4.3 < .24 ? Math.sin(clock % 4.3 / .24 * Math.PI) * 14 : 0, tremble = shake * Math.sin(clock * 62);
     for (const { id } of joints) {
@@ -201,23 +180,28 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', stamina = Inf
     draw(shut || (wink < .13 && wink > 0), close, asleep);
     if (!asleep && shown && !held) frame = requestAnimationFrame(step); else last = 0;
   }
+  const given = new Map();
+  function put(el, name, value) {
+    if (!given.has(el)) given.set(el, {});
+    const own = given.get(el);
+    if (own[name] !== value) el.setAttribute(name, own[name] = value);
+  }
   function draw(shut, close, curled) {
     const low = sole(), dark = curled || drowsy > 10.6;
     box.style.transform = `translate(${x.toFixed(2)}px,${(ground - up).toFixed(2)}px)`;
-    turn.setAttribute('transform', `translate(0 ${(sunk * 330).toFixed(1)}) scale(${turned.toFixed(3)} 1)`);
-    for (const { id, g, x: jx, y: jy, parent } of joints) g.setAttribute('transform', `translate(${jx} ${(parent ? jy : -low).toFixed(1)}) rotate(${now[id].toFixed(1)})`);
-    // The head turns to the visitor: the one from the side gets narrow, and the one from the front comes.
+    put(turn, 'transform', `translate(0 ${(sunk * 330).toFixed(1)}) scale(${turned.toFixed(3)} 1)`);
+    for (const { id, g, x: jx, y: jy, parent } of joints) put(g, 'transform', `translate(${jx} ${(parent ? jy : -low).toFixed(1)}) rotate(${now[id].toFixed(1)})`);
     const s = Math.cos(face * Math.PI), facing = face > .5;
-    side.setAttribute('display', facing ? 'none' : 'inline'); front.setAttribute('display', facing ? 'inline' : 'none');
+    put(side, 'display', facing ? 'none' : 'inline'); put(front, 'display', facing ? 'inline' : 'none');
     if (facing) {
       const lean = now.root + now.chest + now.neck + now.head, [dx, dy] = close || [0, -60];
-      front.setAttribute('transform', `translate(16 6) rotate(${(-lean * .92).toFixed(1)}) scale(${(-s).toFixed(2)} 1)`);
-      for (const pupil of pupils) pupil.setAttribute('transform', `translate(${clamp(dx / 14, -6, 6) * dir} ${clamp(dy / 12, -4, 4)})`);
-    } else side.setAttribute('transform', `scale(${s.toFixed(2)} 1)`);
-    for (const eye of eyes) eye.setAttribute('display', shut ? 'none' : 'inline');
-    for (const lid of lids) lid.setAttribute('display', shut ? 'inline' : 'none');
+      put(front, 'transform', `translate(16 6) rotate(${(-lean * .92).toFixed(1)}) scale(${(-s).toFixed(2)} 1)`);
+      for (const pupil of pupils) put(pupil, 'transform', `translate(${clamp(dx / 14, -6, 6) * dir} ${clamp(dy / 12, -4, 4)})`);
+    } else put(side, 'transform', `scale(${s.toFixed(2)} 1)`);
+    for (const eye of eyes) put(eye, 'display', shut ? 'none' : 'inline');
+    for (const lid of lids) put(lid, 'display', shut ? 'inline' : 'none');
     box.classList.toggle('asleep', !!dark);
-    joints[0].g.setAttribute('display', dark ? 'none' : 'inline'); curl.setAttribute('display', dark ? 'inline' : 'none');
+    put(joints[0].g, 'display', dark ? 'none' : 'inline'); put(curl, 'display', dark ? 'inline' : 'none');
   }
   const run = { from: 0 };
   function wake() {
@@ -229,7 +213,6 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', stamina = Inf
   const lost = () => { mouse = null; away = true; if (shown && !asleep) wake(); };
   const resting = () => { if (weary && away && performance.now() - weary > 4000) fresh(); return weary; };
   document.documentElement.addEventListener('pointerleave', event => { if (event.pointerType !== 'touch') lost(); });
-  // A finger has no way to be near, so a touch at the line counts for a moment.
   let finger = 0;
   const touched = event => { mouse = [event.clientX, event.clientY]; moved = clock; clearTimeout(finger); finger = setTimeout(() => { finger = 0; lost(); }, guide ? 7000 : temper === 'chase' ? 5000 : 2400); wake(); };
   addEventListener('pointerdown', event => {
@@ -248,25 +231,20 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', stamina = Inf
 
   return {
     el: box, acts: Object.keys(ACTS), measure,
-    // She comes along the line from its beginning.
     show(is) {
       if (is === shown) return;
       shown = is; box.hidden = !is; measure();
       if (!is) { cancelAnimationFrame(frame); frame = last = 0; leap = act = game = null; astray = asleep = found = false; drowsy = sunk = 0; } else { x = goal = home = reach = run.from = -30; if (calm.matches) still(); else wake(); }
     },
-    // For a guide: put her somewhere (deep: under the snow, she comes out), let her leap to another height, hurry, and stop her
-    // clock while nobody sees her.
     place(to, y, deep) { x = goal = home = reach = run.from = to; ground = y; leap = game = null; astray = false; if (deep) sunk = 1; if (calm.matches) still(); else { draw(asleep, 0, asleep); wake(); } },
     leap(to, y, high) { goal = home = to; leapTo(to, high, { y1: y }); }, zone(is) { zone = is; }, hurry(is) { hurry = is; },
     hold(is) { held = is; if (is) { fresh(); cancelAnimationFrame(frame); frame = last = 0; } else if (!asleep) wake(); },
     get x() { return x; }, get to() { return dir; },
-    // to: a place on the line in px. over: a scene has ended by itself, so she leaps there.
     go(to, over = false) {
       if (!guide) to = clamp(to, Math.min(16, 400 * size * .5), wide - 60 * size);
       if (Math.abs(to - home) < .5) return;
       const far = Math.abs(to - home) > 160; home = to; drowsy = 0; rested = 0;
       if (calm.matches) return still();
-      // She is busy with the pointer. She comes after that, unless the tour has gone far away.
       if (astray && !far) { if (!game) { goal = to; run.from = x; } return wake(); }
       if (astray) { game = null; tired = 1; }
       goal = to; run.from = x;
@@ -275,15 +253,11 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', stamina = Inf
       else if (leap) leap = null;
       wake();
     },
-    // The frost has come to tip, and this scene ends at end. She keeps a few steps ahead of it.
     lead(tip, end, over) {
-      // After her dive at the end she stays there until another scene comes.
       if (found && end > wide - 9) return; found = false;
-      // Without a line of frost behind her she herself shows how far the tour is.
       const [least, ahead, past] = trail ? [5, 19, end > wide - 9 ? -24 : 1] : [270 * size, 460 * size, 240 * size], most = end + past;
       if (over !== undefined || home > most + 1 || home - tip < least) this.go(Math.min(most, tip + ahead), over);
     },
-    // The end of the tour: she dives into the snow, comes out, shakes herself and is happy.
     dive() {
       if (!trail || calm.matches || !shown || x < wide - 130) return this.act('joy');
       wake(); game = null; astray = false; found = true; home = goal = wide - 6;

@@ -1,8 +1,5 @@
 // Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The button Top, for the product page and the help pages. It's there once the first screen is behind you. The product
-// page listens to "gotop" and brings the tour back to its start itself. The look is in take.css.
-// It leaves while the pointer or the focus is on a control that it would cover.
 (() => {
   'use strict';
   const head = document.querySelector('h1'), calm = matchMedia('(prefers-reduced-motion: reduce)');

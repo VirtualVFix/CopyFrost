@@ -19,7 +19,7 @@
 <meta property="og:image" content="https://virtualvfix.github.io/CopyFrost/img/preview.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="CopyFrost, a clipboard history for the Mac">
+<meta property="og:image:alt" content="CopyFrost, a clipboard manager for the Mac">
 <meta name="twitter:card" content="summary_large_image">
 </head>
 <body class="paper" data-page="privacy">
@@ -30,6 +30,7 @@
     <a class="to-tutorial" href="tutorial.html">Tutorial</a>
     <a class="to-faq" href="faq.html">Answers</a>
     <a class="to-privacy" href="privacy.html">Privacy</a>
+    <a class="to-support" href="index.html#support">Support</a>
   </nav>
 </header>
 <main>
@@ -49,7 +50,7 @@
 <ul><li>Nothing is saved before you finish or skip setup, while you pause saving, or while the app is locked.</li><li>Copies that an app marks as concealed, temporary or automatically generated are skipped. Password managers use these marks.</li><li>Copies from ignored apps are skipped. The list starts with common password managers, and you can change it.</li></ul>
 <p>Detection isn't perfect. An app can leave out the marks, and CopyFrost can miss a secret. Pause saving or add the app to the ignored apps when you need to be sure.</p>
 <h2 id="permissions">Permissions</h2>
-<div class="table"><table><thead><tr><th scope="col">Permission</th><th scope="col">Why</th><th scope="col">Required</th></tr></thead><tbody><tr><td>Clipboard</td><td>To save new copies. macOS can ask you about it.</td><td>Yes, for new copies</td></tr><tr><td>Accessibility</td><td>To press <kbd>⌘V</kbd> for you after you pick an item. <strong>Paste into active app</strong> is off until you turn it on, and CopyFrost doesn't read other apps' windows or your typing.</td><td>No</td></tr><tr><td>Screen Recording</td><td>To notice some screen recorders and hide your items. CopyFrost doesn't record the screen.</td><td>No</td></tr><tr><td>Files and folders</td><td>To save a file where you choose, or to watch a folder you selected for new images and videos.</td><td>No</td></tr></tbody></table></div>
+<div class="table"><table><thead><tr><th scope="col">Permission</th><th scope="col">Why</th><th scope="col">Required</th></tr></thead><tbody><tr><td>Clipboard</td><td>To save new copies. macOS can ask you about it.</td><td data-head="Required">Yes, for new copies</td></tr><tr><td>Accessibility</td><td>To press <kbd>⌘V</kbd> for you after you pick an item. <strong>Paste into active app</strong> is off until you turn it on, and CopyFrost doesn't read other apps' windows or your typing.</td><td data-head="Required">No</td></tr><tr><td>Screen Recording</td><td>To notice some screen recorders and hide your items. CopyFrost doesn't record the screen.</td><td data-head="Required">No</td></tr><tr><td>Files and folders</td><td>To save a file where you choose, or to watch a folder you selected for new images and videos.</td><td data-head="Required">No</td></tr></tbody></table></div>
 <p>You can take back a permission at any time in System Settings → Privacy &amp; Security.</p>
 <h2 id="how-long-data-stays-and-how-to-delete-it">How long data stays and how to delete it</h2>
 <ul><li>Items that aren't pinned expire, except colors, which start at Never. Secrets start at 10 minutes, images, videos and audio at 24 hours, text at seven days, links and files at 30 days. You can change these times, also to Never. Pinned items stay until you delete or unpin them.</li><li>Delete a single item in History, or several in <strong>Settings → Clean Up History</strong>.</li><li>Deleting the app may leave its data on your Mac. To remove everything, quit CopyFrost and delete the folder <code>~/Library/Containers/ai.copyfrost.CopyFrost</code>. The encryption key stays in the Keychain and is of no use without that folder.</li><li>Time Machine and other backup tools can include the app's folder. Those copies follow the rules of your backup tool.</li></ul>
@@ -60,7 +61,7 @@
 <p>CopyFrost collects no data from anyone, including children.</p>
 <h2 id="changes-and-contact">Changes and contact</h2>
 <p>Changes to this policy appear on this page with a new date, and the history of the page shows every earlier version. If a later version of the app starts to collect data, this policy will say so before that version ships.</p>
-<p>Questions about privacy: see <a href="index.html#help">SUPPORT.md</a>.</p>
+<p>Questions about privacy: see <a href="index.html#help">Support</a>.</p>
     </article>
   </div>
 </main>

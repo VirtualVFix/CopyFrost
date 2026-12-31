@@ -1,6 +1,5 @@
 // Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The help pages: the contents mark the section you're in, and the number of a section stands beside its head.
 (() => {
   'use strict';
   const box = document.querySelector('.contents'), links = [...box.querySelectorAll('a')];
@@ -17,7 +16,6 @@
   let now = -1;
   function mark() {
     const end = scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
-    // The last section can be too short to reach the upper part of the window.
     const next = end ? heads.length - 1 : heads.findLastIndex(head => head.getBoundingClientRect().top < innerHeight * .35);
     if (next === now) return;
     links[now]?.removeAttribute('aria-current');

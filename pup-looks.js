@@ -1,9 +1,6 @@
 // Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The look of the small fox: a drawing with joints. data-j names a joint, data-at is its place on the
-// joint before it. .side is the head as it goes, .front the head that looks at the visitor, .curl the sleeping fox.
 {
-  // Round and soft: limbs are lines with round ends. a: a filled shape, l: a line with its width.
   const a = (tone, d) => `<path class="fur fur${tone}" d="${d}"/>`, l = (tone, w, d) => `<path class="fur fur${tone} limb" style="--w:${w}" d="${d}"/>`, o = (tone, x, y, w, h) => `<ellipse class="fur fur${tone}" cx="${x}" cy="${y}" rx="${w}" ry="${h}"/>`;
   const j = (id, at, inside) => `<g data-j="${id}" data-at="${at}">${inside}</g>`;
   const hind = (n, at, t) => j(n, at, l(t, 58, 'M2 2L10 50') + j(n + '2', '10 52', l(t, 34, 'M0 0L-24 45') + j(n + '3', '-24 45', l(t, 30, 'M0 0L-2 32') + j(n + 'p', '-2 36', l(t, 24, 'M0 0L15 0')))));

@@ -1,4 +1,3 @@
-/* The small fox on the line of scenes (pup.js). --u: how large a unit of her drawing is. She stands about 330 units high. */
 .pup{--u:.125px;position:absolute;left:0;top:0;width:0;height:0;z-index:1;cursor:pointer;will-change:transform}
 .pup svg{position:absolute;left:calc(-400*var(--u));top:calc(-459*var(--u));width:calc(800*var(--u));height:calc(520*var(--u));overflow:visible;filter:drop-shadow(0 1px 2px rgb(0 8 30/.75));pointer-events:none}
 .pup svg *{pointer-events:auto}
@@ -11,24 +10,19 @@
 .fur0{--c:#fff}.fur1{--c:#e9f3ff}.fur2{--c:#cfe2f8}.fur3{--c:#a9c8ec}.fur4{--c:#7fb0e6}
 .fur.limb{fill:none;stroke:var(--c);stroke-width:calc(var(--w)*1px);stroke-linecap:round}
 .snow .ink{fill:#14233f}.snow .glint{fill:#fff}
-/* Something was saved: her eye is green for a moment, as the eye of the big fox. */
 .pup.saved .eye:not(g),.pup.saved .eye .ink{fill:#3fe08a}
 @media (max-width:1239px),(max-height:640px){.pup{--u:.105px}}
 @media (max-width:759px),(max-height:500px){.pup{--u:.082px}}
-/* Below the ground nothing of her is seen: the drawing ends 60 units under the line. */
 .pup.deep svg{clip-path:inset(-50% -50% calc(60*var(--u)) -50%)}
 
-/* The line made of her steps (trail.js). She is smaller there, and stands in the middle of it. */
 .tread .track{display:none}
-.trail{position:absolute;left:-18px;top:-34px;width:calc(100% + 36px);height:48px;pointer-events:none}
+@keyframes snowfall{0%{opacity:0;translate:0 -7px}}
+.trail{animation:snowfall 1.2s ease-out;position:absolute;left:-18px;top:-34px;width:calc(100% + 36px);height:48px;pointer-events:none}
 .tread .pup{--u:.082px;top:3px}
 @media (max-width:759px),(max-height:500px){.tread .pup{--u:.068px}}
 
-/* The stairs of snow and ice (stairs.js, the ice itself is in below.css) */
-/* A finger that is drawn sideways leads her. */
 .tread,.ice{touch-action:pan-y}
 .stairs{position:absolute;inset:0;pointer-events:none}
 .stairs canvas{position:absolute}
-.stairs .pup{--u:.092px;top:3px}
-@media (max-width:759px){.stairs .pup{--u:.08px}}
+.stairs .pup{--u:.068px;top:2px}
 @media (prefers-reduced-motion:reduce){.pup.asleep .curl{animation:none}}

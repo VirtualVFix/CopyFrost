@@ -1,8 +1,5 @@
 // Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Frost on the buttons, as on a window in winter. It creeps in from two corners, and warmth melts it from the middle.
-// The ferns are the ones that grow along the line of scenes. CFRime is the frost of one button: Play and Pause motion
-// freeze while the tour or the loop rests. CFFrost freezes all other buttons, each when the visitor can see it.
 const CFRime = (button, source) => {
   const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true }), art = new Image();
   const GROW = 2.6, MELT = 1.25, SOFT = .16, calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -12,10 +9,9 @@ const CFRime = (button, source) => {
 
   function make() {
     const sharp = Math.min(2, devicePixelRatio || 1), wide = Math.round(button.offsetWidth * sharp), high = Math.round(button.offsetHeight * sharp);
-    if (!wide || !art.naturalWidth) return false;
+    if (!wide || !art.complete || !art.naturalWidth) return false;
     if (wide === w && high === h) return true;
     canvas.width = w = wide; canvas.height = h = high; size = w * h;
-    // One fern from the upper left of the picture, one from the lower right. They meet behind the word.
     const part = Math.max(w * .6, h / .53), tall = part * .53;
     ctx.globalCompositeOperation = 'lighten';
     ctx.drawImage(art, 0, 0, 690, 366, 0, 0, part, tall);
@@ -28,7 +24,6 @@ const CFRime = (button, source) => {
     for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
       const u = x / w, v = y / h, fern = soft(48, 205, pixels[i * 4 + 1]), some = grain(x, y);
       const edge = Math.min(x, y, w - x, h - y) / h, middle = Math.hypot((u - .5) * 2, (v - .5) * .9);
-      // The word stays easy to read: the frost behind it is thin.
       thick[i] = (fern * .95 + (1 - fern) * (.1 + .34 * soft(.34, 0, edge)) * (.75 + some * .5)) * (.3 + .7 * soft(.45, .95, middle));
       grows[i] = Math.min(Math.hypot(u, v * .3), Math.hypot(1 - u, (1 - v) * .3)) * 1.3 + (1 - fern) * .2 + some * .05;
       melts[i] = middle * .62 + fern * .16 + some * .07;
@@ -43,7 +38,6 @@ const CFRime = (button, source) => {
     for (let i = 0, k = 0; i < size; i++, k += 4) {
       const there = frozen ? Math.max(now[i], soft(0, SOFT, reach - grows[i])) : Math.min(now[i], 1 - soft(0, SOFT, reach - melts[i]));
       now[i] = there;
-      // Where it melts, the edge is wet and catches the light.
       const wet = frozen ? 0 : there * (1 - there) * 1.1, a = Math.min(1, thick[i] * there + wet * .5), white = Math.min(1, thick[i] + wet);
       data[k] = 150 + 98 * white; data[k + 1] = 196 + 55 * white; data[k + 2] = 244 + 11 * white; data[k + 3] = 255 * a;
     }
@@ -55,39 +49,42 @@ const CFRime = (button, source) => {
   addEventListener('resize', go);
   return {
     set(on) { if (on !== frozen) { frozen = on; go(); } },
-    // Clear at once, for a button that is out of sight. The next time it comes into view, it freezes again.
     clear() { frozen = false; now?.fill(0); ctx.clearRect(0, 0, w, h); },
   };
 };
 
-// Buttons that stand together freeze one after the other. The pointer, a finger or the focus thaws one, and it freezes
-// again some time after. The chosen tab stays clear. Whether a button can be seen is asked of the browser, not worked out,
-// so it's the same on every screen: the whole button, with some of the page below it.
 const CFFrost = (() => {
-  const FIRST = 650, NEXT = 80, AGAIN = 1700, source = 'media/art/ice-bloom-dark.webp', known = new Map();
+  const FIRST = 650, NEXT = 80, AGAIN = 1700, FADE = 200, source = 'media/art/ice-bloom-dark.webp', known = new Map();
+  const hides = button => document.documentElement.classList.contains('moves') && button.closest('.scene:not(.here)');
+  function see(button, after = FIRST) {
+    const it = known.get(button), seen = it.whole && !hides(button);
+    if (seen === it.seen) return false;
+    it.seen = seen;
+    clearTimeout(it.wait);
+    if (seen) it.look(after); else it.wait = setTimeout(() => { it.rime.clear(); button.classList.remove('thaws'); }, FADE);
+    return seen;
+  }
   const watch = below => new IntersectionObserver(all => {
     let turn = 0;
-    for (const { target, intersectionRatio: part } of all) {
-      const it = known.get(target), seen = part > .97;
-      if (seen === it.seen) continue;
-      it.seen = seen;
-      if (seen) it.look(FIRST + NEXT * turn++); else { clearTimeout(it.wait); it.rime.clear(); target.classList.remove('thaws'); }
-    }
+    for (const { target, intersectionRatio: part } of all) { known.get(target).whole = part > .97; if (see(target, FIRST + NEXT * turn)) turn++; }
   }, { threshold: [0, .98], rootMargin: `0px 0px ${below} 0px` });
   const sight = watch('-7%'), corner = watch('0px');
   return buttons => buttons.forEach(button => {
     if (known.has(button)) return;
-    const it = { seen: false, warm: false, wait: 0, rime: CFRime(button, source), look(after) {
+    const it = { whole: false, seen: false, warm: false, wait: 0, rime: CFRime(button, source), look(after) {
+      if (!it.seen) return;
       clearTimeout(it.wait);
-      if (it.warm || button.getAttribute('aria-selected') === 'true') { if (it.seen) { it.rime.set(false); button.classList.add('thaws'); } return; }
-      it.wait = setTimeout(() => { if (it.seen) { it.rime.set(true); button.classList.remove('thaws'); } }, after);
+      if (it.warm || button.getAttribute('aria-selected') === 'true') { it.rime.set(false); button.classList.add('thaws'); return; }
+      it.wait = setTimeout(() => { it.rime.set(true); button.classList.remove('thaws'); }, after);
     } };
     known.set(button, it);
     const heat = warm => () => { it.warm = warm; it.look(AGAIN); };
     for (const name of ['pointerenter', 'pointerdown', 'focus']) button.addEventListener(name, heat(true));
     for (const name of ['pointerleave', 'pointercancel', 'blur']) button.addEventListener(name, heat(false));
     new MutationObserver(() => it.look(AGAIN)).observe(button, { attributeFilter: ['aria-selected'] });
+    const scene = button.closest('.scene');
+    if (scene) new MutationObserver(() => see(button)).observe(scene, { attributeFilter: ['class'] });
     (button.matches('.to-top') ? corner : sight).observe(button);
   });
 })();
-CFFrost(document.querySelectorAll('.store,.go,.to-top'));
+CFFrost(document.querySelectorAll('.store,.go,.to-top,.show [role=tab]'));

@@ -1,7 +1,5 @@
 // Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Draws the History window for the stage, after the real one, with made-up items. draw(state) always
-// ends in a complete picture. What moves on the way there is decoration and can be cut off at any time.
 window.CFWindow = (() => {
   'use strict';
   const icon = name => `<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-${name}"/></svg>`;
@@ -31,7 +29,6 @@ window.CFWindow = (() => {
     lights: { type: 'image', name: 'Northern lights.jpg', app: 'Photos', age: 44, size: '186 KB', kind: 'JPEG', picture: 'img/northern-lights.webp' },
   };
   const BASE = ['team', 'sail', 'json', 'prompt', 'harbor', 'clip', 'paper', 'build', 'tide', 'coast', 'blue', 'key', 'launch', 'lines', 'place', 'visit', 'check', 'fern', 'lights'];
-  // The filters of each set, in the order of the app. A filter with nothing to show is hidden.
   const type = name => key => ITEMS[key].type === name, among = (...keys) => key => keys.includes(key);
   const SETS = {
     Basic: { Proxies: key => ITEMS[key].proxy, Text: type('text'), Links: type('link'), Images: type('image'), Code: type('code'), Data: type('data'), Secrets: type('secret'),
@@ -39,7 +36,6 @@ window.CFWindow = (() => {
     Code: { Code: type('code'), JSON: among('json'), Data: type('data'), Terminal: among('build'), 'Errors & traces': among('build'), Links: type('link') },
     Documents: { Documents: among('coast', 'launch', 'place'), PDFs: among('coast'), Presentations: among('launch'), Spreadsheets: among('place'), Markdown: among('prompt', 'check'), Files: type('file') },
   };
-  // The menus of the Mac: [name, picture] or a line between them
   const MENUS = {
     sets: [['Basic', 'check'], ['Custom', 'sliders'], ['Code', 'code'], ['AI & prompts', 'star'], ['Documents', 'page'], ['Writing', 'pencil'], ['Data', 'braces'], ['Design', 'palette'], ['Video', 'camera'], ['Audio', 'notes'], ['Media', 'play'], null, ['All filters', '', true], ['Manage filters…', '']],
     transforms: ['Restore terminal layout', 'Color format…', 'Trim & collapse whitespace', 'Strip rich text (plain text)', 'Smart → straight quotes', 'JSON pretty-print', 'JSON minify', 'Base64 encode', 'Base64 decode', 'URL decode', null, ['All transforms…', undefined, true], 'Edit pinned transforms…', ['Switch set…', undefined, true]],
@@ -60,7 +56,6 @@ window.CFWindow = (() => {
 
   const act = (picture, extra = '') => `<span class="cf-act ${extra}">${icon(picture)}</span>`;
   const button = (kind, inside) => `<span class="cf-btn" data-do="${kind}">${inside}</span>`;
-  // With Paste into active app on, the app says Paste where it says Copy otherwise.
   const copy = paste => `<span class="cf-btn main" data-do="copy">${paste ? icon('return') + 'Paste' : icon('copy') + 'Copy'}</span>`, plain = paste => button('plain', paste ? 'Paste as text' : 'Copy as text');
   const WAND = `<span class="cf-btn wand" data-do="transform">${icon('wand')}Transform${icon('down')}</span>`;
 
@@ -72,31 +67,29 @@ window.CFWindow = (() => {
       root.innerHTML = '<div class="cf-top"></div><div class="cf-main"><div class="cf-list"></div><section class="cf-view"></section></div><div class="cf-foot"></div><div class="cf-strip"></div>';
       const q = name => root.querySelector('.cf-' + name);
       Object.assign(this, { root, top: q('top'), main: q('main'), list: q('list'), view: q('view'), foot: q('foot'), strip: q('strip'), rows: new Map(), was: {} });
-      // A new row shines once. Left on, the light comes back each time the list does.
       for (const end of ['animationend', 'animationcancel']) this.list.addEventListener(end, e => { if (e.animationName === 'fresh') e.target.classList.remove('fresh'); });
       this.peek = document.createElement('div');
       this.peek.className = 'cf-peek';
       layer.innerHTML = '<div class="cf-menu" hidden></div><div class="cf-sheet" hidden></div>';
       [this.menu, this.sheet] = layer.children;
     }
-    // Where a thing in the window is, so that the pointer finds it: the middle of it, in points of the window
-    spot(name) {
+    spot(name, right = .5) {
       const [kind, text] = name.split(':'), has = (root, selector) => [...root.querySelectorAll(selector)].find(el => !text || el.firstChild.textContent.trim() === text || el.dataset.name === text);
       const el = kind === 'row' ? this.rows.get(text) : kind === 'item' ? has(this.menu, '.cf-item') : kind === 'sheet' ? has(this.sheet, '.cf-btn') : kind === 'chip' ? has(this.top, '.cf-chip') : has(this.root, kind);
-      return el?.offsetWidth ? this.middle(el) : null;
+      if (!el?.offsetWidth) return null;
+      const [x, y] = this.middle(el);
+      return [x + (el.matches('.cf-btn,.cf-item,.cf-chip,.cf-set') ? (right - .5) * el.offsetWidth : 0), y];
     }
     middle(el) {
       let x = el.offsetWidth / 2, y = el.offsetHeight / 2;
       for (let at = el; at && at !== this.root && at !== this.layer; at = at.offsetParent) { x += at.offsetLeft; y += at.offsetTop; if (at.offsetParent) { x -= at.offsetParent.scrollLeft; y -= at.offsetParent.scrollTop; } }
       return [x, y];
     }
-    // The thing under the pointer lights up, and it's pressed while the button is down. Menus and sheets cover the rest.
-    touch(x, y, down) {
+    touch(x, y, down, restless) {
       const top = [this.sheet, this.menu].find(el => !el.hidden) || this.root;
-      const hit = x && [...top.querySelectorAll('.cf-row,.cf-set,.cf-chip,.cf-tool,.cf-act,.cf-btn,.cf-item')].findLast(el => {
-        const { offsetWidth: w, offsetHeight: h } = el, [mx, my] = w ? this.middle(el) : [];
-        return Math.abs(x - mx) < w / 2 && Math.abs(y - my) < h / 2;
-      });
+      if (!x) this.boxes = null;
+      else if (restless || this.boxes?.top !== top) this.boxes = { top, all: [...top.querySelectorAll('.cf-row,.cf-set,.cf-chip,.cf-tool,.cf-act,.cf-btn,.cf-item')].map(el => [el, el.offsetWidth / 2, el.offsetHeight / 2, ...(el.offsetWidth ? this.middle(el) : [])]) };
+      const hit = this.boxes?.all.findLast(([, w, h, mx, my]) => Math.abs(x - mx) < w && Math.abs(y - my) < h)?.[0];
       if (hit !== this.hot) this.hot?.classList.remove('over', 'down');
       this.hot = hit || null;
       this.hot?.classList.add('over');
@@ -107,7 +100,6 @@ window.CFWindow = (() => {
       const word = this.state.query;
       return word ? html.replace(new RegExp(`(${escape(word)})(?![^<]*>)`, 'gi'), '<mark>$1</mark>') : html;
     }
-    // Which items the search finds, and which of them the filter leaves
     found() {
       const { query, items } = this.state, word = query.toLowerCase();
       return items.filter(key => {
@@ -115,7 +107,6 @@ window.CFWindow = (() => {
         return where.toLowerCase().includes(word);
       });
     }
-    // An item as it is now, because two of them change on the way: one is edited, one is replaced by its transform.
     item(key) {
       const { edited, tidy } = this.state;
       return edited && key === 'team' ? { ...ITEMS.team, text: edited, size: '160 B' } : tidy && key === 'json' ? { ...ITEMS.json, text: PRETTY.join('\n'), size: '107 B' } : ITEMS[key];
@@ -133,7 +124,6 @@ window.CFWindow = (() => {
       const html = mono ? ink(text, item.type === 'code') : escape(text);
       return `<div class="cf-title${mono || item.name || hidden ? ' one' : ''}${mono ? ' mono' : ''}${item.type === 'link' ? ' url' : ''}${hidden ? ' dots' : ''}">${hidden ? html : this.mark(html)}</div>`;
     }
-    // Minutes go by while the page scrolls, so every label grows older with the clock in the menu bar.
     minutes(item) { return Math.max(0, item.age + this.state.later); }
     age(item) { const m = this.minutes(item); return m ? m + ' min ago' : 'now'; }
 
@@ -155,7 +145,6 @@ window.CFWindow = (() => {
       return `<p class="cf-prose">${this.mark(escape(item.text).replace(/https?:\/\/[^\s<]+/g, '<u>$&</u>'))}</p>`;
     }
 
-    // Writes only what is different, so a step costs little.
     put(place, html) { if (this.was[place] !== html) { this.was[place] = html; this[place].innerHTML = html; } }
 
     draw(state, moves) {
@@ -174,22 +163,19 @@ window.CFWindow = (() => {
       this.put('top', `<div class="cf-bar"><div class="cf-search">${icon('search')}<span class="cf-ask">${query ? `<b>${escape(query)}</b>` : ''}${state.typing ? '<i class="cf-caret"></i>' : ''}${query ? '' : 'Search history…'}</span>${query ? `<span class="cf-tool cf-clear">${icon('x')}</span>` : edit ? '' : '<kbd>⌘F</kbd>'}</div>
           <span class="cf-tool">${icon('sliders')}</span><span class="cf-tool">${icon('x')}</span></div>
         <div class="cf-filters"><span class="cf-set">${icon('layers')}${set}${icon('down')}</span><div class="cf-chips">${chips}</div>${query ? '' : `<span class="cf-next">${icon('right')}</span>`}<span class="cf-tool">${icon('sliders')}</span></div>`);
-      // In a narrow window the row of filters moves until the wanted one is seen.
       if (state.reach !== undefined) { const row = this.top.querySelector('.cf-chips'), at = [...row.children].find(el => el.firstChild.textContent.trim() === state.reach); row.scrollLeft = at ? at.offsetLeft - 60 : 0; }
 
       this.place(seen, items, moves);
-      // The height that the list will have, because the window may still be growing.
       const room = state.height - 136;
       this.peek.hidden = view !== 'peek';
       if (view === 'peek' && item) {
         this.put('peek', `${this.body(item)}<div class="cf-do">${copy(state.paste)}${item.type === 'image' || item.type === 'file' || state.wand ? '' : plain(state.paste)}${width < 500 && item.type !== 'image' && !state.wand ? '' : WAND}${width < 500 ? '' : button('more', icon('more') + 'More')}</div>`);
         const row = this.rows.get(state.sel);
         row?.after(this.peek);
-        // In a low window the list moves up until the opened item is seen, as in the app.
         this.list.scrollTop = row ? Math.max(0, Math.min(row.offsetTop - 26, this.peek.offsetTop + this.peek.offsetHeight - room)) : 0;
       }
       else {
-        const row = this.rows.get(state.sel);
+        const row = this.rows.get(state.bring || state.sel);
         this.list.scrollTop = row ? Math.max(0, Math.min(row.offsetTop, row.offsetTop + row.offsetHeight - room)) : 0;
       }
       this.view.hidden = !side;
@@ -201,7 +187,6 @@ window.CFWindow = (() => {
           <div class="cf-body">${this.body(item)}</div><div class="cf-facts">${item.kind || 'Text'}<span>·</span>${item.size}<span>·</span>${item.pages ? item.pages + '<span>·</span>' : ''}${item.pinned ? 'Pinned' : `<span class="cf-left">${icon('timer')}left ${item.keep || '6 days'}</span>`}</div>
           <div class="cf-do">${copy(state.paste)}${item.text ? plain(state.paste) : ''}${WAND}</div>`);
       }
-      // A menu hangs on its button, so it comes after everything else.
       this.above(state);
       const small = width < 500;
       if (edit) return this.put('foot', '<span><kbd>Esc</kbd> Cancel</span><span><kbd>⌘S</kbd> Save changes</span><span><kbd>⌘Z</kbd> Undo</span><span><kbd>⇧⌘Z</kbd> Redo</span>');
@@ -209,7 +194,6 @@ window.CFWindow = (() => {
         ${side ? '<span><kbd>⌫</kbd> Delete</span>' : ''}<span class="cf-count">${seen.length} ${seen.length === 1 ? 'item' : 'items'}</span>${small ? '' : '<span><kbd>⌘.</kbd> More</span>'}`);
     }
 
-    // The menus of the Mac and the sheet with the result lie above the window, and a menu may hang over its edge.
     above({ menu, sheet, width, height }) {
       const { layer } = this, small = width < 500;
       layer.classList.toggle('narrow', small);
@@ -232,7 +216,6 @@ window.CFWindow = (() => {
       this.root.classList.toggle('behind', !!sheet);
       if (!sheet) { this.was.sheet = null; return; }
       if (this.sheet.dataset.of !== String(sheet)) this.sheet.dataset.of = sheet;
-      // Replace item… asks in the same window before it changes the item.
       const ask = sheet === 'ask';
       this.put('sheet', `<div class="cf-sheet-head"><i${ask ? ' class="ask"' : ''}>${icon(ask ? 'warn' : 'wand')}</i><b>${ask ? 'Replace stored item?' : 'JSON pretty-print'}</b>${icon('x')}</div>
         <div class="cf-sheet-body"><small>Original · Text</small><pre class="cf-code">${ink(ITEMS.json.text.replace('"retry":', '"retry":\n'), false)}</pre><small>Result · Plain text</small>
@@ -240,7 +223,6 @@ window.CFWindow = (() => {
         <div class="cf-sheet-foot">${ask ? '<span class="cf-btn">Back</span><span class="cf-btn cf-red">Replace stored item</span>' : '<u>Other transforms…</u><span class="cf-btn">Cancel</span><span class="cf-btn">Replace item…</span><span class="cf-btn main">Paste result</span>'}</div>`);
     }
 
-    // The editor stands where the preview was. edit: the text, and the word in it (at, end) that is marked or typed anew
     editor(name, { text, at, end, word, marked, changed }) {
       const here = text.slice(0, at), after = text.slice(end), tool = (inside, extra = '') => `<span class="cf-ed ${extra}">${inside}</span>`;
       return `<div class="cf-head">${name}<em>Editing</em></div>
@@ -283,7 +265,6 @@ window.CFWindow = (() => {
         } else if (from !== to && Math.abs(from - to) < 700) el.animate([{ transform: `translateY(${from - to}px)` }, { transform: 'none' }], calm);
       }
     }
-    // The row that is over goes like the last of the ice.
     melt(el, top) {
       Object.assign(el.style, { position: 'absolute', left: 0, right: 0, top: top + 'px', zIndex: 2 });
       this.list.append(el);

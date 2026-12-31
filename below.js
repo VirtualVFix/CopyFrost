@@ -1,7 +1,5 @@
 // Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
-// "What else it does": the groups open one at a time, their choices are tabs, and one window shows what is chosen.
-// The list, the sentences and the pictures are in the page. Nothing changes until the visitor picks something.
 (() => {
   'use strict';
   const show = document.querySelector('.show');
@@ -9,7 +7,6 @@
   const make = (tag, props = {}, ...inside) => { const node = Object.assign(document.createElement(tag), props); node.append(...inside); return node; };
   const groups = [...show.querySelectorAll('.group')].map(box => ({ box, list: box.querySelector('ul'), now: 0 }));
 
-  // The window, made from the first picture
   const first = groups[0].box.querySelector('figure'), caption = first.querySelector('figcaption');
   const pane = make('div', { className: 'pane' }, first.querySelector('img'));
   const view = make('figure', { className: 'view', id: 'window' });
@@ -17,13 +14,12 @@
   view.append(pane, caption);
   first.remove();
   show.append(view);
-  let front = pane.firstChild, open = groups[0], turn = 0;
+  let front = pane.firstChild, open = groups[0], turn = 0, side = 0;
   front.className = 'on';
-  const live = CFPlaying(pane);
+  const live = CFPlaying(pane), calm = matchMedia('(prefers-reduced-motion: reduce)');
 
   const near = item => { if (item) Object.assign(new Image(), { onerror: () => drop(item), src: item.dataset.src }); };
 
-  // The part a phone shows: what data-cut says, or the preview of the History window. A dialog stays whole.
   function dress(image, item) {
     const cut = item.dataset.cut || item.parentNode.dataset.cut;
     if (!cut && (image.naturalWidth || 1440) !== 1440) image.dataset.whole = '';
@@ -33,23 +29,24 @@
   }
 
   function draw() {
-    const item = open.items[open.now], mine = ++turn, { src } = item.dataset;
+    const item = open.items[open.now], mine = ++turn, { src } = item.dataset, way = side;
+    side = 0;
     caption.textContent = item.dataset.say || open.list.dataset.say;
     view.setAttribute('aria-labelledby', open.tabs[open.now].id);
     if (front.getAttribute('src') === src) return;
     near(open.items[open.now + 1]);
     live();
     const next = make('img', { decoding: 'async', src });
-    // The old picture stays until the new one can be shown.
     next.decode().catch(() => drop(item)).then(() => {
       if (mine !== turn) return;
       dress(next, item);
       const old = front, sweep = item.parentNode.dataset.sweep !== undefined && old.dataset.list === open.list.id;
       front = next;
       next.dataset.list = open.list.id;
+      if (way) { next.style.setProperty('--off', way * 44 + 'px'); old.style.setProperty('--off', way * -44 + 'px'); }
       pane.append(next);
       next.getBoundingClientRect();
-      // Light and Dark: the new look comes over the old one behind a line of light, as in the opening.
+      next.style.removeProperty('--off');
       pane.classList.toggle('sweep', sweep);
       next.className = 'on'; old.alt = '';
       if (!sweep) old.className = '';
@@ -66,7 +63,6 @@
     draw();
   }
 
-  // A choice whose picture isn't there goes, and with the last one its group.
   function drop(item) {
     const group = groups.find(one => one.items.includes(item));
     if (!group || !navigator.onLine || groups.length < 2) return;
@@ -96,7 +92,6 @@
     group.head.setAttribute('aria-controls', id);
     title.replaceChildren(group.head);
     group.list.id = id;
-    // One picture needs no choice.
     group.list.hidden = group.items.length < 2;
     group.list.setAttribute('role', 'tablist');
     group.list.setAttribute('aria-label', group.head.textContent);
@@ -106,11 +101,14 @@
       tab.setAttribute('aria-controls', 'window');
       item.setAttribute('role', 'presentation');
       item.replaceChildren(tab);
-      tab.addEventListener('click', () => pick(group, group.tabs.indexOf(tab)));
+      tab.addEventListener('click', event => { pick(group, group.tabs.indexOf(tab)); if (event.detail) soon(look); });
       for (const kind of ['pointerenter', 'focus']) tab.addEventListener(kind, () => near(item));
       return tab;
     });
-    group.head.addEventListener('click', () => { if (group !== open) unfold(group); });
+    group.head.addEventListener('click', event => {
+      if (group !== open) unfold(group); else if (!group.list.hidden) return;
+      if (event.detail) soon(group.list.hidden ? look : () => { if (getComputedStyle(view).position === 'sticky') reveal(); });
+    });
     for (const kind of ['pointerenter', 'focus']) group.head.addEventListener(kind, () => near(group.items[group.now]));
     group.list.addEventListener('keydown', event => {
       const last = group.tabs.length - 1, to = { ArrowRight: group.now === last ? 0 : group.now + 1, ArrowLeft: group.now ? group.now - 1 : last, Home: 0, End: last }[event.key];
@@ -119,10 +117,37 @@
       pick(group, to, true);
     });
   });
+  function beside(way) {
+    const i = open.now + way, group = open.items[i] ? open : groups[groups.indexOf(open) + way];
+    return group && [group, group === open ? i : way > 0 ? 0 : group.items.length - 1];
+  }
+  window.CFSwipe?.(show, {
+    pull(px, held) { pane.classList.toggle('held', held); pane.style.setProperty('--off', Math.max(-60, Math.min(60, px * (beside(-Math.sign(px)) ? .3 : .08))).toFixed(1) + 'px'); },
+    go(way) {
+      const [group, i] = beside(way) || [];
+      if (!group) return;
+      side = way;
+      if (group === open) pick(group, i); else { group.now = i; unfold(group); }
+      near(beside(way)?.[0].items[beside(way)[1]]);
+      soon(reveal);
+    },
+  });
+  const go = by => { if (Math.abs(by) > 1) scrollBy({ top: by, behavior: calm.matches ? 'instant' : 'smooth' }); };
+  function reveal() {
+    if (getComputedStyle(view).position !== 'sticky') return look();
+    const frame = view.getBoundingClientRect(), head = open.head.getBoundingClientRect(), tab = open.list.hidden ? head : open.tabs[open.now].getBoundingClientRect();
+    const roof = (frame.left < head.right ? frame.bottom : 0) + 6, floor = innerHeight - 62;
+    go(Math.max(Math.min(0, head.top - roof), tab.bottom - floor));
+  }
+  function look() {
+    const { top, bottom, height } = view.getBoundingClientRect();
+    if ((Math.min(bottom, innerHeight) - Math.max(top, 0)) / height < .97) go(top - Math.max(14, (innerHeight - height) / 2));
+  }
+  const soon = act => requestAnimationFrame(() => requestAnimationFrame(act));
+
   dress(front, groups[0].items[0]);
-  for (const group of groups) { pick(group, 0); CFFrost(group.tabs); }
+  for (const group of groups) pick(group, 0);
   unfold(groups[0]);
-  // data-new: a picture that may not be there yet. The page asks for it before the visitor arrives.
   new IntersectionObserver((seen, watch) => {
     if (!seen.some(one => one.isIntersecting)) return;
     watch.disconnect();
