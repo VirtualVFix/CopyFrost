@@ -112,7 +112,7 @@ const CFIce = (() => {
 const CFTrail = (way, kind = 'snow') => {
   const { clamp, ease, wave, sheet, print, grain, glow } = CFSnow, fire = kind === 'fire', ice = kind === 'ice' && CFIce;
   // What lies on the ice: a little snow (dust.js) or water (water.js). It moves on when she sleeps, so it asks for pictures of its own then.
-  const over = ice && window.CFOver?.();
+  const over = ice ? window.CFOver?.() : null;
   const UP = 34, DOWN = ice ? 20 : 14, SIDE = 18, LIFE = fire || ice ? 3 : .25; // the canvas reaches so far over the line, under it and past its ends
   const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d'), light = document.createElement('canvas');
   canvas.className = 'trail'; canvas.style.height = UP + DOWN + 'px'; canvas.setAttribute('aria-hidden', 'true'); way.prepend(canvas); way.classList.add('tread');
