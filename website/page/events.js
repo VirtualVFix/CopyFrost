@@ -10,8 +10,8 @@ window.CFEvents = (() => {
     { name: 'Christmas', from: '12-20', to: '01-07', style: 'snow' },
   ];
   // line: what the small fox walks on, in the tour and on the rows of "How long a copy stays on ice", one of LINES.
-  // over: what lies on the ice: a little snow (dust.js) or water (water.js). A script that only some of them need has their names as
-  // data-only in index.html.
+  // over: what lies on the ice: a little snow (dust.js) or water (water.js). A script that only some styles need has their
+  // names as data-only in index.html.
   const STYLES = {
     ice: { line: 'ice' },
     snow: { line: 'snow' },

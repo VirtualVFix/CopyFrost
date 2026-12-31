@@ -149,6 +149,7 @@ class SiteTests(unittest.TestCase):
         page = '<script type="text/plain" data-for="a" %s data-src="snow.js"></script><script type="text/plain" data-for="a" data-only="ice" data-src="ice.js"></script>'
         for both in ("", 'data-only="ice"'):
             self.finds("zipped code", page % both)
+        self.finds("in the style wet", page.replace('data-only="ice"', 'data-only="ice wet"') % 'data-only="snow wet"')
         self.write(page % 'data-only="snow"')
         self.assertEqual(site_tool.check_site(self.site), [])
 
