@@ -67,11 +67,12 @@ const CFWater = (() => {
 window.CFOver = () => {
   const { clamp } = CFSnow, { pool, spray, coat, light } = CFWater, FALL = 26, DEEP = 4.3;
   // tips: the ends of the icicles, each with the drop that grows on it. runs: the water on its way down there. next: until the next one starts.
-  let blocks = [], pools = [], tips = [], runs = [], next = 1, last = {}, licked = 0; const drops = spray(), fur = coat(drops);
+  let blocks = [], pools = [], tips = [], runs = [], next = 1, last = {}, licked = 0, at = 0, turn = 1; // at, turn: her row, and where she looks
+  const drops = spray(), fur = coat(drops);
   const under = (row, x) => pools[row]?.find(one => one.holds(x));
   const splash = (row, x, v, force, high) => {
     const it = under(row, x), { y, x0, e } = blocks[row]; if (x < x0 + 3 || x > e - 3) return;
-    if (it) { it.hit(x, force); drops.burst(x, y - 1, v, force * 4.2, high, y); fur.soak(force * .05); } else drops.burst(x, y, v, force * 1.1, high * .55, y);
+    if (it) { it.hit(x, force); drops.burst(x, y - 1, v, force * 4.2, high, y); fur.soak(force * .05); } else drops.burst(x, y, v, .5 + force * 2.4, high * .7, y);
   };
   // A drop has come down: in a puddle it makes a ring, on the ice it breaks, and beside it it falls on.
   function ends(d) {
@@ -79,8 +80,9 @@ window.CFOver = () => {
     const it = under(row, d.x); if (it) it.hit(d.x, d.falls ? .5 : .1); if (d.falls) drops.burst(d.x, blocks[row].y - 1, 0, 3, 46, blocks[row].y); return true;
   }
   return {
-    // The water moves on when she sleeps. What she likes to do in it (the acts are below), and what she does before anything else
-    flows: true, likes: ['paddle', 'plop', 'fuss', 'drink'], wants: rested => rested > .5 && fur.wet > .42 ? 'dry' : '',
+    // The water moves on when she sleeps. likes: what she may do where she stands (the acts are below): she plays only in a puddle, and next to one
+    // she drinks. wants: what she does before anything else
+    flows: true, likes: x => x === undefined ? ['paddle', 'plop', 'fuss', 'drink'] : [...under(at, x) ? ['paddle', 'plop', 'plop'] : [], 'fuss', ...under(at, x + turn * 21) ? ['drink', 'drink'] : []], wants: rested => rested > .5 && fur.wet > .42 ? 'dry' : '',
     // All ice is wet now. The youngest has nearly gone, and the oldest only begins to melt.
     ice: age => ({ age: .06 + age * .38, wet: true, pools: [] }),
     lay(list) {
@@ -110,11 +112,11 @@ window.CFOver = () => {
     kick(row, x, v, many) { splash(row, x, v * .8, Math.min(1.4, many * .5), 40 + Math.abs(v) * .25); },
     // Told in each picture where she touches the ground, and what she does there (pup.js). x: where she is.
     feel(row, touches, dt, how, x) {
-      const block = blocks[row]; if (!block || !dt) return; const { fresh, speed, tongue, dir } = how, fast = Math.abs(speed);
+      const block = blocks[row]; at = row; turn = how.dir; if (!block || !dt) return; const { fresh, speed, tongue, dir } = how, fast = Math.abs(speed);
       // Two paws or more at once: she has jumped.
-      for (const [at] of fresh) splash(row, at, -speed * .25, clamp(.16 + fast / 420 + (fresh.length > 2) * .55, 0, 1.3), 34 + fast * .22 + (fresh.length > 2) * 46);
+      for (const [paw] of fresh) splash(row, paw, -speed * .25, clamp(.16 + fast / 420 + (fresh.length > 2) * .55, 0, 1.3), 34 + fast * .22 + (fresh.length > 2) * 46);
       // Where she slides through a puddle, she pushes a wave along.
-      for (const [at, , id] of touches) { const slip = id in last ? at - last[id] : 0, it = under(row, at); if (it && Math.abs(slip) > 45 * dt && Math.abs(slip) < 30) { it.hit(at + Math.sign(slip) * 4, .1 + fast * dt * .02, Math.random() < dt * 9); drops.burst(at + Math.sign(slip) * 6, block.y - 1, speed * .7, fast * dt * .13, 26 + fast * .2, block.y); fur.soak(dt * .12); } } last = Object.fromEntries(touches.map(([at, , id]) => [id, at]));
+      for (const [paw, , id] of touches) { const slip = id in last ? paw - last[id] : 0, it = under(row, paw); if (it && Math.abs(slip) > 45 * dt && Math.abs(slip) < 30) { it.hit(paw + Math.sign(slip) * 4, .1 + fast * dt * .02, Math.random() < dt * 9); drops.burst(paw + Math.sign(slip) * 6, block.y - 1, speed * .7, fast * dt * .13, 26 + fast * .2, block.y); fur.soak(dt * .12); } } last = Object.fromEntries(touches.map(([paw, , id]) => [id, paw]));
       if (touches[0]?.[2] === 'all' && under(row, x)) fur.soak(dt * .2);
       // She drinks.
       if (tongue && touches[0] && (licked -= dt) < 0) { licked = .28; under(row, x + dir * 21)?.hit(x + dir * 21, .22); }

@@ -330,7 +330,7 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
       if (act.t >= seconds) { if (hop) ice ? trail.land(x) : puff(); act.t = 0; if (++act.i >= act.list.length) { const { then } = act; dir = act.dir; act = null; then?.(); } }
     } else {
       speed = 0; rested += dt;
-      const wish = !weary && trail?.wants?.(rested), idle = [...trail?.likes || [], 'mirror', 'loose', 'lick'];
+      const wish = !weary && trail?.wants?.(rested), idle = [...trail?.likes?.(x) || [], 'mirror', 'loose', 'lick'];
       if (wish) start(wish); else if (ice && !weary && (bored += dt) > 4 && (playing ? !close : drowsy > 2 && drowsy < 4)) { bored = -6 * Math.random(); start(idle[Math.floor(Math.random() * idle.length)]); }
       if (playing && !found) { pose = rested > 2.6 ? POSES.gaze : POSES.watch; if (close) look = 1; }
       else {

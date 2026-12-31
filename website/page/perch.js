@@ -17,7 +17,7 @@ const CFPerch = (() => {
   // high: how high she stands on the snow. at: where she was in the last frame.
   let here = false, going = false, busy = false, hot = false, climbs = false, next = '', left = 0, pause = 0, came = 0, bag = [], path = [], high = 0, at = 0, slept = 0, told = 0;
   // A little snow and water have things of their own to do (dust.js, water.js).
-  const own = window.CFOver?.().likes || [], alone = () => snow() ? [...new Set(['pace', own[0], 'romp', own[1], 'bounce', ...own, 'roll', ...ALONE])].filter(Boolean) : [...ALONE];
+  const own = window.CFOver?.().likes() || [], alone = () => snow() ? [...new Set(['pace', own[0], 'romp', own[1], 'bounce', ...own, 'roll', ...ALONE])].filter(Boolean) : [...ALONE];
   const pup = CFPup(way, { guide(dt) {
     if (here && !climbs && path.length) { if (!pup.moving) pup.go(middle() + path.shift() * Math.max(5, button.offsetWidth / 2 - 15)); return; }
     if (!pup.moving) pup.hurry(false);

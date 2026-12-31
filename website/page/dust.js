@@ -37,7 +37,7 @@ window.CFOver = () => {
 
   return {
     // What she likes to do in it (the acts are below), and what she does before anything else
-    likes: ['catch', 'sneeze', 'sweep'], wants: rested => rested > .4 && coat > .6 ? 'dust' : '', ice: () => ({}),
+    likes: () => ['catch', 'sneeze', 'sweep'], wants: rested => rested > .4 && coat > .6 ? 'dust' : '', ice: () => ({}),
     lay(list, w, h, fine, left, top) {
       [blocks, W, H, sharp, ox, oy] = [list, w, h, fine, left, top]; hollow = null; heaps = []; flakes = [];
       snow = sheet(W, H, sharp, c => { c.translate(ox, oy); for (const block of blocks) lay(c, block); }); work = sheet(W, H, sharp, () => {});

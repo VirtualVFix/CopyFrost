@@ -194,7 +194,7 @@ const CFTrail = (way, kind = 'snow') => {
   const burst = (x, many) => { if (fire) for (let i = 0; i < many; i++) sparks.push({ x: x + (Math.random() - .5) * 12, y: -2 - Math.random() * 8, vx: (Math.random() - .6) * 22, vy: -14 - Math.random() * 26, r: .6 + Math.random() * .8, t: 0, long: .7 + Math.random() * .9 }); };
   const alone = over?.flows && ice.alone(canvas, dt => { if (over.tick(dt)) draw(); });
   return {
-    measure, get likes() { return over?.likes; }, wants: rested => over?.wants(rested),
+    measure, likes: x => over?.likes(x + SIDE), wants: rested => over?.wants(rested),
     feel(touches, dt, how) { if (!over) return; over.feel(0, touches.map(([x, ...more]) => [x + SIDE, ...more]), dt, how, fox + SIDE); return true; },
     // reach: how far the steps go. While she plays with the pointer she is somewhere else.
     tick(dt, reach, asleep, x) {

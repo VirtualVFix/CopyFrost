@@ -61,7 +61,7 @@
   const covered = (mark, dt) => { if (mark.n > count - KEEP) return false; left = 1; return (mark.gone = (mark.gone || 0) + dt / 1.5) >= 1; };
   const alone = over?.flows && ice.alone(canvas, dt => { if (over.tick(dt)) draw(); });
   const snowfield = {
-    get likes() { return over?.likes; }, wants: rested => over?.wants(rested),
+    likes: x => over?.likes(x), wants: rested => over?.wants(rested),
     feel(touches, dt, how) { if (!over) return; over.feel(row, touches, dt, how, pup.x); return true; },
     tick(dt, reach, asleep) {
       if (over?.tick(dt)) left = 1; alone?.(asleep);
