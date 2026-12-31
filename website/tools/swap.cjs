@@ -448,12 +448,12 @@ async function run(browser, size, what) {
       // From the end of the tour to the next section and back, some points at a time. All that says Top is looked at in each frame.
       const ways = await page.evaluate(async () => {
         const all = [], begin = scrollY, frame = () => new Promise(requestAnimationFrame), seen = el => el?.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && el.getBoundingClientRect(), one = name => document.querySelector(name), mid = b => b && Math.round(b.top + b.height / 2);
-        const look = way => all.push({ way, far: Math.round(scrollY - begin), free: Math.round(innerHeight - one('.line').getBoundingClientRect().bottom), word: mid(seen(one('.to-up'))), down: mid(seen(one('.to-down'))), button: mid(seen(one('.to-top'))), fox: !!seen(one('.perch:not(.free) .pup')) });
+        const look = way => all.push({ way, far: Math.round(scrollY - begin), free: Math.round(innerHeight - one('.line').getBoundingClientRect().bottom), word: mid(seen(one('.to-up'))), down: mid(seen(one('.to-down'))), button: mid(seen(one('.to-top'))), fox: !!seen(one('.perch:not(.free) .pup')), tops: ['.to-up', '.to-top'].filter(name => seen(one(name)) && getComputedStyle(one(name)).opacity > .5).length });
         for (const way of ['down', 'up']) { for (let i = 0; i < 90; i++) { scrollBy({ top: way === 'down' ? 9 : -9, behavior: 'instant' }); await frame(); await frame(); look(way); } await new Promise(done => setTimeout(done, 700)); look(way + ', at rest'); }
         return all;
       });
       const say = (one, what) => { if (one) bad(`${one.way}, ${one.far} px from the tour: ${what}`); }, corner = ways.find(one => one.way === 'down, at rest')?.button;
-      say(ways.find(one => one.down && Math.abs(one.word - one.down) > 3), "the word Top isn't beside Down"); say(ways.find(one => one.button && one.free < 34), 'the button Top lies on the line'); say(ways.find(one => one.button && Math.abs(one.button - corner) > 2), "the button Top isn't in its corner");
+      say(ways.find(one => one.down && Math.abs(one.word - one.down) > 3), "the word Top isn't beside Down"); say(ways.find(one => one.button && one.free < 34), 'the button Top lies on the line'); say(ways.find(one => one.tops > 1), 'Top stands there twice'); say(ways.find(one => one.button && Math.abs(one.button - corner) > 2), "the button Top isn't in its corner");
       // It needs a moment to come, and by then the line is far up.
       say(ways.find(one => one.way === 'down' && one.free > 250 && !one.button), "the corner is free, but there's no Top"); say(ways.find(one => one.fox && !one.button), 'the fox stands there without the button');
       if (!ways.find(one => one.way === 'up, at rest').word) bad('back in the tour there is no Top');

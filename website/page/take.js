@@ -924,8 +924,8 @@
     // The tour doesn't go on under a text that is being selected.
     document.addEventListener('selectionchange', () => { const text = getSelection(); if (going && !text.isCollapsed && take.contains(text.anchorNode)) { going = false; label(); } });
     addEventListener('gotop', event => { event.preventDefault(); flow.home(); });
-    // At the end of the line stand Top and Down, and they leave with it. Down skips the rest of the tour, Top does what the button in the
-    // corner does (top.js). That one doesn't move with the page, so it only comes when the line has left the lowest part of the window.
+    // At the end of the line stand Top and Down. Down skips the rest of the tour, Top does what the button in the corner does (top.js).
+    // That one doesn't move with the page, so it only comes when the line has left the lowest part of the window, and then the words go.
     const word = (className, textContent, title) => Object.assign(document.createElement('button'), { type: 'button', className, textContent, title });
     const top = word('to-up', 'Top', 'To the first screen'), down = word('to-down', 'Down', 'Skip the tour'), next = one('#more h2');
     const past = (place, head) => event => { if (event.metaKey || event.ctrlKey || event.shiftKey) return; event.preventDefault(); flow.skip(place); head.tabIndex = -1; head.focus({ preventScroll: true }); };

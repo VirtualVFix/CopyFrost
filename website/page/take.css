@@ -66,7 +66,7 @@ html:not(.moves) .with-moves,.moves .without{display:none}
 @media (hover:none),(pointer:coarse){.hint,.onward kbd{display:none!important}.moves .onward{width:104px}}
 
 /* The way back to the start, on every page. In the tour Top and Down are two words at the end of its line. */
-.to-top,.to-up,.to-down{position:absolute;right:var(--side);bottom:17px;display:flex;align-items:center;gap:7px;height:38px;padding:0 11px 0 10px;border:0;border-radius:9px;background:none;color:var(--haze);font:600 15px/1.1 Albert,system-ui,sans-serif;cursor:pointer;transition:background-color .2s}
+.to-top,.to-up,.to-down{position:absolute;right:var(--side);bottom:17px;display:flex;align-items:center;gap:7px;height:38px;padding:0 11px 0 10px;border:0;border-radius:9px;background:none;color:var(--haze);font:600 15px/1.1 Albert,system-ui,sans-serif;cursor:pointer;transition:opacity .3s,visibility .3s,background-color .2s}
 :is(.to-top,.to-up,.to-down)::before{content:"";width:7px;height:7px;margin-top:4px;border:solid currentColor;border-width:2px 0 0 2px;rotate:45deg}
 .to-down::before{margin-top:-4px;rotate:225deg}
 .to-up{right:calc(var(--side) + 82px)}
@@ -77,6 +77,8 @@ html:not(.moves) .with-moves,.moves .without{display:none}
 .to-top:hover{background:#2a5596;color:#fff}
 .to-top canvas{transition:opacity .8s}
 .lined .to-top{opacity:0;visibility:hidden;transition:none}
+/* Where the button stands in its corner, the two words at the line are gone. There is one Top at a time. */
+html:not(.lined) :is(.to-up,.to-down){opacity:0;visibility:hidden;transition-duration:.12s}
 h1:focus,.more h2:focus,main>section:focus,#support:focus{outline:none}
 #support{scroll-margin-top:28px}
 
