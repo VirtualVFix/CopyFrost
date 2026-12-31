@@ -14,6 +14,7 @@ docs/engineering/site.md explains the site and its rules.
 
 import base64
 import concurrent.futures
+from datetime import datetime, timezone
 import gzip
 from html import escape
 from html.parser import HTMLParser
@@ -34,17 +35,20 @@ BLOB = REPOSITORY + "/blob/main/"
 
 # Pages made from the documents
 
+# The document, the line under the head (search engines show it, too), and the title of the tab, which says what a stranger searches for
 PAGES = {
-    "tutorial.html": ("docs/release/docs/tutorial.md", "How to use CopyFrost, from the first start to your own shortcuts."),
-    "faq.html": ("docs/release/docs/faq.md", "Short answers to common questions about CopyFrost."),
-    "privacy.html": ("PRIVACY.md", "What CopyFrost keeps on your Mac, what it skips and for how long."),
+    "tutorial.html": ("docs/release/docs/tutorial.md", "How to open your clipboard history on a Mac, search it, paste without formatting and protect secrets, "
+                      "with CopyFrost step by step.", "How to use clipboard history on a Mac: tutorial"),
+    "faq.html": ("docs/release/docs/faq.md", "How to see the clipboard history on a Mac, whether a clipboard manager is safe for passwords, "
+                 "and what to do when CopyFrost doesn't do what you expect.", "Clipboard manager for Mac: questions and answers"),
+    "privacy.html": ("PRIVACY.md", "What CopyFrost keeps on your Mac, what it skips and for how long.", "Privacy policy"),
 }
 LINKS = {
     "tutorial.md": "tutorial.html", "faq.md": "faq.html", "PRIVACY.md": "privacy.html", "README.md": "index.html",
     "SUPPORT.md": "index.html#help", "building.md": BLOB + "docs/building.md",
     "local-history.md": BLOB + "docs/engineering/local-history.md",
 }
-KEYS = re.compile(r"[⌃⌥⇧⌘]+(?:Return|[A-Z0-9.↑↓⌫])|(?<![^ (|>*])[⌃⌥⇧⌘⌫↑↓](?=[ ,.)|<*]|$)")
+KEYS = re.compile(r"[⌃⌥⇧⌘]+(?:Return|Space|[A-Z0-9.↑↓⌫])|(?<![^ (|>*])[⌃⌥⇧⌘⌫↑↓](?=[ ,.)|<*]|$)")
 
 
 def anchor(text):
@@ -60,6 +64,11 @@ def link(target):
     return LINKS[name]
 
 
+def label(text):
+    # A visitor doesn't know the files behind the pages.
+    return text[:-3].capitalize() if text in LINKS else text
+
+
 def inline(text):
     parts = re.split(r"(`[^`]+`)", text)
     for number, part in enumerate(parts):
@@ -68,7 +77,7 @@ def inline(text):
             continue
         part = escape(part, quote=False)
         part = KEYS.sub(lambda match: "<kbd>%s</kbd>" % match.group(), part)
-        part = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", lambda match: '<a href="%s">%s</a>' % (link(match[2]), match[1]), part)
+        part = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", lambda match: '<a href="%s">%s</a>' % (link(match[2]), label(match[1])), part)
         parts[number] = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", part)
     return "".join(parts)
 
@@ -76,7 +85,9 @@ def inline(text):
 def table(lines):
     cells = [[cell.strip() for cell in line.strip().strip("|").split("|")] for line in lines]
     head = "".join('<th scope="col">%s</th>' % inline(cell) for cell in cells[0])
-    body = "".join("<tr>%s</tr>" % "".join("<td>%s</td>" % inline(cell) for cell in row) for row in cells[2:])
+    # A phone shows the cells of a wide table one below the other, so the short ones say what they are.
+    tell = ["" if i < 2 else ' data-head="%s"' % escape(cell) for i, cell in enumerate(cells[0])]
+    body = "".join("<tr>%s</tr>" % "".join("<td%s>%s</td>" % (tell[i], inline(cell)) for i, cell in enumerate(row)) for row in cells[2:])
     return '<div class="table"><table><thead><tr>%s</tr></thead><tbody>%s</tbody></table></div>' % (head, body)
 
 
@@ -154,7 +165,7 @@ def blocks(lines):
 
 def write_pages(site):
     template, missing = (site / "help.template.html").read_text("utf-8"), []
-    for name, (source, description) in PAGES.items():
+    for name, (source, description, page_title) in PAGES.items():
         text, folder = (ROOT / source).read_text("utf-8"), (ROOT / source).parent
         for _, target, _ in PICTURE.findall(text):
             copy = site / target.replace("images/", "img/", 1)
@@ -167,7 +178,7 @@ def write_pages(site):
         title = title.removeprefix("CopyFrost ").capitalize()
         contents = "".join('<li class="level-%d"><a href="#%s">%s</a></li>' % entry for entry in headings if entry[0] == 2)
         page = template
-        for key, value in dict(title=title, description=description, name=name.removesuffix(".html"), body=body,
+        for key, value in dict(title=title, page_title=page_title, description=description, name=name.removesuffix(".html"), body=body,
                                contents="<ul>%s</ul>" % contents).items():
             page = page.replace("{{%s}}" % key, value)
         (site / name).write_text(page, "utf-8")
@@ -317,7 +328,9 @@ def check_target(tag, key, target, path, page, pages):
     if parts.scheme in ("data", "mailto"):
         return
     if parts.scheme or target.startswith("//"):
-        if tag not in ("a",) and not (tag in ("link", "meta") and key == "href"):
+        # The page for a wrong address is shown at every address, so it names its own files in full.
+        own = path.name == "404.html" and target.startswith(home(path.parent))
+        if tag not in ("a",) and not own and not (tag in ("link", "meta") and key == "href"):
             yield "loads %s" % target
         elif parts.hostname not in HOSTS:
             yield "leads to an unknown host: %s" % target
@@ -360,6 +373,15 @@ def reachable(site, pages):
     return found
 
 
+def travels(name, text):
+    """Code without its notes. They stay in the repository, so a visitor on a slow line doesn't load them."""
+    if name.endswith(".js"):
+        return re.sub(r"^[ \t]*//(?! Copyright| SPDX).*\n", "", text, flags=re.M)
+    if name.endswith(".css"):
+        return re.sub(r"^[ \t]*/\*(?! Copyright)(?:(?!\*/).)*\*/[ \t]*\n", "", text, flags=re.M | re.S)
+    return text
+
+
 def weigh(site, pages):
     found, files = [], reachable(site, pages)
     size = lambda path: path.stat().st_size / KILOBYTE
@@ -374,7 +396,7 @@ def weigh(site, pages):
     # Code counts as it travels: for one page, and zipped.
     for path, page in pages.items():
         code = {path for path in reachable(site, {path: page}) if path.suffix in (".css", ".js")}
-        total = sum(len(gzip.compress(file.read_bytes())) for file in code) / KILOBYTE
+        total = sum(len(gzip.compress(travels(file.name, file.read_text("utf-8")).encode())) for file in code) / KILOBYTE
         if total > LIMITS["code"]:
             found.append("%s loads %d KB of zipped code, the limit is %d" % (path.name, total, LIMITS["code"]))
     if sum(map(size, kind(".woff2"))) > LIMITS["fonts"]:
@@ -412,7 +434,7 @@ def link_preview(page, address, name):
     lines += ['<meta property="og:%s" content="%s">' % entry for entry in (
         ("type", "website"), ("site_name", "CopyFrost"), ("title", title), ("description", about),
         ("url", address + ("" if name == "index.html" else name)), ("image", address + "img/preview.jpg"),
-        ("image:width", "1200"), ("image:height", "630"), ("image:alt", "CopyFrost, a clipboard history for the Mac"))]
+        ("image:width", "1200"), ("image:height", "630"), ("image:alt", "CopyFrost, a clipboard manager for the Mac"))]
     return page.replace("</head>", "\n".join([*lines, '<meta name="twitter:card" content="summary_large_image">', "</head>"]), 1)
 
 
@@ -423,14 +445,31 @@ def named(path, text):
         quote + name + quote in text for quote in "'\"`" for name in {window, re.sub(r"(?<=-)\d+$", "", window)}))
 
 
+def sitemap(files, out, address, today):
+    """The list of the webpages for search engines. A page that is the same as in OUT keeps the date it has there."""
+    old = out / "sitemap.xml"
+    dates = dict(re.findall("<loc>(.*?)</loc><lastmod>(.*?)</lastmod>", old.read_text("utf-8"))) if old.is_file() else {}
+    lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
+    for name in ("index.html", *PAGES):
+        if name in files:
+            page = address + ("" if name == "index.html" else name)
+            same = (out / name).is_file() and (out / name).read_bytes() == files[name]
+            lines.append("<url><loc>%s</loc><lastmod>%s</lastmod></url>" % (page, dates.get(page, today) if same else today))
+    return "\n".join([*lines, "</urlset>", ""]).encode()
+
+
+def home(out):
+    domain = out / "CNAME"
+    return "https://%s/" % domain.read_text("utf-8").strip() if domain.is_file() else ADDRESS
+
+
 def publish(site, out):
     found = check_site(site)
     if found:
         raise SystemExit("Fix these first:\n  " + "\n  ".join(found))
     if not (out / ".git").exists() and out.exists() and any(out.iterdir()):
         raise SystemExit("OUT must be empty or a worktree")
-    domain = out / "CNAME"
-    address = "https://%s/" % domain.read_text("utf-8").strip() if domain.is_file() else ADDRESS
+    domain, address = out / "CNAME", home(out)
     files = {".nojekyll": b"", "LICENSE": (ROOT / "LICENSE").read_bytes()}
     if domain.is_file():
         files["CNAME"] = domain.read_bytes()
@@ -440,7 +479,7 @@ def publish(site, out):
         text = path.read_text("utf-8").replace(SHARED, "media/").replace("{{address}}", address)
         if path.suffix == ".html" and ".template." not in path.name:
             text = link_preview(text, address, path.name)
-        files[path.name.replace(".template.", ".")] = text.encode()
+        files[path.name.replace(".template.", ".")] = travels(path.name, text).encode()
     for folder in ("img", "fonts"):
         for path in sorted((site / folder).rglob("*")):
             if path.is_file() and not path.name.startswith("."):
@@ -449,6 +488,7 @@ def publish(site, out):
     for path in sorted(shared.rglob("*")):
         if path.is_file() and named(path, words):
             files["media/" + path.relative_to(shared).as_posix()] = path.read_bytes()
+    files["sitemap.xml"] = sitemap(files, out, address, datetime.now(timezone.utc).date().isoformat())
     for path in out.rglob("*"):
         name = path.relative_to(out).as_posix()
         if path.is_file() and name.split("/")[0] != ".git" and name not in files:

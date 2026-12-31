@@ -11,160 +11,117 @@
   const smooth = (a, b, value) => { const t = clamp((value - a) / (b - a)); return t * t * (3 - 2 * t); };
   const mix = (a, b, t) => a + (b - a) * t;
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), root = document.documentElement;
-  // How the visitor moves on the simple page. The first movement from the top starts the tour, as it does in the tour itself (flow.js).
-  // SOON: if the tour comes later than that many ms after a scroll, the visitor is reading, and it waits. After a press on Play the
-  // tour (data-play, set in index.html) it plays however late it comes, if the first scene is still the one that is seen.
-  const PAUSE = 200, SOON = 2000;
-  let moves = 0, moved = -1e4, finger = false, starts = false;
-  // To the scene beside this one, with an arrow key or a swipe. On the simple page the scenes stand one below the other.
-  let step = (way, softly) => { if (seen() < scenery.length) scenery[seen() + way]?.scrollIntoView({ block: 'start', behavior: softly && !calm.matches ? 'smooth' : 'instant' }); };
+  // ?simple in the address: the page stays as a slow line shows it, with slides. ?simple=10: for ten seconds.
+  const asked = new URLSearchParams(location.search), held = asked.get('simple');
+  // The page is the tour, or the scenes stand one below the other (reduced motion, or a script is missing).
+  const touring = () => root.classList.contains('moves');
+  // To the scene beside this one, with an arrow key or a swipe. This one is for scenes below each other.
+  let step = way => { if (seen() < scenery.length) scenery[seen() + way]?.scrollIntoView({ block: 'start', behavior: 'instant' }); };
   const none = () => {}, FERNS = '../shared/art/ice-bloom-dark.webp', UPRIGHT = matchMedia('(max-aspect-ratio:1079/1000)');
   const next = one('#more'), scenery = [one('#top'), ...all('.scenes>.scene')], opening = window.CFOpening?.();
+  // The film of the opening goes first. This ends when it doesn't need the line.
+  const free = () => Promise.resolve(opening?.free());
   calm.addEventListener('change', () => location.reload());
   stand();
   load();
 
-  // The page loads in steps, so a slow line never carries two of them at once: the first screen, the tour, and the opening until it
-  // plays without a stop. Then come the frost, the fox, the night, the ice and the large pictures of the setup. Whoever is in the
-  // tour already gets those pictures first.
+  // The page loads in steps, so a slow line never carries two of them at once. "Loading" in docs/engineering/site-style.md says why
+  // they come in this order. Whoever is in the tour gets the pictures of the setup earlier and the film of the opening last.
   async function load() {
     const idle = () => new Promise(done => window.requestIdleCallback ? requestIdleCallback(done, { timeout: 1500 }) : setTimeout(done, 200));
     // A part that doesn't load is left out. A fault in it is told, and the next part comes.
-    const part = (group, then = none) => CFLater.scripts(group).then(idle).then(() => true, none).then(here => here && then()).catch(error => setTimeout(() => { throw error; }));
-    await new Promise(done => document.readyState === 'complete' ? done() : addEventListener('load', done, { once: true }));
-    const tour = root.classList.contains('soon') ? await turn() : null;
-    if (opening && window.CFLater) await new Promise(done => opening.load(done));
-    if (tour?.runs()) await tour.setup();
+    const part = (group, then = none) => free().then(() => CFLater.scripts(group)).then(idle).then(() => true, none).then(here => here && then()).catch(error => setTimeout(() => { throw error; }));
+    const loaded = new Promise(done => document.readyState === 'complete' ? done() : addEventListener('load', done, { once: true }));
+    // All scripts have run then, so what follows the tour has its height.
+    await new Promise(done => document.readyState === 'complete' ? done() : addEventListener('DOMContentLoaded', done, { once: true }));
+    const tour = touring() ? begin() : null;
+    await loaded;
+    opening?.turn();
+    if (held !== null) await new Promise(done => { if (+held) setTimeout(done, held * 1000); });
+    if (tour) { await pictures(); tour.run(); }
+    if (window.CFLater) opening?.load();
+    await free();
+    if (tour?.seen()) await tour.setup();
     root.classList.add('frosted');
     if (!window.CFLater) return;
     await part('frost', () => { opening?.rime(CFRime(one('.pause'), FERNS)); tour?.frost(); });
     await part('fox', tour?.fox);
     if (tour) { await part('night', tour.night); await part('ice', tour.ice); await tour.setup(); }
     root.classList.add('loaded');
+    // Now the film loads for whoever is in the tour and may come back up. Below the tour nobody needs it.
+    if (opening) new IntersectionObserver(([{ intersectionRatio }], watch) => { if (intersectionRatio) { watch.disconnect(); opening.last(); } }).observe(one('.take'));
   }
 
-  // The simple page becomes the tour, at a quiet moment and at the scene that is seen. Nobody sees it on the first screen, which is
-  // the same in both, or below the tour. In a scene it's a soft change. Nothing moves to its new place (the class coming), or the
-  // words of all scenes would fade out on top of each other. If something of the tour is missing, the simple page stays.
-  async function turn() {
+  // The tour begins as slides, at the scene that is seen. If something of it is missing, the page stays early, and index.html
+  // puts the scenes below each other.
+  function begin() {
     try {
       if (!(window.CFOpening && window.CFWindow && window.CFMenu && window.CFFlow && window.CFLater)) throw null;
-      await pictures();
-      await quiet();
-      let tour;
-      const take = one('.take'), i = seen(), change = () => {
-        const from = next.getBoundingClientRect().top;
-        root.style.overflowAnchor = 'none';
-        root.classList.add('coming'); root.classList.replace('soon', 'moves');
-        if (i === scenery.length) scrollTo({ top: scrollY + next.getBoundingClientRect().top - from, behavior: 'instant' });
-        tour = stage(i, i === 1 && !!root.dataset.play || starts && moves === 1 && performance.now() - moved < SOON);
-        root.style.overflowAnchor = ''; remember();
-        requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('coming')));
-      };
-      if (scrollY < 2 || take.getBoundingClientRect().bottom < 0) change(); else await softly(change);
-      return tour;
+      const { from, play, times, since } = root.dataset;
+      // Play was pressed before the tour was here, or the visitor has made the first movement from the top (index.html counts).
+      const plays = !(times > 1) && (!!play || times === '1' && !from);
+      // Whoever has read a scene already, or has stopped it (since is 0 then), goes on seeing its end.
+      return stage(plays, !plays && performance.now() - since > 1200, since === '0');
     } catch (error) {
-      root.classList.remove('soon', 'moves', 'coming');
-      // The simple page stays, so it gets its full pictures.
-      for (const picture of all('.still img')) picture.src = picture.dataset.src;
+      root.classList.replace('posing', 'early');
       if (error) setTimeout(() => { throw error; });
     }
   }
-  // One picture of the page turns into the next.
-  async function softly(change) {
-    if (calm.matches) change();
-    else if (document.startViewTransition) {
-      const fade = document.startViewTransition(change), over = () => setTimeout(() => { removeEventListener('pointerdown', end, true); removeEventListener('click', press, true); }, 300);
-      // While it fades, a press meets only the picture of the page. So the fade ends with it, and the press goes to what is there.
-      const end = event => { if (event.target === root) fade.skipTransition(); };
-      const press = event => { if (event.target !== root) return; const { clientX, clientY } = event; requestAnimationFrame(() => document.elementFromPoint(clientX, clientY)?.closest('a,button,summary,label')?.click()); };
-      addEventListener('pointerdown', end, true); addEventListener('click', press, true); fade.finished.then(over, over);
-      await fade.updateCallbackDone;
-    }
-    else { change(); one('.take').animate([{ opacity: 0 }, { opacity: 1 }], 450); }
-  }
-  // What the tour begins with: the small pictures in the rows of the window, and the big fox. The pictures of the simple page that
-  // the visitor waits for go first.
+  // What the tour needs to move: the small pictures in the rows of the window, and the big fox.
   function pictures() {
     const fur = one('.fox image'), rows = new Set(['img/aurora.svg', ...Object.values(CFWindow.ITEMS).map(item => item.picture).filter(Boolean)]);
     const skin = () => new Promise(done => { fur.addEventListener('load', done); fur.addEventListener('error', done); fur.setAttribute('href', fur.dataset.src); });
     const left = [...[...rows].map(src => () => Object.assign(new Image(), { src }).decode().catch(none)), skin];
-    const wanted = () => Promise.all(all('.still img').filter(({ src, dataset }) => !dataset.here && !src.startsWith('data:')).map(image => image.decode().catch(none)));
-    const lane = async () => { while (left.length) { await wanted(); await left.shift()?.(); } };
+    const lane = async () => { while (left.length) await left.shift()(); };
     return Promise.all([lane(), lane(), lane()]);
   }
 
-  // On the simple page the scenes stand one below the other, and the arrow keys go from one to the next. It's also the page of those
-  // who don't want motion.
+  // The place after a reload and after a turn of the phone, swipes, and the arrow keys for scenes that stand one below the other.
   function stand() {
     const take = one('.take');
-    let resting = 0, rested = 0, under = false;
+    let resting = 0;
     // A reload leads back to where the visitor was: in the tour by the address, everywhere else by what remember() has kept. All
     // scripts have run then, so the parts of the page have their height. The fonts may change it once more.
-    let touched = false;
+    let touched = !!root.dataset.moved, left = null;
     for (const sign of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(sign, () => { touched = true; }, { once: true, passive: true, capture: true });
     addEventListener('DOMContentLoaded', () => {
-      const { at, by } = history.state || {}, mark = at && document.getElementById(at), named = document.getElementById(location.hash.slice(1));
-      const back = () => { if (!touched) scrollTo({ top: scrollY + mark.getBoundingClientRect().top + by, behavior: 'instant' }); };
-      // from: the scene that the address named when the page opened. Until now the visitor may have moved already.
-      starts = !root.dataset.from && !mark; moves = +(scrollY > 24); rested = scrollY;
-      if (scrollY < 2 && !calm.matches) {
-        if (mark) { back(); document.fonts?.ready.then(back); addEventListener('load', back, { once: true }); }
-        else named?.scrollIntoView({ block: 'start', behavior: 'instant' });
-      }
+      const { by = 0 } = history.state || {}, mark = CFPlace.find(history.state || {}), named = document.getElementById(location.hash.slice(1));
+      const back = () => { if (!touched) { scrollTo({ top: scrollY + mark.getBoundingClientRect().top + by, behavior: 'instant' }); left = scrollY; } };
+      if (calm.matches) return;
+      if (mark && (scrollY < 2 || !take.contains(mark))) { back(); document.fonts?.ready.then(back); addEventListener('load', back, { once: true }); }
+      else if (scrollY < 2) named?.scrollIntoView({ block: 'start', behavior: 'instant' });
     }, { once: true });
-    addEventListener('scroll', () => {
-      moved = performance.now();
-      // When a font or a picture comes, the browser moves the page a little. That's not the visitor.
-      if (!under && Math.abs(scrollY - rested) > 24) { under = true; moves++; }
-      clearTimeout(resting); resting = setTimeout(() => { rested = scrollY; under = false; remember(); keep(); }, 300);
-    }, { passive: true });
+    // left: where the page was put. A scrollbar and a search in the page scroll without any other sign.
+    addEventListener('scroll', () => { if (left !== null && Math.abs(scrollY - left) > 100) touched = true; clearTimeout(resting); resting = setTimeout(() => { remember(); keep(); }, 300); }, { passive: true });
     // When a phone is turned or a window gets another width, what was in the middle stays there. Not every browser does that by
     // itself. Another height alone is the toolbar of a phone. In the tour the scene stays, see flow.js.
     let wide = root.clientWidth, kept = null;
     function keep() {
       // Pictures come and go, their frame stays.
       const middle = innerHeight / 2, at = document.elementFromPoint(wide / 2, middle)?.closest(':not(img,canvas,video)'), box = at?.getBoundingClientRect();
-      kept = scrollY > 2 && box?.height && !(root.classList.contains('moves') && take.contains(at)) ? { at, part: (middle - box.top) / box.height } : null;
+      kept = scrollY > 2 && box?.height && !(touring() && take.contains(at)) ? { at, part: (middle - box.top) / box.height } : null;
     }
     addEventListener('resize', () => {
       if (wide === (wide = root.clientWidth) || !kept) return;
       const box = kept.at.getBoundingClientRect();
       if (box.height) scrollTo({ top: scrollY + box.top + box.height * kept.part - innerHeight / 2, behavior: 'instant' });
     });
-    addEventListener('touchstart', () => { finger = true; }, { passive: true });
-    for (const end of ['touchend', 'touchcancel']) addEventListener(end, event => { finger = event.touches.length > 0; }, { passive: true });
-    addEventListener('keydown', event => {
-      if (root.classList.contains('moves')) return;
-      const way = arrow(event);
-      if (way && seen() < scenery.length) { event.preventDefault(); step(way); }
-      else if (event.key === ' ' && root.classList.contains('soon') && !seen() && plain(event) && !event.target.closest?.('a[href],button,summary')) {
-        event.preventDefault();
-        one('.tour').click();
-      }
-    });
-    // within: the simple page shows a scene of the tour, not what follows it.
-    new IntersectionObserver(([{ isIntersecting }]) => root.classList.toggle('within', isIntersecting), { rootMargin: '0px 0px -50% 0px' }).observe(take);
-    // On the simple page a soft way to the top would drive past all scenes.
-    addEventListener('gotop', event => { if (!root.classList.contains('moves')) { event.preventDefault(); softly(() => scrollTo({ top: 0, behavior: 'instant' })); } });
+    addEventListener('keydown', event => { const way = !touring() && arrow(event); if (way && seen() < scenery.length) { event.preventDefault(); step(way); } });
+    // A soft way to the top would drive past all scenes.
+    addEventListener('gotop', event => { if (!touring()) { event.preventDefault(); scrollTo({ top: 0, behavior: 'instant' }); } });
     // The words and the window go with the finger, the night and the big fox behind them stay. On the line a finger leads the small fox.
-    window.CFSwipe?.(take, { not: '.line', go: way => step(way, true), pull(px, held) {
+    window.CFSwipe?.(take, { not: '.line', go: way => step(way), pull(px, held) {
       take.classList.toggle('pulled', held); take.style.setProperty('--pull', clamp(px * (step.ends?.(px) ? .08 : .3), -80, 80).toFixed(1) + 'px');
     } });
   }
-  // Where the visitor is, for a reload: the scene on the simple page, or the part below the tour, and how far it has gone up.
+  // Where the visitor is, for a reload: a scene that isn't in the tour, and how far it has gone up, or a title below it.
   function remember() {
-    const below = next.getBoundingClientRect().top < innerHeight / 2, mark = below ? next : scrollY > 2 && !root.classList.contains('moves') ? scenery[seen()] : null;
-    const at = mark?.id, by = mark && -Math.round(mark.getBoundingClientRect().top), was = history.state;
-    if (at !== was?.at || by !== (was?.by ?? null)) try { history.replaceState(mark && { at, by }, ''); } catch { /* A browser may limit how often. */ }
+    const mark = scrollY > 2 && !touring() ? scenery[seen()] : null, was = history.state;
+    const now = next.getBoundingClientRect().top < innerHeight / 2 ? CFPlace.keep() : mark && { at: mark.id, by: -Math.round(mark.getBoundingClientRect().top) };
+    if (now?.at !== was?.at || now?.nth !== was?.nth || now?.by !== was?.by) try { history.replaceState(now || null, ''); } catch { /* A browser may limit how often. */ }
   }
-  // The scene that is seen on the simple page. One more stands for all that follows.
+  // The scene that is seen if they stand one below the other. One more stands for all that follows.
   const seen = () => one('.take').getBoundingClientRect().bottom < innerHeight / 2 ? scenery.length : Math.max(0, scenery.findLastIndex(place => place.getBoundingClientRect().top < innerHeight / 2));
-  // Nothing moves, no finger is down, no text is being selected, and somebody looks.
-  const quiet = () => new Promise(done => {
-    const look = () => !finger && performance.now() - moved > PAUSE && getSelection().isCollapsed && !document.hidden ? done() : setTimeout(look, 60);
-    look();
-  });
   // Keys belong to the thing that has the focus first.
   const plain = event => !(event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey);
   function arrow(event) {
@@ -172,8 +129,8 @@
     return way && plain(event) && !event.target.closest?.('input,select,textarea,[role=tab],[role=radio]') ? way : 0;
   }
 
-  // first: the scene it begins with. plays: from there it goes on by itself.
-  function stage(first, plays) {
+  // plays: it goes on by itself from the scene it begins with. over: that scene has been seen.
+  function stage(plays, over, halted) {
     const take = one('.take'), box = one('.stage'), win = one('.win'), glass = one('.glass'), room = one('.room'), sheets = one('.sheets');
     const part = name => one('.' + name, box), loop = one('#loop');
     const sky = part('sky'), fox = part('fox'), film = part('loop'), chart = part('chart'), cross = part('cross');
@@ -181,7 +138,7 @@
     const keys = part('keys'), file = part('icon'), fly = part('fly'), block = part('block'), rime = part('rime'), rim = one('.win>.rim');
     const mail = part('mail'), slip = part('slip'), layer = part('layer');
     const dark = new CFWindow.Pane(one('.face'), layer.firstElementChild);
-    const links = all('.line a'), line = one('.line'), onward = one('.onward');
+    const live = part('live'), links = all('.line a'), line = one('.line'), onward = one('.onward');
     let winter = { set: none };
 
     const IDS = ['top', 'kept', 'find', 'filter', 'paste', 'menu', 'screenshot', 'transform', 'edit', 'views', 'key', 'customize', 'enjoy'], LAST = IDS.length - 1;
@@ -210,13 +167,38 @@
       key: [[0, 0], [.9, .1], [1.6, .2], [1.8, .22], [5.2, .82], [5.5, .84], [6.1, .94], [7, 1]],
     };
     const SAVED = { screenshot: 6.2, edit: 5.4, key: .9 };
+
+    // Until everything is here the tour poses: the same scenes, words and seconds, but the stage shows slides. They are the scene
+    // itself, standing still: [from this second on, the second that is seen]. The last one is the picture the scene rests on.
+    const SLIDES = {
+      top: [[0, 0]], kept: [[0, 0], [1.6, 1.95], [2.7, 2.95], [3.8, 4.2], [4.9, 5]], find: [[0, 1.2], [1.6, 3], [4.2, 5.4]],
+      filter: [[0, 0], [1.6, 2.1], [3.4, 4.95], [5.3, 7.7]], paste: [[0, 1.55], [1.8, 3.1], [FLIP, 3.7], [4.6, 4.95], [5.4, 7]],
+      menu: [[0, 1.9], [2.3, 3.45], [3.6, 4.7], [5.4, 6.35], [6.6, 7.6]], screenshot: [[0, 1.95], [2.3, 3.7], [4.3, 5.1], [5.9, 6.85], [6.9, 7.6]],
+      transform: [[0, 1.35], [1.6, 2.8], [3.1, 4.8], [5, 6.4], [TIDY, 8.2]], edit: [[0, 1.4], [1.6, 2.6], [3.2, 5.38], [5.5, 6.8]],
+      views: VIEW_AT.map((from, i) => [from, [1.6, 3.4, 5, 7.4][i]]), key: [[0, .5], [.9, 1.9], [2.8, 4], [5.3, 7]],
+      customize: [[0, 1.8], [DONE_AT[0], 2.9], [3, 4.1], [4.2, 5.3], [5.4, 6.5], [6.6, 7.7], [DONE_AT[4], 8.9], [9, 10.1], [10.2, 11.2]],
+      enjoy: [[0, .5], [.9, 2.6], [2.8, 4.6]],
+      copied: [[0, 1.55], [1.8, 3.5], [4.6, 4.95], [5.4, 6.45], [6.6, 8.2]], // Paste with the switch off
+    };
+    let posing = true, slide = '';
+    const pose = id => { const list = SLIDES[id === 'paste' && turned === false ? 'copied' : id]; return (list.findLast(([from]) => clock >= from) || list[0])[1]; };
+    // One slide turns into the next: a copy of the last one fades over it, and what comes to a new place comes softly.
+    function dissolve(moved) {
+      for (const el of all('.gone', box)) el.remove();
+      const gone = live.cloneNode(true), over = () => gone.remove(), fade = { duration: 420, easing: 'ease-out' };
+      one('canvas', gone).getContext('2d').drawImage(block, 0, 0);
+      gone.classList.add('gone'); live.after(gone);
+      gone.animate([{ opacity: 1 }, { opacity: 0 }], fade).finished.then(over, over);
+      if (moved) live.animate([{ opacity: 0 }, { opacity: 1 }], fade);
+      pointer.animate([{ opacity: 0, offset: 0 }], fade);
+    }
     const along = (table, x) => { const i = table.findIndex(([at]) => at >= x); return i < 1 ? table[i ? table.length - 1 : 0][1] : mix(table[i - 1][1], table[i][1], (x - table[i - 1][0]) / (table[i][0] - table[i - 1][0])); };
     const pace = (id, c) => PACE[id] ? along(PACE[id], c) : 0;
 
     // Where the page rests for each scene. One more covers all that follows, so it can be scrolled freely.
     const stops = IDS.map((id, i) => {
       const stop = Object.assign(document.createElement('i'), { className: 'stop' });
-      scenes[i].style.setProperty('--i', i); stop.style.top = `calc(${i}*var(--d))`;
+      stop.style.top = `calc(${i}*var(--d))`;
       take.append(stop);
       return stop;
     });
@@ -228,22 +210,21 @@
     const steps = all('div', sheets).reverse(), hot = one('.hot', sheets), SHEET = { w: 894, h: 680, top: 45 };
     // Where the pointer goes in them: the tile Code, the switch, Continue. [left, top, width, height]
     const SPOTS = { tile: [27, 192, 119, 77], switch: [350, 224, 40, 25], next: [773, 638, 94, 29] };
-    // They are the heaviest part of the tour, so they come last, two at a time, or when the tour gets near them.
-    let fetched = null;
-    function fetchSetup() {
-      const left = steps.flatMap(step => all('img', step)), lane = async () => { while (left.length) { await CFLater.picture(left.shift(), 'low'); wake(); } };
-      return fetched ||= Promise.all([lane(), lane()]);
-    }
-    // The first step begins with the small picture of the simple page if the large one isn't here yet.
-    function sketch() {
-      const [sheet] = steps, large = one('img', sheet), small = one('#customize .still img').dataset.small;
-      if (!large.dataset.here && !sheet.dataset.drawn) Object.assign(new Image(), { fetchPriority: 'high', src: small }).decode().then(() => { sheet.style.background = `url(${small}) 0 0/100% 100%`; sheet.dataset.drawn = 'yes'; wake(); }, none);
-      CFLater.picture(large, 'high').then(wake);
-    }
+    // They are the heaviest part of the tour, so each of them comes twice, two at a time: a small one (img/still) when the tour gets
+    // near it, and the large one when the line is free, or after the small ones. dataset.here: which one is on the stage.
+    const views = steps.flatMap(step => all('img', step)), asking = {};
+    const lanes = async (images, get) => { const left = [...images], lane = async () => { while (left.length) await get(left.shift()); }; await Promise.all([lane(), lane()]); };
+    const small = image => {
+      if (image.dataset.here) return;
+      const src = 'img/still/' + image.dataset.src.split('/').pop();
+      return Object.assign(new Image(), { fetchPriority: 'high', src }).decode().then(() => { if (!image.dataset.here) { image.src = src; image.dataset.here = 'small'; wake(); } }, none);
+    };
+    const large = image => asking[image.dataset.src] ||= Object.assign(new Image(), { src: image.dataset.src }).decode().then(() => { image.src = image.dataset.src; }, none).then(() => { image.dataset.here = 'large'; wake(); });
+    const sketch = () => lanes(views, small), fetchSetup = () => lanes(views, image => free().then(() => large(image)));
     // Is a picture missing at this second? The second one of a step is needed only for what the click changes.
     function lacks(c) {
-      const i = Math.max(0, STEP_AT.findLastIndex(from => c >= from)), [large, after] = all('img', steps[i]);
-      return !(large.dataset.here || steps[i].dataset.drawn) || !!after && c >= DONE_AT[i] && !after.dataset.here;
+      const i = Math.max(0, STEP_AT.findLastIndex(from => c >= from)), [first, after] = all('img', steps[i]);
+      return !first.dataset.here || !!after && c >= DONE_AT[i] && !after.dataset.here;
     }
     one('.put', mail).textContent = CFWindow.ITEMS.team.text;
 
@@ -446,11 +427,12 @@
     const GLIDE = .85, GOING = .18;
     let ahead = 0, speaking = true;
     function wish(id, c) {
-      const fresh = id === 'kept' && came === 0, still = { film: 0, alpha: 1, frost: 1, fox: .34, close: 0, formed: 1, rim: 0, rime: 0, cold: .8, wave: 0, lift: 0 };
+      const fresh = id === 'kept' && came === 0 && !posing, path = way[fresh ? 'fresh' : id] || way.kept, still = { film: 0, alpha: 1, frost: 1, fox: .34, close: 0, formed: 1, rim: 0, rime: 0, cold: .8, wave: 0, lift: 0 };
       [still.left, still.top, still.right, still.foot] = frames[id];
       const last = Math.min(c, playing(id));
       const open = id === 'paste' ? smooth(1.65, 1.9, c) * (1 - smooth(PICK + .15, PICK + .35, c)) : 1;
-      Object.assign(still, camera(way[fresh ? 'fresh' : id] || way.kept, last), { time: scene * .5 + last * .11 });
+      // The camera of a slide stands still, too. It only goes nearer.
+      Object.assign(still, camera(path, posing && path.length === 2 ? path[1][0] : last), { time: scene * .5 + last * .11 });
       if (id === 'top') Object.assign(still, { film: 1, alpha: 0, frost: 0, fox: .95, close: 1, formed: 0, rim: 1, rime: .3, cold: 0 });
       if (fresh) Object.assign(still, { film: 1 - smooth(.3, 1.1, c), alpha: tall ? 1 : smooth(0, .4, c), frost: smooth(0, 1.4, c), fox: mix(.95, .35, smooth(1.4, 2.4, c)), close: 1 - smooth(1, 2.3, c),
         formed: clamp(c / 1.1), rim: (1 - smooth(1.4, 2.6, c)) * clamp(c / 1.1), rime: .3 * (1 - smooth(1.1, 1.9, c)), cold: smooth(0, 1, c) * .8, wave: clamp(c / 1.7) });
@@ -477,6 +459,7 @@
     const PLACE = ['x', 'y', 's', 'ry', 'rx', 'ox', 'oy'];
     // Is the window off the place of the words? What else the last scene had is gone after .3 seconds.
     function clear(alpha) {
+      if (posing) return since > .24;
       if (since < .32) return false;
       if (alpha < .06 || since > ahead + GLIDE + .1) return true;
       const a = win.getBoundingClientRect();
@@ -492,7 +475,7 @@
     const sheet = Object.assign(document.createElement('div'), { className: 'cf cm', hidden: true }), pointer = document.createElement('div');
     pointer.className = 'pointer'; pointer.innerHTML = CFWindow.icon('hand');
     cub.setAttribute('aria-label', 'The fox in the menu bar: menu of CopyFrost');
-    sheet.setAttribute('role', 'group'); sheet.setAttribute('aria-label', 'Menu of CopyFrost, drawn');
+    sheet.dataset.nosnippet = ''; sheet.setAttribute('role', 'group'); sheet.setAttribute('aria-label', 'Menu of CopyFrost, drawn');
     words.append(cub, sheet); take.append(pointer);
     let mine = false;
     const menu = new CFMenu(sheet, { say: text => { told.textContent = text; }, changed(closed) {
@@ -505,7 +488,7 @@
     const TRICKS = { kept: [2.95, 'sniff'], find: [1.45, 'listen'], filter: [4.3, 'sniff'], paste: [PICK + .2, 'hop'], menu: [3.6, 'nap'], screenshot: [4.4, 'flinch'], transform: [5.7, 'shake'], edit: [3, 'listen'], views: [2.3, 'glance'], key: [1.8, 'shiver'], customize: [2.6, 'stretch'], enjoy: [OPEN, 'joy'] };
     // The line she walks on. In the address: ?line=plain is the line of frost from before the fox came, ?line=fox the same
     // with her, and ?line=fire has steps of light. ?cursor=chase: she runs to the pointer instead of hunting it.
-    const asked = new URLSearchParams(location.search), track = ['plain', 'fox', 'fire'].includes(asked.get('line')) ? asked.get('line') : 'snow', temper = track === 'fire' || asked.get('cursor') === 'chase' ? 'chase' : 'hunt';
+    const track = ['plain', 'fox', 'fire'].includes(asked.get('line')) ? asked.get('line') : 'snow', temper = track === 'fire' || asked.get('cursor') === 'chase' ? 'chase' : 'hunt';
     // She comes when everything else is here. Until then the line is a plain one.
     let trail = null, pup = { el: document.createElement('i'), measure: none, show: none, play: none, lead: none, act: none, dive: none };
     function whelp() {
@@ -552,7 +535,9 @@
     const box2 = (el, x, y, w, opacity) => { el.style.opacity = opacity; el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; if (w) el.style.width = w.toFixed(1) + 'px'; };
 
     function paint(moves) {
-      const id = IDS[scene], s = state(id, clock), t = pace(id, clock), cam = shown = glide(id), hidden = cam.alpha < .02, [w, h] = tall && sizes[id] || sizes[s.view];
+      const id = IDS[scene], c = posing ? pose(id) : clock;
+      if (posing && slide !== (slide = [id, c, turned].join()) && moves) dissolve(spoken !== id);
+      const s = state(id, c), t = pace(id, c), cam = shown = posing ? wish(id, c) : glide(id), hidden = cam.alpha < .02, [w, h] = tall && sizes[id] || sizes[s.view];
 
       // Words and the line at the bottom
       if (spoken !== id) {
@@ -566,14 +551,14 @@
       if (!speaking && (id !== 'enjoy' || clock > OPEN - .3) && (!moves || clear(cam.alpha))) { speaking = true; scenes[scene].classList.add('here'); }
       label();
       for (const [list, now] of [['views', s.seen], ['customize', s.step]]) if (id === list) all(`#${list} .pick li`).forEach((li, i) => li.classList.toggle('now', i === now));
-      if (id === 'find') all('#find .caps kbd').forEach((key, i) => key.classList.toggle('lit', i < 3 ? clock >= .95 && clock < 1.4 : clock >= 4.3));
+      if (id === 'find') all('#find .caps kbd').forEach((key, i) => key.classList.toggle('lit', i < 3 ? c >= .95 && c < 1.4 : c >= 4.3));
 
       // The window. While nobody sees it, it can change without a move. It stays as it was while it goes, and until the old words are gone.
-      if (since >= ahead && wish(id, clock).alpha > 0 || !drawn) {
+      if (since >= ahead && wish(id, c).alpha > 0 || !drawn) {
         const show = { ...s, width: w, height: h }; for (const key of ['step', 'page', 'seen', 'minute', 'ahead']) delete show[key];
         const key = JSON.stringify(show);
         if (key !== drawn) {
-          const jump = !moves || !before || hidden, turned = before && before.view !== s.view, whole = !jump && !turned;
+          const jump = posing || !moves || !before || hidden, turned = before && before.view !== s.view, whole = !jump && !turned;
           box.classList.toggle('quick', jump);
           dark.draw(show, whole);
           if (turned && !jump) sweep(rime, [{ opacity: 0 }, { opacity: .5, offset: .3 }, { opacity: 0 }], 620);
@@ -593,17 +578,17 @@
       room.style.webkitMaskImage = room.style.maskImage = cam.foot > full + 89 ? '' : cut('180deg', cam.top, cam.foot) + (tall ? '' : ',' + cut('90deg', cam.left, cam.right));
       rim.style.opacity = cam.rim.toFixed(3); rime.style.opacity = cam.rime.toFixed(3);
 
-      setup(id, s.page, clock);
-      desktop(id, t);
-      write(id, clock);
-      menuScene(id, clock);
+      setup(id, s.page, c);
+      desktop(id, t, c);
+      write(id, c);
+      menuScene(id, c);
       melt(id, t);
       if (id === 'paste') flip(s.paste);
-      hand(id, clock, w, h, hidden);
+      hand(id, c, w, h, hidden);
 
       // Behind it all
       film.style.opacity = cam.film.toFixed(3); film.style.visibility = cam.film ? '' : 'hidden';
-      opening.near(cam.film > 0);
+      opening.near(cam.film > 0 && flow.goal <= LAST);
       fox.style.opacity = cam.fox.toFixed(3);
       const close = den ? cam.close : 0;
       fox.style.transform = close ? `translate(${(den.x * close).toFixed(1)}px,${(den.y * close).toFixed(1)}px) scale(${mix(1, den.k, close).toFixed(4)})` : tall && cam.lift ? `translate(0,${(-cam.lift * lift).toFixed(1)}px)` : '';
@@ -689,7 +674,8 @@
       if (name === 'far') return [wide * .6, high * .82];
       if (name === 'near') { const [x, y] = dark.spot('row:shot', AIM) || [wide * .3, high * .3]; return [x + 110, y + 130]; }
       if (name === 'aside') { const [x, y] = spots['.word'] || [wide * .6, high * .5]; return [x + 60, y + 90]; }
-      return dark.spot(name, AIM);
+      // A word that is marked already has the other name.
+      return dark.spot(name, AIM) || name === '.word' && dark.spot('.marked', AIM);
     }
     // There's one pointer, and it's above everything. In the window and in the setup it's counted in their own points,
     // and a probe there says where that is on the stage.
@@ -742,12 +728,12 @@
 
     // Pressed keys: [from, until, pressed at]
     const CAPS = { screenshot: [[1.2, 2.5, 1.8, '⇧⌘4']], paste: [[.7, 2.1, 1.5, '⌥⌘V'], [4.1, 5.5, PICK, '↩'], [5.6, 7.2, OWN, '⌘V', 'off']], menu: [[3.8, 5.3, 4.5, '⌘C']], edit: [[4.4, 6.2, SAVED.edit - .05, '⌘S']] };
-    function caps(id) {
-      const cap = (id === 'menu' && mine ? [] : CAPS[id] || []).find(([from, until, , , off]) => clock >= from && clock < until && !(off && turned !== false));
-      keys.style.opacity = cap ? smooth(cap[0], cap[0] + .2, clock) * (1 - smooth(cap[1] - .2, cap[1], clock)) : 0;
+    function caps(id, c) {
+      const cap = (id === 'menu' && mine ? [] : CAPS[id] || []).find(([from, until, , , off]) => c >= from && c < until && !(off && turned !== false));
+      keys.style.opacity = cap ? smooth(cap[0], cap[0] + .2, c) * (1 - smooth(cap[1] - .2, cap[1], c)) : 0;
       if (!cap) return;
       if (keys.dataset.of !== cap[3]) { keys.dataset.of = cap[3]; keys.innerHTML = [...cap[3]].map(key => `<kbd>${key}</kbd>`).join(''); }
-      keys.classList.toggle('down', clock >= cap[2] && clock < cap[2] + .3);
+      keys.classList.toggle('down', c >= cap[2] && c < cap[2] + .3);
       const [x, y] = desk.keys(id);
       keys.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,0)`;
     }
@@ -760,9 +746,9 @@
     }
 
     // Shift-Command-4, a frame, a file, a row
-    function desktop(id, t) {
+    function desktop(id, t, c) {
       const on = id === 'screenshot', [cx, cy, cw] = desk.chart, ch = cw * 736 / 1144;
-      caps(id);
+      caps(id, c);
       const shut = smooth(.5, .6, t);
       box2(chart, cx, cy, cw, on ? smooth(.02, .12, t) * (1 - shut) : 0);
       const drag = smooth(.24, .44, t);
@@ -787,7 +773,9 @@
     }
 
     // The ice around the copied key
+    // Until the ice can be drawn, or where it can't, it's one of five pictures.
     const ICE = 1040 / 740, STILLS = [[0, 1], [.3, 2], [.5, 3], [.68, 4], [.86, 5]], stills = {};
+    const frozenAt = number => stills[number] ||= Object.assign(new Image(), { src: `img/ice-secret-${number}.webp`, onload: wake });
     function melt(id, t) {
       const on = id === 'key' && t > .1 && t < .94;
       block.style.visibility = on ? '' : 'hidden';
@@ -800,10 +788,10 @@
       if (key === wet) return;
       const w = Math.round(wide * scale), h = Math.round(high * scale);
       if (block.width !== w || block.height !== h) { block.width = w; block.height = h; }
-      if (ready.ice === undefined) return;
       if (ready.ice) { if (Ice.draw(block, 'secret', { freeze, melt: gone, light: [t - .5, .1] })) wet = key; return; }
-      const number = STILLS.findLast(([from]) => gone >= from)[1], image = stills[number] ||= Object.assign(new Image(), { src: `img/ice-secret-${number}.webp`, onload: wake });
-      if (!image.complete) return;
+      const image = frozenAt(STILLS.findLast(([from]) => gone >= from)[1]);
+      // A picture that got lost on the way is complete, too, but it can't be drawn.
+      if (!image.complete || !image.naturalWidth) return;
       const pen = block.getContext('2d');
       pen.clearRect(0, 0, w, h); pen.globalAlpha = (1 - smooth(.86, 1.02, gone));
       pen.drawImage(image, 0, 0, w, h); pen.globalAlpha = 1;
@@ -844,23 +832,35 @@
     function enter(i, from, own = false) {
       going = own; note();
       root.classList.toggle('touring', i <= LAST);
-      if (i > LAST) { label(); return; }
+      if (i > LAST) { label(); opening.near(false); return; }
       // The film knows only now where its window stands.
       if (!scene && loop.dataset.back) { measure(); shown = wish('top', 0); }
       kept = shown; came = from > LAST ? i : scene; waned = +pointer.style.opacity;
-      ahead = speaking && i !== scene ? GOING : 0; chosen = null;
+      ahead = speaking && i !== scene && !posing ? GOING : 0; chosen = null;
       if (IDS[i] === 'customize') pile = [];
       if (IDS[i] === 'enjoy') pile = [0, 1, 2, 3, 4, 5, 6];
       scene = i; since = redrawn = 0; stopped = pinned = false; clock = 0; spots = {}; sprung = done; turned = trick = null; jump = own && i === from + 1;
       if (IDS[i] === 'screenshot') snap();
-      if (IDS[i] === 'customize') sketch();
-      if (i >= IDS.indexOf('views')) fetchSetup();
+      prepare();
       // A window that nobody saw doesn't have to come from anywhere.
       if (kept && i > 1) Object.assign(kept, { formed: 1, rim: 0, rime: 0 });
       if (kept && kept.alpha < .05) for (const key of PLACE) kept[key] = wish(IDS[i], 0)[key];
       unsave();
-      box.classList.add('leaving'); clearTimeout(leaving); leaving = setTimeout(() => box.classList.remove('leaving'), 300);
+      if (!posing) { box.classList.add('leaving'); clearTimeout(leaving); leaving = setTimeout(() => box.classList.remove('leaving'), 300); }
       wake();
+    }
+    // What the next scenes need: the ice for the key, and the pictures of the setup.
+    function prepare() {
+      if (scene < IDS.indexOf('views') || scene > LAST) return;
+      if (posing) { frozenAt(1); frozenAt(3); }
+      sketch().then(() => { if (!posing) fetchSetup(); });
+    }
+    // All of the tour is here. What is on the stage begins to move, at the same second and from the place where it stands.
+    function run() {
+      const c = Math.min(pose(IDS[scene]), length());
+      posing = false; root.classList.replace('posing', 'runs');
+      hold(Math.max(clock, c), chosen, { going, stopped, pinned }); came = scene;
+      prepare();
     }
     // The address names the scene, so a reload and a copied link lead back to it.
     let noted = 0;
@@ -872,9 +872,9 @@
       }, 400);
     }
     // A click on something in a scene: that's what the visitor wants to see now.
-    function hold(at, step = null) {
-      going = stopped = false; pinned = true; kept = shown; waned = +pointer.style.opacity; since = redrawn = ahead = 0; clock = at; chosen = step; sprung = done;
-      if (step !== null) for (const image of all('img', steps[step])) CFLater.picture(image).then(wake);
+    function hold(at, step = null, how = { going: false, stopped: false, pinned: true }) {
+      ({ going, stopped, pinned } = how); kept = shown; waned = +pointer.style.opacity; since = redrawn = ahead = 0; clock = at; chosen = step; sprung = done;
+      if (step !== null) for (const image of all('img', steps[step])) if (posing) small(image); else large(image);
       wake();
     }
 
@@ -974,9 +974,16 @@
 
     measure();
     root.classList.add('touring');
-    if (first <= LAST) flow.go(first, plays); else flow.find();
-    // It begins with the scene as it is. There's no way from the first screen that the visitor could have seen.
-    if (first && first <= LAST) { came = scene; kept = null; since = 9; ahead = waned = 0; box.classList.remove('leaving'); }
+    // The still picture that was here until now fades over the first slide.
+    const still = one('.here>.still'), faded = () => still.classList.remove('last');
+    root.classList.replace('early', 'posing');
+    if (still) { still.classList.add('last'); still.animate([{ opacity: 1 }, { opacity: 0 }], 420).finished.then(faded, faded); }
+    // It begins with the scene as it is: its words are there already.
+    if (flow.begin(plays)) {
+      since = 9;
+      // Of the seven steps only the first one has been seen. The others follow, or wait for a press on Play.
+      if (over && IDS[scene] === 'customize') { clock = pose('customize'); pinned = halted; } else if (over) clock = length();
+    }
     addEventListener('hashchange', () => { const i = place(location.hash); if (i < 0) flow.free(); else if (i !== flow.goal) flow.go(i); });
     document.fonts?.ready.then(() => { measure(); flow.stay(); wake(); });
     paint(false); wake();
@@ -986,7 +993,7 @@
     });
     const flat = () => { ready.sky = false; box.classList.add('flat'); }, frozen = is => { ready.ice = is; wet = ''; wake(); };
     return {
-      runs: () => scene > 0 && flow.goal <= LAST,
+      run, seen: () => scene > 0 && flow.goal <= LAST,
       frost() { winter = CFRime(onward, FERNS); label(); },
       fox: whelp,
       night: () => Sky.start(sky, window.NIGHT).then(() => { ready.sky = true; beat = 1; box.classList.add('night'); sky.addEventListener('webglcontextlost', flat); wake(); }, flat),

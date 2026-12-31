@@ -70,3 +70,13 @@ td:not(:first-child){max-width:36em}
   th,td{padding-right:16px}
   td:first-child{width:auto}
 }
+/* A table with three columns: on a phone the cells of a row stand one below the other. */
+@media (max-width:560px){
+  table:has([data-head]) :is(tbody,tr,td){display:block}
+  table:has([data-head]) thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  table:has([data-head]) tr{padding:14px 0 15px;border-top:var(--hair)}
+  table:has([data-head]) tr:last-child{border-bottom:var(--hair)}
+  table:has([data-head]) td{min-width:0;padding:0;border:0}
+  table:has([data-head]) td+td{margin-top:5px}
+  [data-head]::before{content:attr(data-head) ": ";color:var(--ice)}
+}

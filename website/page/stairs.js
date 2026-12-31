@@ -6,7 +6,7 @@
 // sleep, and only her last steps stay in the snow.
 {
   const { clamp, rnd, wave, sheet, print, grain } = CFSnow, list = document.querySelector('.ice'), calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const UP = 22, DOWN = 8, LEFT = 8, SIZE = 1.35, STEP = 8.8 * SIZE; // the canvas reaches so far over the list, under it and past its left edge
+  const UP = 16, DOWN = 8, LEFT = 8, SIZE = 1, STEP = 8.8 * SIZE; // the canvas reaches so far over the list, under it and past its left edge
   const KEEP = 20, STAMINA = 12; // so many prints stay (her first walk down leaves that many), and so many seconds she goes after the pointer
   const way = Object.assign(document.createElement('i'), { className: 'stairs' }), canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
   way.setAttribute('aria-hidden', 'true'); way.append(canvas); list.append(way);
@@ -33,14 +33,14 @@
   }
   // The snow on one block: a soft top, and a lower edge that hangs over the ice.
   function cover(c, { x0, x1, y }) {
-    const from = x0 - 4, to = x1 + 4.5, at = y * 3.7, round = x => { const e = clamp(Math.min(x - from, to - x) / 9); return 1 - Math.sqrt(1 - (1 - e) ** 2); };
-    const top = x => y - 5.4 - wave((x + at) / 23) * 4 - wave((x + at) / 6) * .8 + round(x) * 9, low = x => y + 6 + wave((x + at) / 11 + 70) ** 2 * 11 + wave((x + at) / 4.3) * .8 - round(x) * 5;
-    c.beginPath(); c.moveTo(from, y + 3.6);
-    for (let x = from; x <= to; x += 1.2) c.lineTo(x, top(x)); c.lineTo(to, y + 3.6); for (let x = to; x >= from; x -= 1.2) c.lineTo(x, Math.max(low(x), y + 3.6));
+    const from = x0 - 4, to = x1 + 4.5, at = y * 3.7, round = x => { const e = clamp(Math.min(x - from, to - x) / 7); return 1 - Math.sqrt(1 - (1 - e) ** 2); };
+    const top = x => y - 4 - wave((x + at) / 19) * 2.8 - wave((x + at) / 5) * .6 + round(x) * 6.5, low = x => y + 4 + wave((x + at) / 9 + 70) ** 2 * 6.5 + wave((x + at) / 3.6) * .6 - round(x) * 3.4;
+    c.beginPath(); c.moveTo(from, y + 2.6);
+    for (let x = from; x <= to; x += 1.2) c.lineTo(x, top(x)); c.lineTo(to, y + 2.6); for (let x = to; x >= from; x -= 1.2) c.lineTo(x, Math.max(low(x), y + 2.6));
     c.closePath();
-    const g = c.createLinearGradient(0, y - 9, 0, y + 17); g.addColorStop(0, '#fff'); g.addColorStop(.42, '#eef5ff'); g.addColorStop(.72, '#cfe1f9'); g.addColorStop(1, '#a3c3ec');
+    const g = c.createLinearGradient(0, y - 7, 0, y + 11); g.addColorStop(0, '#fff'); g.addColorStop(.42, '#eef5ff'); g.addColorStop(.72, '#cfe1f9'); g.addColorStop(1, '#a3c3ec');
     c.save(); c.shadowColor = 'rgb(14 48 120/.6)'; c.shadowBlur = 5 * sharp; c.shadowOffsetY = 2 * sharp; c.fillStyle = g; c.fill(); c.restore();
-    c.save(); c.clip(); grain(c, from, y - 8, to - from, 22, (to - from) * 1.3); c.restore();
+    c.save(); c.clip(); grain(c, from, y - 7, to - from, 17, to - from); c.restore();
   }
   function draw() {
     const W = canvas.width / sharp, H = canvas.height / sharp;
@@ -73,7 +73,7 @@
       for (const i in r.steps) if (Math.abs(r.x0 + i * STEP - x) < near) delete r.steps[i];
     },
   };
-  const zone = () => { const r = rows[row]; pup.zone([r.x0 - 26, r.hi + 26, -44, 40]); };
+  const zone = () => { const r = rows[row]; pup.zone([r.x0 - 26, r.hi + 26, -32, 30]); };
 
   // Where to now? Asked while she has nothing else to do. spot: the pointer in the list, still: how long it hasn't moved.
   function guide(dt, spot, still) {
@@ -94,7 +94,7 @@
     }
     const down = want.to > row, next = rows[row + (down ? 1 : -1)], edge = down ? r.hi : clamp(next.hi + 34, r.lo, r.hi);
     if (Math.abs(pup.x - edge) > 1.5) return void (Math.abs(pup.at - edge) > 1 && pup.go(edge));
-    row += down ? 1 : -1; zone(); pup.leap(down ? Math.min(edge + 36, next.hi) : next.hi - 3, next.y, down ? 22 : 36);
+    row += down ? 1 : -1; zone(); pup.leap(down ? Math.min(edge + 36, next.hi) : next.hi - 3, next.y, down ? 15 : 26);
   }
   const asked = new URLSearchParams(location.search), pup = CFPup(way, { trail: snowfield, guide, stamina: STAMINA, rests: () => { want = null; plan = []; }, temper: asked.get('line') === 'fire' || asked.get('cursor') === 'chase' ? 'chase' : 'hunt' });
 

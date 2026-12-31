@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Questions and answers - CopyFrost</title>
-<meta name="description" content="Short answers to common questions about CopyFrost.">
+<title>Clipboard manager for Mac: questions and answers - CopyFrost</title>
+<meta name="description" content="How to see the clipboard history on a Mac, whether a clipboard manager is safe for passwords, and what to do when CopyFrost doesn't do what you expect.">
 <meta name="theme-color" content="#010a20">
 <link rel="icon" href="img/icon.webp" type="image/webp">
 <link rel="stylesheet" href="take.css">
@@ -25,12 +25,20 @@
 <main>
   <div class="title">
     <h1>Questions and answers</h1>
-    <p class="lead">Short answers to common questions about CopyFrost.</p>
+    <p class="lead">How to see the clipboard history on a Mac, whether a clipboard manager is safe for passwords, and what to do when CopyFrost doesn't do what you expect.</p>
   </div>
   <div class="read">
     <nav class="contents" aria-label="On this page"><ul><li class="level-2"><a href="#getting-started">Getting started</a></li><li class="level-2"><a href="#copying-and-pasting">Copying and pasting</a></li><li class="level-2"><a href="#items-that-disappear">Items that disappear</a></li><li class="level-2"><a href="#passwords-and-privacy">Passwords and privacy</a></li><li class="level-2"><a href="#when-something-goes-wrong">When something goes wrong</a></li></ul></nav>
     <article id="text">
 <h2 id="getting-started">Getting started</h2>
+<h3 id="what-is-copyfrost">What is CopyFrost?</h3>
+<p>A clipboard manager for the Mac. It keeps a history of the text, links, images and files you copy, and finds them again with <kbd>⌥⌘V</kbd>. The history stays on your Mac, its contents are encrypted, and the app makes no network connections.</p>
+<h3 id="how-do-i-see-the-clipboard-history-on-a-mac">How do I see the clipboard history on a Mac?</h3>
+<p>On macOS 26 and later, press <kbd>⌘Space</kbd>, then <kbd>⌘4</kbd>. Spotlight shows your recent copies, and may ask for permission the first time. Earlier versions of macOS keep only the last copy. In the Finder, choose <strong>Edit → Show Clipboard</strong> to see it. With CopyFrost, on macOS 15 and later, press <kbd>⌥⌘V</kbd>.</p>
+<h3 id="can-i-get-back-something-i-copied-earlier">Can I get back something I copied earlier?</h3>
+<p>Only if something saved it at that time, because the clipboard itself holds just the last copy. CopyFrost saves what you copy after you finish or skip the setup. It can't bring back older copies.</p>
+<h3 id="is-copyfrost-open-source">Is CopyFrost open source?</h3>
+<p>Yes. The <a href="https://github.com/VirtualVFix/CopyFrost">source code</a> is public under the GNU GPL v3 or later, and you can <a href="https://github.com/VirtualVFix/CopyFrost/blob/main/docs/building.md">build the app yourself</a>. The App Store version will come under separate terms.</p>
 <h3 id="where-can-i-download-copyfrost">Where can I download CopyFrost?</h3>
 <p>There is no download yet. The app is planned for the App Store. Until then you can <a href="https://github.com/VirtualVFix/CopyFrost/blob/main/docs/building.md">build it yourself</a>.</p>
 <h3 id="which-mac-do-i-need">Which Mac do I need?</h3>
@@ -44,8 +52,8 @@
 <p>This is the default. Press <kbd>⌘V</kbd> in the app where you want it. To let CopyFrost press <kbd>⌘V</kbd> for you, open <strong>Settings → General → Menu &amp; paste</strong> and choose <strong>Paste into active app</strong> under <strong>When I pick an item</strong>. Then allow CopyFrost in System Settings → Privacy &amp; Security → Accessibility.</p>
 <h3 id="i-turned-that-on-and-it-still-only-copies">I turned that on and it still only copies.</h3>
 <p>macOS hasn't allowed it yet. Open <strong>Settings → Permissions</strong> and check Accessibility. Until it's allowed, History shows an accessibility sign at the bottom. Point at it to read "Allow Accessibility to paste". A wide window shows the words themselves.</p>
-<h3 id="how-do-i-paste-without-the-formatting">How do I paste without the formatting?</h3>
-<p>Press <kbd>⌥Return</kbd> instead of Return, or use <strong>Copy as text</strong> in the preview.</p>
+<h3 id="how-do-i-paste-without-formatting-on-a-mac">How do I paste without formatting on a Mac?</h3>
+<p>In many apps, <kbd>⌥⇧⌘V</kbd> pastes text in the style of the text around it. From CopyFrost, press <kbd>⌥Return</kbd> instead of Return, or use <strong>Copy as text</strong> in the preview.</p>
 <h3 id="new-copies-dont-appear-in-history-what-can-i-check">New copies don't appear in History. What can I check?</h3>
 <ol><li>Setup has to be finished or skipped.</li><li>The menu must not say <strong>Paused</strong> or <strong>Locked</strong>.</li><li>The app you copy from must not be in <strong>Settings → Capture → Never capture from these apps</strong>.</li><li>CopyFrost needs permission to read the clipboard. <strong>Settings → Permissions</strong> shows if it has it, under <strong>Clipboard</strong>.</li><li>The copy can be too large. The limits are in <strong>Settings → Capture</strong>.</li></ol>
 <p>Copies made while CopyFrost was paused or locked are not added later.</p>
@@ -59,6 +67,8 @@
 <h3 id="how-do-i-delete-everything">How do I delete everything?</h3>
 <p><strong>Settings → Clean Up History</strong> removes the items you choose, or all that aren't pinned. The <a href="privacy.html">privacy policy</a> explains how to remove all data of the app.</p>
 <h2 id="passwords-and-privacy">Passwords and privacy</h2>
+<h3 id="is-a-clipboard-manager-safe-for-passwords">Is a clipboard manager safe for passwords?</h3>
+<p>That depends on what it saves. Copies your password manager marks as confidential are never saved by CopyFrost. Keys, card numbers and most random strings of 20 characters or more are hidden, and they leave the history after 10 minutes. Other passwords look like ordinary text, so CopyFrost can miss them. Click the shield to protect one.</p>
 <h3 id="does-copyfrost-send-my-data-anywhere">Does CopyFrost send my data anywhere?</h3>
 <p>No. It has no account, no sync and no analytics, and it makes no network connections. When you put an ordinary item back on the clipboard, macOS can share it with your other Apple devices through Handoff. CopyFrost asks macOS to keep protected items on your Mac.</p>
 <h3 id="why-isnt-a-password-from-my-password-manager-in-history">Why isn't a password from my password manager in History?</h3>

@@ -38,9 +38,11 @@ kbd{font:600 .84em/1 system-ui,-apple-system,sans-serif;display:inline-block;pad
 .unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .fine{font-size:15px;line-height:1.5;color:var(--haze)}
 [hidden]{display:none!important}
-/* moves: the tour is on. soon: the page is still the simple one, and the tour takes its place when all of it is here (take.js).
-   Its first screen looks the same in both, so what concerns that screen has no .moves in front of it. */
-html:not(.moves,.soon) .with-moves,.soon .scenes .with-moves,:is(.moves,.soon) .without{display:none}
+/* moves: the page is the tour. Without it (no scripts, or no motion wanted) the scenes stand one below the other. The tour comes in
+   three steps of the same shape. early: no script is here, a scene is a small picture. posing: its stage stands still and changes
+   from slide to slide. runs: it moves. The first screen looks the same in all of them, so its rules have no .moves in front. */
+html:not(.moves) .with-moves,.moves .without{display:none}
+.early .scenes .with-moves{visibility:hidden}
 
 /* Head */
 .bar{position:absolute;z-index:8;inset:0 0 auto;display:flex;align-items:center;gap:clamp(28px,3.6vw,64px);padding:22px var(--side)}
@@ -71,7 +73,7 @@ html:not(.moves,.soon) .with-moves,.soon .scenes .with-moves,:is(.moves,.soon) .
 .to-top:hover{background:#2a5596;color:#fff}
 .to-top canvas{transition:opacity .8s}
 .touring .to-top::after,.touring .to-top canvas{opacity:0;animation:none}
-h1:focus,.more h2:focus,#support:focus{outline:none}
+h1:focus,.more h2:focus,main>section:focus,#support:focus{outline:none}
 #support{scroll-margin-top:28px}
 
 /* While the tour is on, the head is the menu bar of a Mac: it shrinks, and the fox and the clock come. It leaves together with the stage. */
@@ -94,6 +96,7 @@ h1:focus,.more h2:focus,#support:focus{outline:none}
 .moves .tray{position:absolute;inset:0 calc(var(--side) - 8px) 0 auto;display:flex;align-items:center;gap:18px;font:500 13.5px/1 Albert,system-ui,sans-serif;color:#e8f1ff;opacity:0;transition:opacity .3s,font-size .5s}
 .on .tray{opacity:1;transition:opacity .5s .2s,font-size .5s}
 .big .tray{font-size:15.5px}
+.early .tray{opacity:0}
 .tray time{white-space:nowrap;font-variant-numeric:tabular-nums}
 
 /* The page without the take: the loop behind the first words, then one real picture beside each scene. */
@@ -132,13 +135,11 @@ h1 span,.privacy h2 span,.last span{display:block}
 .scene .say p{color:#d3e2f6}
 .scenes .say>*+*{margin-top:18px}
 .still img{border-radius:12px}
-.soon .still img:not([data-here]){background:linear-gradient(150deg,#0c2350,#071533)}
-::view-transition-group(root){animation-duration:.45s}
-.coming *,.coming ::before,.coming ::after{transition:none!important}
 .still>img:only-child{max-height:57vh;width:auto;margin:0 auto}
 .four{display:grid;grid-template-columns:repeat(24,1fr);gap:14px;align-items:start}
 .four img:nth-child(1){grid-column:1/11}.four img:nth-child(2){grid-column:11/18}.four img:nth-child(3){grid-column:18/25}.four img:nth-child(4){grid-column:1/25}
-.caps{display:flex;flex-wrap:wrap;align-items:center;gap:7px;font-size:17px}
+.caps,.caps b{display:flex;flex-wrap:wrap;align-items:center;gap:7px;font-size:17px}
+.caps b{flex-wrap:nowrap;gap:inherit;font-weight:inherit}
 .caps kbd{font-size:21px;min-width:44px;height:44px;display:grid;place-items:center;padding:0;border-radius:10px;transition:color .15s}
 .caps span{margin:0 12px 0 3px;color:var(--haze)}
 .tour::before{content:"";display:inline-block;margin-right:.55em;border:solid transparent;border-width:.36em 0 .36em .6em;border-left-color:currentColor}
@@ -185,7 +186,23 @@ html{--d:60vh;--long:calc(12*var(--d) + 125vh);--bar:28px}
 .moves .scene.here>.say{translate:var(--pull,0)}
 .moves .pulled .live,.moves .pulled .scene.here>.say{transition:none}
 .moves .hero>.say{padding-top:70px}
+/* The still picture of a scene, until the stage is here: in the place of the window, and as large (S, edge, middle and col of
+   measure() in take.js). --w is the width without the scroll bar. */
 .moves .still{display:none}
+.early .here>.still,.moves .still.last{display:block;position:sticky;top:0;height:100svh;margin-top:-100svh}
+.moves .take{--s:min(var(--w,100vw)*.615/720,(100svh - 80px)*.885/560);--edge:max(16px,3.6vw);--beside:calc(var(--edge) + 720*var(--s) + 30px);--col:min(var(--w,100vw) - var(--beside) - var(--side),max(774px,64.5svh))}
+.moves .still>img:first-child{position:absolute;right:var(--edge);top:calc((100svh - 28px)/2 - 280*var(--s));width:calc(720*var(--s));height:calc(560*var(--s));max-width:none;max-height:none;margin:0;object-fit:contain}
+.moves .r .still>img:first-child{right:auto;left:var(--edge)}
+.moves .still>img~img{display:none}
+.moves .still img:not([data-here]){background:linear-gradient(150deg,#0c2350,#071533)}
+/* The slides. The opening goes softly, everything else on the stage is there at once, and a copy of the last slide (.gone) fades over it. */
+.moves:not(.runs) .loop{transition:opacity .45s,visibility .45s}
+.early .take:not(.at-top) .loop{opacity:0;visibility:hidden}
+.early .live,.moves:not(.runs) .fox{visibility:hidden}
+.posing .live *,.gone *{transition:none!important}
+.gone *{animation:none!important}
+.runs .fox image{animation:come 1.2s}
+@keyframes come{0%{opacity:0}}
 .moves .l>.say>*{width:var(--col)}
 .moves .r>.say{padding-left:var(--beside)}
 .moves .r>.say>*{width:var(--col)}
@@ -311,8 +328,7 @@ html:not(.touring) .pointer{visibility:hidden}
 .line .hint{display:flex;align-items:center;height:46px;margin:-9px 0 0 -2px}
 .line .hint>:last-child{display:flex;gap:4px}
 /* In the tour the buttons Top and Down stand at the end of the line. */
-/* On the simple page Top already has its place in the tour. Down will come beside it, and a press on Top must not meet Down. */
-.touring .to-top,.soon.within .to-top{right:calc(var(--side) + 82px);bottom:17px;height:38px}
+.touring .to-top{right:calc(var(--side) + 82px);bottom:17px;height:38px}
 .touring .to-top{background:none;box-shadow:none;color:var(--haze)}
 .to-down{position:absolute;right:var(--side);bottom:17px;display:flex;align-items:center;gap:7px;height:38px;padding:0 11px 0 10px;border:0;border-radius:9px;background:none;color:var(--haze);font:600 15px/1.1 Albert,system-ui,sans-serif;cursor:pointer;transition:background-color .2s}
 .to-down::before{content:"";width:7px;height:7px;margin-top:-4px;border:solid currentColor;border-width:0 2px 2px 0;rotate:45deg}
@@ -327,7 +343,10 @@ html:not(.touring) .pointer{visibility:hidden}
 .track::before{content:"";position:absolute;inset:auto 0 0;height:15px;clip-path:inset(0 calc(100% - var(--done,0)*100%) 0 0);mix-blend-mode:screen;-webkit-mask:linear-gradient(transparent,#000 90%);mask:linear-gradient(transparent,#000 90%);
   background:var(--ferns) 0 34%/230px auto repeat-x,var(--ferns) 78px 72%/230px auto repeat-x,var(--ferns) 150px 52%/230px auto repeat-x;background-blend-mode:screen}
 .track::after{content:"";position:absolute;left:calc(var(--done,0)*100%);bottom:-3px;width:7px;height:7px;margin-left:-4px;border-radius:50%;background:#eef8ff;box-shadow:0 0 14px 4px rgb(143 208 255/.8)}
+/* On the first screen the line is only there for the Tab key, and then the button of the opening leaves its place. A click on Play
+   in the tour keeps the focus on it, and that's no reason to show the line. */
 .at-top .line:not(:focus-within){opacity:0;pointer-events:none}
+.at-top .line:not(:has(:focus-visible)),.at-top:has(.line :focus-visible) .pause{opacity:0;pointer-events:none}
 
 @media (min-aspect-ratio:108/100){
   .moves #views>.say{align-content:start;padding-top:max(64px,11vh)}
@@ -344,6 +363,7 @@ html:not(.touring) .pointer{visibility:hidden}
   .moves .on nav{gap:14px}
   .brand img{width:28px;height:28px}
   .take{--low:.55;--words:474px;--loop:clamp(150px,100svh - var(--words),90vw)}
+  .moves .scene .still>img:first-child{left:10px;right:auto;top:46px;width:calc(100% - 20px);height:calc(var(--low)*100svh - 54px)}
   /* The motion has a cut of its own for this format, 4:3, with the window in the middle. --words is what the words need. */
   .stage .loop{inset:46px 0 auto;margin:auto;translate:none;width:min(100%,var(--loop)*1.6);height:var(--loop);aspect-ratio:auto;--fade:max(0px,(100cqw - var(--loop)*1.6)*.7);--cut:linear-gradient(90deg,transparent,#000 var(--fade),#000 calc(100% - var(--fade)),transparent);-webkit-mask-composite:source-over;mask-composite:add}
   .stage .loop :is(video,img){object-position:50% 30%}
@@ -357,6 +377,7 @@ html:not(.touring) .pointer{visibility:hidden}
   .store{padding:13px 20px 14px;font-size:17px}
   .moves .scenes .scene>.say{align-content:start;justify-items:start;padding:calc((var(--low) + .01)*100svh + 6px) var(--side) 50px}
   .moves .scenes .scene>.say>:not(.cm,.cub,.flip){width:100%}
+  .moves .scenes .scene>.say>.flip{width:auto}
   .sky{-webkit-mask:linear-gradient(#000 calc(var(--low)*88%),transparent calc(var(--low)*108%));mask:linear-gradient(#000 calc(var(--low)*88%),transparent calc(var(--low)*108%))}
   .take #paste{--low:.5}
   .take #screenshot{--low:.6}
@@ -365,6 +386,8 @@ html:not(.touring) .pointer{visibility:hidden}
   .take #enjoy{--low:.6}
   .moves #enjoy h2{font-size:clamp(38px,11vw,72px)}
   .told{font-size:15px;line-height:1.35}
+  /* There's no room for both above the line and the fox. */
+  #menu .fine:has(+.told:not(:empty)){display:none}
   .caps{gap:6px}
   .caps kbd{min-width:38px;height:38px;font-size:19px}
   .caps span{margin:0 6px 0 2px}
@@ -478,6 +501,8 @@ html:not(.touring) .pointer{visibility:hidden}
 }
 @media (max-width:370px){.bar nav{gap:9px;font-size:13px}.brand{font-size:14px}}
 @media (max-width:350px){.bar .brand{gap:0;font-size:0}.brand img{width:26px;height:26px}}
+@media (max-width:350px) and (max-height:660px){.take .hero .lead{font-size:14.2px}}
+@media (max-width:600px) and (max-height:340px) and (min-aspect-ratio:108/100){.take .hero .lead{font-size:13.4px}}
 /* Twelve names need room. In a narrow window they are dots, and only the scene that plays has its name. */
 @media (max-width:1239px){
   .line ol{display:grid;grid-template-columns:repeat(12,minmax(0,1fr))}
@@ -508,7 +533,7 @@ html:not(.touring) .pointer{visibility:hidden}
   .hero .fine{max-width:min(20em,100% - 54px)}
   .moves .line{padding-right:calc(var(--side) + 94px)}
   .to-top,.to-down{width:42px;justify-content:center;padding:0;gap:0;font-size:0}
-  .touring .to-top,.soon.within .to-top{right:calc(var(--side) + 46px)}
+  .touring .to-top{right:calc(var(--side) + 46px)}
   .to-top::before,.to-down::before{width:10px;height:10px}
   .moves .onward{width:92px;padding:0 8px 0 13px;gap:8px;font-size:15.5px}
 }

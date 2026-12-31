@@ -26,7 +26,7 @@ window.CFFlow = ({ last, place, enter, touched }) => {
   let two = false, near = false;
   const large = () => two || window.visualViewport?.scale > 1.02, zoomed = () => large() && goal <= last && scrollY <= place(last) + 2 && (near = true);
   // Back at the usual size, the page goes back to that scene. That can be before the fingers are up, or after.
-  const whole = () => { if (!near || large()) return; near = false; if (goal && goal <= last && !gliding) { way = null; set(goal); } };
+  const whole = () => { if (!near || large()) return; near = false; if (goal <= last && !gliding) { way = null; set(goal); } };
   window.visualViewport?.addEventListener('resize', whole);
 
   addEventListener('scroll', () => {
@@ -85,8 +85,15 @@ window.CFFlow = ({ last, place, enter, touched }) => {
       limit = setTimeout(() => { gliding = false; }, 2500);
       choose(AFTER); if (scrollY < place(last)) set(last); next.scrollIntoView({ block: 'start', behavior: 'smooth' });
     },
-    // Where the browser has put the page while it loaded
-    find() { const i = nearest(scrollY); if (i) choose(i); },
+    // The tour begins where the page stands. on: it goes on by itself from there, and the rest of the visitor's movement still belongs
+    // to that. Is it a scene?
+    begin(on) {
+      const i = nearest(scrollY);
+      if (i > last) { choose(i); return false; }
+      if (i && on) opened = performance.now();
+      choose(i, i > 0 && on); set(i);
+      return i > 0;
+    },
     // The window has another size, the scene is the same. While the page loads, the browser may still put it where it was.
     stay() { if (goal > last || way) return; if (goal || scrollY < 2) set(goal); else choose(nearest(scrollY)); },
     get busy() { return !!way; }, get goal() { return goal; },

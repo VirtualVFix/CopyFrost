@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // node tools/test.cjs     tests that need no browser: the scrolling of the tour, the start of the opening, and if the films follow the page
-const test = require('node:test'), assert = require('node:assert/strict'), { readFileSync } = require('node:fs'), path = require('node:path'), vm = require('node:vm');
+const test = require('node:test'), assert = require('node:assert/strict'), { readFileSync, existsSync } = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const read = file => readFileSync(path.join(__dirname, '..', file), 'utf8');
 
 // flow.js with a clock of its own. A move is [ms, px], or [ms, px, true] for a notch of a wheel, or 'down', 'two' (a second finger, a zoom) and 'up' for fingers.
@@ -69,23 +69,48 @@ test('a moment that moved is found', () => {
 test('a new headline is found', () => assert.deepEqual(behind({ page: change(page, 'Click the fox.', 'Meet the fox.') }), ['the headline of menu: the films say "Click the fox."']));
 
 // The opening starts when it plays to its end. A line of so many kbit/s brings the real file, and the page asks every quarter of a second.
-const { pictures, weight } = require('../film/tools/weight.cjs'), { lasts } = (() => { const page = {}; page.window = page; vm.createContext(page); vm.runInContext(read('page/opening.js'), page); return page.CFOpening; })();
+const { pictures, weight } = require('../film/tools/weight.cjs'), { lasts, pace } = (() => { const page = {}; page.window = page; vm.createContext(page); vm.runInContext(read('page/opening.js'), page); return page.CFOpening; })();
 const FILMS = ['opening', 'opening-small', 'opening-tall'], file = name => path.join(__dirname, '../shared/video', name + '.mp4');
+// A second after the first of it has come, the page measures the line from there.
 function play(name, kbit, told = true, late = .3) {
   const film = pictures(file(name)), weights = weight(file(name)).split(' ').map(Number), bytes = s => Math.max(0, Math.min(film.bytes, (s - late) * kbit * 125));
   // Chrome tells how many bytes are here as if every second weighed the same. Safari and Firefox tell the real second.
   const here = s => told ? bytes(s) / film.bytes * film.seconds : (film.pictures.findLast(([, end]) => end <= bytes(s)) || [0])[0];
-  let start = .25;
-  while (!lasts(weights, film.seconds, 0, here(start), here(start) / start) && start < 1000) start += .25;
+  let start = .25, came = 0, mark = 0;
+  const speed = () => { const from = start - mark > 1 ? mark : 0; return pace(weights, film.seconds, from && here(from), here(start), start - from); };
+  while (!lasts(weights, film.seconds, 0, here(start), speed()) && start < 1000) { start += .25; if (here(start) > .1) came ||= start; if (came && start - came > 1) mark ||= start; }
   return { start, short: film.pictures.filter(([at, end]) => bytes(start + at) < end).length };
 }
 for (const name of FILMS) test(`${name} never stops, however slow the line is`, () => {
-  for (const kbit of [230, 300, 400, 500, 600, 750, 900, 1000, 1300, 1600, 2000, 2700, 3500, 5000, 9000, 12000]) for (const told of [true, false]) assert.deepEqual([kbit, told, play(name, kbit, told).short], [kbit, told, 0]);
+  for (const kbit of [230, 300, 400, 500, 600, 750, 900, 1000, 1300, 1600, 2000, 2700, 3500, 5000, 9000, 12000]) for (const told of [true, false]) for (const late of [.3, 2.5]) assert.deepEqual([kbit, told, late, play(name, kbit, told, late).short], [kbit, told, late, 0]);
 });
 test('a fast line starts the opening at once', () => { for (const [name, kbit, most] of [['opening', 9000, 1.6], ['opening-small', 1600, 2.6], ['opening-tall', 1600, 3], ['opening-tall', 9000, 1]]) assert.ok(play(name, kbit).start <= most, `${name} at ${kbit}: ${play(name, kbit).start} s`); });
+test('a server that takes long to answer keeps the opening back only for that time', () => { for (const [name, kbit, most] of [['opening-small', 400, 14], ['opening-small', 1440, 6], ['opening-tall', 1440, 8]]) assert.ok(play(name, kbit, true, 2.5).start <= most, `${name} at ${kbit}: ${play(name, kbit, true, 2.5).start} s`); });
 for (const name of FILMS) test(`the page knows the weight of ${name}`, () => assert.ok(read('page/index.html').includes(`${name}.mp4" data-weight="${weight(file(name))}"`)));
 
-test('the small pictures of the simple page are made of those in the page', () => {
+// What a slow line sees first (?simple) has to follow the tour, too.
+test('the slides end where their scene ends, and the page knows the place of each scene', () => {
+  const text = read('page/take.js'), html = read('page/index.html'), line = start => text.split('\n').find(row => row.trim().startsWith(start)), from = text.indexOf('const SLIDES = {');
+  const { TIME, SLIDES, IDS } = vm.runInNewContext([line('const IDS =').replace(/, LAST.*/, ';'), line('const TIME ='), line('const VIEWS ='), line('const ASK ='), line('const STEP_AT ='), line('const pasting =').replace(/pasting = [^,]+, /, ''), text.slice(from, text.indexOf('\n    };', from) + 7), '({ TIME, SLIDES, IDS })'].join('\n'));
+  for (const id of IDS) {
+    const slides = SLIDES[id]; assert.equal(slides.at(-1)[1], TIME[id][0], `the last slide of ${id}`); assert.equal(slides[0][0], 0, `the first slide of ${id}`);
+    slides.forEach(([at, second], i) => { if (i) assert.ok(at > slides[i - 1][0] && second > slides[i - 1][1], `slide ${i + 1} of ${id}`); });
+  }
+  assert.deepEqual([...html.matchAll(/<section class="scene[^"]*" id="(\w+)" style="--i:(\d+)"/g)].map(([, id, i]) => `${id} ${i}`), IDS.slice(1).map((id, i) => `${id} ${i + 1}`).join().split(','));
+  for (const [, name] of html.matchAll(/data-small="img\/still\/([^"]+)"/g)) assert.ok(existsSync(path.join(__dirname, '../page/img/still', name)), name);
+});
+// A slow line gets the first view first. What stands below it or adds to the page waits.
+test('nothing below the first view loads with it', () => {
+  const html = read('page/index.html'), FIRST = ['img/icon.webp', '../shared/video/opening-poster.webp', 'img/aurora.svg'], groups = new Set([...html.matchAll(/data-for="(\w+)"/g)].map(([, group]) => group));
+  for (const [tag, src] of html.matchAll(/<img\b[^>]*?\ssrc="([^"]+)"[^>]*>/g)) assert.ok(FIRST.includes(src) || /loading="lazy"/.test(tag) && /width="\d+" height="\d+"/.test(tag), `${src} needs loading="lazy", width and height`);
+  for (const [tag, src] of html.matchAll(/<script\b[^>]*?\ssrc="([^"]+)"[^>]*>/g)) assert.match(tag, /\sdefer\b/, src);
+  for (const [tag] of html.matchAll(/<video\b[^>]*>/g)) assert.match(tag, /preload="none"/);
+  for (const group of groups) assert.ok(read('page/take.js').includes(`part('${group}'`), `the scripts of ${group} don't wait for the opening: load them with part() in take.js`);
+});
+test('each scene has a still picture for a slow line', () => {
+  for (const [, id, inside] of read('page/index.html').matchAll(/<section class="scene[^"]*" id="(\w+)"[^>]*>([\s\S]*?)<\/section>/g)) if (id !== 'top') assert.match(inside, /<figure class="still[\s\S]*<img src="[^"]+" data-small="img\/still\/[^"]+"[^>]* alt="[^"]{20,}"/, id);
+});
+test('the small pictures for a slow line are made of those in the page', () => {
   const { execFileSync } = require('node:child_process'), { mkdtempSync, readdirSync, rmSync } = require('node:fs'), out = mkdtempSync(path.join(require('node:os').tmpdir(), 'stills-')), now = path.join(__dirname, '../page/img/still');
   try {
     execFileSync('bash', [path.join(__dirname, 'stills.sh'), out]);

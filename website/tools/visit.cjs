@@ -24,9 +24,16 @@ async function visit(browser, size) {
   for (let y = 0; y < total; y += step) { await page.evaluate(y => scrollTo({ top: y, behavior: 'instant' }), y); await wait(420); }
   const pressed = await page.evaluate(async () => {
     const all = [...document.querySelectorAll('[role=tab],[role=radio],summary,.way a')].filter(el => el.getClientRects().length);
-    for (const el of all) { el.scrollIntoView({ block: 'center', behavior: 'instant' }); el.click(); await new Promise(done => setTimeout(done, 260)); }
-    return all.length;
+    // In one column the list goes behind the picture, and the ground of the picture fades out in its last 16 px. The words stand above that.
+    const view = document.querySelector('.view'), words = document.createRange(), thin = new Set();
+    for (const el of all) {
+      el.scrollIntoView({ block: 'center', behavior: 'instant' }); el.click(); await new Promise(done => setTimeout(done, 260));
+      const box = view.getBoundingClientRect(); words.selectNodeContents(view.querySelector('figcaption'));
+      if (el.matches('.show [role=tab]') && getComputedStyle(view).position === 'sticky' && el.getBoundingClientRect().left < box.right && words.getBoundingClientRect().bottom > box.bottom - 15) thin.add(el.textContent);
+    }
+    return { many: all.length, thin: [...thin] };
   });
+  if (pressed.thin.length) bad.add('the list shows through the words under the picture: ' + pressed.thin.join(', '));
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   if (wide > 0) bad.add(`the page is ${wide} px too wide`);
   const broken = () => page.evaluate(() => [...document.images].filter(img => img.complete && !img.naturalWidth && img.getAttribute('src')).map(img => 'broken picture: ' + img.src));
@@ -38,7 +45,7 @@ async function visit(browser, size) {
   }
   for (const url of asked) if (!url.startsWith(origin) && !/^(data|blob):/.test(url)) bad.add('asks another place: ' + url);
   await context.close();
-  console.log(`${engine} ${size}: ${asked.size} files, ${pressed} controls pressed, opening ${film}: ${bad.size ? bad.size + ' faults' : 'no faults'}`);
+  console.log(`${engine} ${size}: ${asked.size} files, ${pressed.many} controls pressed, opening ${film}: ${bad.size ? bad.size + ' faults' : 'no faults'}`);
   for (const line of bad) console.log('  ' + line);
   return bad.size;
 }

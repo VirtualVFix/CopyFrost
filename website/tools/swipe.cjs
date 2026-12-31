@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Does a swipe to the side do what it should, in the tour and in "What else it does"? And does everything else stay as it was?
 //   node tools/swipe.cjs [ENGINE] [SIZES] [CASES] [OUT]      node tools/swipe.cjs webkit 390x664t tour out/swipe
-// CASES: tour, simple (before the tour is here), more, pick (after each choice the picture is in view: beside the list if the
+// CASES: tour, simple (while the tour shows slides), more, pick (after each choice the picture is in view: beside the list if the
 //        window is wider than high, else in the middle). In chromium the finger is a real one, the other two get the events of one.
 const playwright = require('playwright-core'), { exe, gpu } = require('./browser.cjs'), { mkdirSync } = require('node:fs');
 const [engine = 'chromium', sizes = '390x664t,844x390t,820x1180t,1180x820t', cases = 'tour,simple,more,pick', out = ''] = process.argv.slice(2);
@@ -23,7 +23,7 @@ async function run(browser, size, what) {
   const near = Math.min(150, width * .4), left = [-near, 6], right = [near, -5];
   try {
     if (what === 'pick') {
-      await page.goto(address); await page.waitForFunction(() => document.documentElement.classList.contains('moves')); await wait(400);
+      await page.goto(address); await page.waitForFunction(() => document.documentElement.classList.contains('runs')); await wait(400);
       const press = async spot => { await spot.scrollIntoViewIfNeeded(); /* Above the button Top */ await spot.evaluate(el => scrollBy({ top: Math.max(0, el.getBoundingClientRect().bottom - innerHeight + 64), behavior: 'instant' })); await wait(60); await (engine === 'firefox' ? spot.click() : spot.tap()); await wait(750); };
       const heads = page.locator('.group h3 button'), count = await heads.count();
       for (let i = 0; i < count; i++) {
@@ -42,7 +42,7 @@ async function run(browser, size, what) {
       return;
     }
     if (what === 'more') {
-      await page.goto(address); await page.waitForFunction(() => document.documentElement.classList.contains('moves')); await wait(500);
+      await page.goto(address); await page.waitForFunction(() => document.documentElement.classList.contains('runs')); await wait(500);
       const at = () => page.evaluate(() => {
         const box = el => { const { top, bottom, left, right } = el.getBoundingClientRect(); return { top, bottom, left, right }; }, view = document.querySelector('.view'), head = document.querySelector('.group h3 [aria-expanded=true]'), tab = [...document.querySelectorAll('.choices:not([hidden]) [aria-selected=true]')][0];
         return { group: head.textContent, tab: tab.textContent, picture: [...view.querySelectorAll('.pane img')].at(-1).getAttribute('src').split('/').pop(), say: view.querySelector('figcaption').textContent, view: box(view), head: box(head), choice: tab.checkVisibility() ? box(tab) : box(head), sticky: getComputedStyle(view).position === 'sticky', y: scrollY, x: scrollX, off: document.querySelector('.pane').style.getPropertyValue('--off'), high: innerHeight };
@@ -67,17 +67,17 @@ async function run(browser, size, what) {
       if (session) { const before = await at(); await drag([width / 2, height * .6], [8, -140]); await wait(700); now = await at(); if (name(now) !== name(before)) bad('a finger that scrolls changes the picture'); if (Math.abs(now.y - before.y) < 40) bad('a finger no longer scrolls the page'); }
       return;
     }
-    // The skin of the fox is the last thing the tour waits for.
+    // The tour waits for the picture of the big fox before it moves.
     let let_go; const gate = new Promise(done => { let_go = done; }); if (what === 'simple') await page.route(/folded-tail/, async route => { await gate; await route.continue().catch(() => {}); });
-    await page.goto(address); if (what === 'tour') await page.waitForFunction(() => document.documentElement.classList.contains('moves')); await wait(900);
-    const state = () => page.evaluate(() => { const y = innerHeight / 2, heads = [...document.querySelectorAll('.scene')].filter(scene => scene.getBoundingClientRect().top < y); return { scene: document.documentElement.classList.contains('moves') ? document.querySelector('.scene.on').id : heads.at(-1).id, plays: document.querySelector('.onward').dataset.is === 'pause', pull: parseFloat(document.querySelector('.take').style.getPropertyValue('--pull') || 0), x: scrollX }; });
+    await page.goto(address, { waitUntil: 'commit' }); await page.waitForFunction(name => document.documentElement.classList.contains(name), what === 'tour' ? 'runs' : 'posing'); await wait(900);
+    const state = () => page.evaluate(() => { return { scene: document.querySelector('.scene.on').id, plays: document.querySelector('.onward').dataset.is === 'pause', pull: parseFloat(document.querySelector('.take').style.getPropertyValue('--pull') || 0), x: scrollX }; });
     const expect = async (name, scene, plays) => { const now = await state(); if (now.scene !== scene) bad(`${name}: at ${now.scene}, wanted ${scene}`); if (plays !== undefined && now.plays !== plays) bad(`${name}: the tour ${now.plays ? 'plays' : 'rests'}`); if (now.pull) bad(`${name}: the words stay ${now.pull} px away`); if (now.x) bad(`${name}: the page moves sideways`); };
     const spot = [width * .55, height * .45];
     await drag(spot, right); await wait(500); await expect('back from the first screen', 'top');
-    await drag(spot, left); await wait(1100); await expect('a swipe from the top', 'kept', what === 'tour' ? true : undefined);
+    await drag(spot, left); await wait(1100); await expect('a swipe from the top', 'kept', true);
     if (what === 'simple') {
-      await drag(spot, left); await wait(1100); await expect('the second swipe', 'find'); await drag(spot, right); await wait(1100); await expect('back', 'kept');
-      let_go(); await page.waitForFunction(() => document.documentElement.classList.contains('moves'), null, { timeout: 9000 }); await wait(900); await expect('the tour is here', 'kept', false); return;
+      await drag(spot, left); await wait(1100); await expect('the second swipe', 'find', false); await drag(spot, right); await wait(1100); await expect('back', 'kept', false);
+      let_go(); await page.waitForFunction(() => document.documentElement.classList.contains('runs'), null, { timeout: 9000 }); await wait(900); await expect('the tour moves', 'kept', false); return;
     }
     const held = await drag(spot, left, { during: () => [parseFloat(getComputedStyle(document.querySelector('.live')).translate), parseFloat(getComputedStyle(document.querySelector('.scene.here>.say')).translate)] });
     if (!(held[0] < -20 && held[1] < -20)) bad(`the window and the words don't follow the finger (${held})`);
