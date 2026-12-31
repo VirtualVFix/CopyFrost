@@ -14,7 +14,7 @@
 //        style (each style comes by the address, snow by the date, too, each loads its own scripts and changes nothing but them, the line is drawn on every ground, and
 //        a line in the address takes what lies on the ice away),
 //        caps (snow, water and frost leave a button under the pointer, the focus or a finger, come back after it, and never lie on a word or on the chosen one; water
-//        that has run off stays away for a moment, and the chosen one's runs off),
+//        that has run off stays away for a moment, and the chosen one's runs off; wet buttons mist over and never freeze; light snow follows the round corners),
 //        ice (on each kind of ice, from the melted to the oldest, her steps are easy to see, the words are easy to read, and a young row looks unlike an old one; with
 //        light snow or water on it, too; the words on the buttons are easy to read in each style; and the fox has one size on the line and on the rows),
 //        clock (no script draws the same thing twice in one picture, or the page gets slower the longer it's open),
@@ -88,6 +88,21 @@ const lies = (spot, least = .06) => {
   const on = ink(button.querySelector('.cap'));
   return { ink: on, snow: on > least, frost: !button.classList.contains('thaws') && ink(button.querySelector('canvas:not(.cap)')) > .06 };
 };
+// Runs in the page, for each button in view that has something lying on it: the part of its glass that is misted (mist), the part of the height that
+// is clear in its clearest column (path), if any frost is painted (frost), and how far its snow hangs in the air at the round corners (gap) and
+// reaches past the button (past), in px.
+const glass = () => [...document.querySelectorAll('canvas.cap')].flatMap(canvas => {
+  const button = canvas.parentElement, box = button.getBoundingClientRect(), { offsetWidth: w, offsetHeight: h } = button; if (!canvas.width || !w || box.top < 0 || box.bottom > innerHeight || !button.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return [];
+  const sharp = canvas.width / canvas.offsetWidth, [left, up] = [-parseFloat(canvas.style.left), -parseFloat(canvas.style.top)], { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height), at = (x, y) => data[(Math.round((y + up) * sharp) * canvas.width + Math.round((x + left) * sharp)) * 4 + 3] || 0;
+  const R = parseFloat(getComputedStyle(button).borderTopLeftRadius), all = []; let mist = 0, n = 0, path = 0, gap = 0, past = 0;
+  for (let x = R; x < w - R; x += .5) { let clear = 0, rows = 0; for (let y = 3; y < h - 3; y += .5) { rows++; n++; if (at(x, y) > 10) mist++; else clear++; } path = Math.max(path, clear / rows); }
+  for (const from of [0, w]) for (let far = -up / 2; far < R; far += .5) {
+    const x = from ? w - far : far; let low = -99; for (let y = -up + 1; y < R + 6; y += .5) if (at(x, y) > 150) low = (Math.round((y + up) * sharp) + 1) / sharp - up; if (low === -99) continue;
+    if (far < 0) past = Math.max(past, -far); else gap = Math.max(gap, R - Math.sqrt(R * R - (R - far) ** 2) - low);
+  }
+  const frost = button.querySelector('canvas:not(.cap)'), white = frost?.width && frost.getContext('2d').getImageData(0, 0, frost.width, frost.height).data.some((v, i) => i % 4 === 3 && v);
+  return [{ words: button.textContent.trim(), chosen: button.getAttribute('aria-selected') === 'true', mist: mist / n, path, gap, past, frost: !!white }];
+});
 // Runs in the page: the words that have snow lying in front of them, on all buttons in view. What flies past doesn't count: a point has to be
 // covered in each of three looks, 0.3 s apart.
 const buried = async () => {
@@ -723,7 +738,9 @@ async function run(browser, size, what) {
           window.fallen = {}; const ellipse = CanvasRenderingContext2D.prototype.ellipse;
           CanvasRenderingContext2D.prototype.ellipse = function (x, y, wide, high, ...more) { const button = this.canvas.matches?.('.cap') && this.canvas.parentElement; if (button && !button.matches('.to-top') && y > button.offsetHeight + 4 && wide > high) fallen[button.textContent.trim().slice(0, 24)] = true; return ellipse.call(this, x, y, wide, high, ...more); };
         });
-        await later.clock.install(); await later.goto(address + '?style=wet'); await later.waitForFunction(() => document.documentElement.classList.contains('moves'), null, { timeout: 9000 });
+        await later.clock.install(); await later.goto(address + '?style=wet'); await later.waitForFunction(() => document.documentElement.classList.contains('damp'), null, { timeout: 9000 });
+        // That a button is in view the browser says in its own time, not in that of the clock.
+        await later.evaluate(() => new Promise(done => new IntersectionObserver(done).observe(document.body)));
         const fell = async seconds => { await later.evaluate(() => { fallen = {}; }); await later.clock.runFor(seconds * 1000); return later.evaluate(() => Object.keys(fallen)); };
         const first = await fell(20); await later.clock.runFor(100000); const still = await fell(40), dried = first.filter(one => !still.includes(one));
         if (process.env.SAY) console.log(name, `drops fall below ${first} at first, and after two minutes below ${still}`);
@@ -834,7 +851,7 @@ async function run(browser, size, what) {
       await page.goto('about:blank'); await page.goto(address + '?style=' + style); if (!await comes('loaded')) bad(`${style}: it never is loaded`);
       // The light snow is the script of the snow, so the keyboard and the zoom are tried with one of the two.
       const water = style === 'wet', again = style !== 'light-snow', thing = name => name === 'snow' && water ? 'water' : name, say = text => bad(`${style}: ${text}`);
-      const both = ['snow', 'frost'], spot = '.store', next = engine === 'webkit' ? 'Alt+Tab' : 'Tab', away = () => page.mouse.move(width / 2, 4);
+      const both = water ? ['snow'] : ['snow', 'frost'], spot = '.store', next = engine === 'webkit' ? 'Alt+Tab' : 'Tab', away = () => page.mouse.move(width / 2, 4);
       const wanted = async (there, when, spot = '.store', things = both) => { for (const one of things) if (!await page.waitForFunction(([lies, spot, one, there, least]) => eval(`(${lies})`)(spot, least)[one] === there, [String(lies), spot, one, there, least], { timeout: 9000 }).then(() => true, () => false)) say(`${when}: ${there ? 'no ' + thing(one) + ' on' : thing(one) + ' on'} ${spot}`); };
       // A warm button isn't only less wet, it gets dry: no bead and no puddle is left on it.
       const dry = async (when, spot = '.store') => { if (water && !await page.waitForFunction(([lies, spot]) => eval(`(${lies})`)(spot).ink === 0, [String(lies), spot], { timeout: 9000 }).then(() => true, () => false)) say(`${when}: ${spot} doesn't get dry`); };
@@ -861,9 +878,21 @@ async function run(browser, size, what) {
         if (caught.length) say(`${when}: the canvas takes the click beside ${caught}`);
       };
       await wanted(true, 'at rest'); await wait(2500); await free('on the first screen');
+      // In the wet style nothing freezes. A cold button mists over, and a bead that runs down leaves a clear path in it for a while.
+      const misted = async when => {
+        const all = (await page.evaluate(glass)).filter(one => !one.chosen); if (process.env.SAY) console.log(name, style, when, all.map(one => `${one.words}: mist ${one.mist.toFixed(2)}, path ${one.path.toFixed(2)}`).join('; '));
+        if (!all.length) say(`${when}: no button is in view`); for (const one of all) { if (one.frost) say(`${when}: frost lies on ${one.words}`); if (!(one.mist > .7)) say(`${when}: only ${Math.round(one.mist * 100)} % of ${one.words} is misted`); }
+      };
+      if (water) { await wait(2500); await misted('at rest'); if (!await page.waitForFunction(glass => eval(`(${glass})`)().some(one => one.path > .75), String(glass), { timeout: 20000, polling: 60 }).then(() => true, () => false)) say('no bead that runs down leaves a clear path in the mist'); }
+      // Little snow follows the round corners. Deep snow lies over them.
+      // What flies past doesn't count, so each button is looked at three times.
+      const corners = async when => { const looks = []; for (let i = 0; i < 3; i++) { if (i) await wait(300); looks.push(await page.evaluate(glass)); } for (const one of looks[0].filter(one => !one.chosen)) { for (const look of looks) { const same = look.find(({ words }) => words === one.words) || one; one.gap = Math.min(one.gap, same.gap); one.past = Math.min(one.past, same.past); } if (process.env.SAY) console.log(name, style, when, `${one.words}: gap ${one.gap.toFixed(1)}, past ${one.past.toFixed(1)}`); if (one.gap > 1 || one.past > .5) say(`${when}: the snow at the corners of ${one.words} hangs ${one.gap.toFixed(1)} px above it and ${one.past.toFixed(1)} px beside it`); } };
+      if (style === 'light-snow') await corners('at rest');
+      // A pretend finger leaves a mouse behind in WebKit, and that would warm the button it comes to rest on when the page scrolls.
+      const lift = async () => { if (!phone || engine === 'webkit') await away(); };
       // A tap is short. The frost is looked at first: it's gone at once and soon back.
       // And water that has run off stays away for a moment.
-      if (phone) { const rests = water && dries(spot); await page.tap(spot); await wanted(false, 'under a finger', spot, ['frost', 'snow']); await dry('under a finger'); if (water) rested(await rests); await wanted(true, 'after the finger'); }
+      if (phone) { const rests = water && dries(spot); await page.tap(spot); await wanted(false, 'under a finger', spot, [...both].reverse()); await dry('under a finger'); if (water) rested(await rests); await wanted(true, 'after the finger'); await lift(); }
       else {
         await page.hover(spot); await wanted(false, 'under the pointer'); await dry('under the pointer'); if (again) await stays('under the resting pointer'); const rests = water && dries(spot); await away(); if (water) rested(await rests); await wanted(true, 'after the pointer');
         // With the keyboard: the focus keeps the button clear, also when the pointer comes by, and the pointer does so when the focus goes.
@@ -873,7 +902,7 @@ async function run(browser, size, what) {
           await page.hover(spot); await page.keyboard.press(next); await stays('under the pointer, after the focus went'); await away(); await wanted(true, 'after both');
         }
       }
-      const tab = '.show [role=tab]', chosen = tab + '[aria-selected=true]'; await page.evaluate(spot => document.querySelector(spot).scrollIntoView({ block: 'center', behavior: 'instant' }), chosen); await wait(5000); await free('at the choices');
+      const tab = '.show [role=tab]', chosen = tab + '[aria-selected=true]'; await page.evaluate(spot => document.querySelector(spot).scrollIntoView({ block: 'center', behavior: 'instant' }), chosen); await wait(5000); await free('at the choices'); if (water) await misted('at the choices'); if (style === 'light-snow') await corners('at the choices');
       const [first, second] = await page.evaluate(tab => { const all = [...document.querySelectorAll(tab)].filter(el => el.offsetWidth), at = all.findIndex(el => el.getAttribute('aria-selected') === 'true'); all[at].id ||= 'was-chosen'; all[at + 1].id ||= 'is-next'; return ['#' + all[at].id, '#' + all[at + 1].id]; }, tab);
       await wanted(false, 'chosen', first); await dry('chosen', first); await wanted(true, 'not chosen', second);
       // Chosen with a real click or tap. Its water runs off, and isn't cut off in one picture.
@@ -882,7 +911,7 @@ async function run(browser, size, what) {
         if (!(off.step < .5)) say(`${Math.round(off.step * 100)} % of the water on the chosen one is gone from one picture to the next`); if (off.left || off.ms > 6000) say(`the water on the chosen one needs ${(off.ms / 1000).toFixed(1)} s to run off${off.left ? `, and ${Math.round(off.left * 100)} % stays` : ''}`);
       } else await click(second);
       await wanted(false, 'now chosen', second); await dry('now chosen', second);
-      if (!phone) await away(); await page.evaluate(spot => document.querySelector(spot).scrollIntoView({ block: 'center', behavior: 'instant' }), first); await wanted(true, 'no longer chosen', first);
+      await lift(); await page.evaluate(spot => document.querySelector(spot).scrollIntoView({ block: 'center', behavior: 'instant' }), first); await wanted(true, 'no longer chosen', first);
       // A browser that zooms gets narrower and has more points for each one of the page.
       if (engine === 'chromium' && !phone && again) {
         const zoom = await context.newCDPSession(page); await zoom.send('Emulation.setDeviceMetricsOverride', { width: Math.round(width / 1.2), height: Math.round(height / 1.2), deviceScaleFactor: 1.2, mobile: false }); await wait(900);

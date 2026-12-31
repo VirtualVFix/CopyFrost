@@ -30,19 +30,22 @@ const CFSnow = (() => {
   };
   /* Snow that lies on an edge: a soft top, and a lower edge that hangs over. x0, x1: the ends of what it lies on, y: its upper edge.
      high: how much of it there is, hang: how far it hangs down, turn: how round the ends are, at: a number, so no two look the same.
-     thin: only a little has fallen, and in some places nearly none. */
-  const cover = (c, { x0, x1, y, high = 1, hang = 1, over = 4, turn = 7, at = y * 3.7, thin }, sharp) => {
+     thin: only a little has fallen, and in some places nearly none. corner: how round the corners below it are. It follows them down, until they're too steep. */
+  const bend = (x, x0, x1, r) => r - Math.sqrt(r * r - (r - clamp(Math.min(x - x0, x1 - x), 0, r)) ** 2);
+  const cover = (c, { x0, x1, y, high = 1, hang = 1, over = 4, turn = 7, at = y * 3.7, thin, corner = 0 }, sharp) => {
+    if (corner) over = -corner * .2;
     const much = x => thin ? clamp(wave((x + at) / 27 + 5) * 1.9 - .35, .1) : 1;
     const from = x0 - over, to = x1 + over + .5, round = x => { const e = clamp(Math.min(x - from, to - x) / turn); return 1 - Math.sqrt(1 - (1 - e) ** 2); };
-    const top = x => y - (4 + wave((x + at) / 19) * 2.8 + wave((x + at) / 5) * .6) * high * much(x) + round(x) * 6.5, low = x => y + (4 + wave((x + at) / 9 + 70) ** 2 * 6.5 + wave((x + at) / 3.6) * .6) * hang * much(x) - round(x) * 3.4, least = thin ? .8 : 2.6;
-    c.beginPath(); c.moveTo(from, y + least);
-    for (let x = from; x <= to; x += 1.2) c.lineTo(x, top(x)); c.lineTo(to, y + least); for (let x = to; x >= from; x -= 1.2) c.lineTo(x, Math.max(low(x), y + least));
+    const up = x => (4 + wave((x + at) / 19) * 2.8 + wave((x + at) / 5) * .6) * high * much(x), down = x => (4 + wave((x + at) / 9 + 70) ** 2 * 6.5 + wave((x + at) / 3.6) * .6) * hang * much(x), least = thin ? .8 : 2.6, ground = x => y + bend(x, x0, x1, corner);
+    const top = x => corner ? ground(x) - up(x) * (1 - round(x)) : y - up(x) + round(x) * 6.5, low = x => corner ? ground(x) + Math.max(down(x) * (1 - round(x)), least) : Math.max(y + down(x) - round(x) * 3.4, y + least);
+    c.beginPath(); c.moveTo(from, ground(from) + least);
+    for (let x = from; x <= to; x += 1.2) c.lineTo(x, top(x)); c.lineTo(to, ground(to) + least); for (let x = to; x >= from; x -= 1.2) c.lineTo(x, low(x));
     c.closePath();
     const g = c.createLinearGradient(0, y - 7, 0, y + 11); g.addColorStop(0, '#fff'); g.addColorStop(.42, '#eef5ff'); g.addColorStop(.72, '#cfe1f9'); g.addColorStop(1, '#a3c3ec');
     c.save(); c.shadowColor = 'rgb(14 48 120/.6)'; c.shadowBlur = 5 * sharp; c.shadowOffsetY = 2 * sharp; c.fillStyle = g; c.fill(); c.restore();
     c.save(); c.clip(); grain(c, from, y - 7, to - from, 17, to - from); c.restore();
   };
-  return { clamp, ease, rnd, wave, sheet, paw, print, grain, glow, cover };
+  return { clamp, ease, rnd, wave, sheet, paw, print, grain, glow, bend, cover };
 })();
 
 // Ice instead of snow: what she leaves on it. How it looks is in ice-looks.js, and how she slides in pup.js.
@@ -144,7 +147,7 @@ const CFTrail = (way, kind = 'snow') => {
       // The ice she hasn't been on is darker. On a phone the dots of the scenes stand below it.
       const block = { x0: 8, x1: W - 11, y: UP, down: w > 520 ? 13.4 : 9.4, ...over?.ice(.5) };
       ground = sheet(W, H, sharp, c => Object.assign(block, CFLooks.draw(c, block))); over?.lay([block], W, H, sharp, 0, 0);
-      fresh = sheet(W, H, sharp, c => { c.drawImage(ground, 0, 0, W, H); c.globalCompositeOperation = 'source-atop'; c.fillStyle = 'rgb(4 18 56/.3)'; c.fillRect(0, 0, W, H); });
+      fresh = sheet(W, H, sharp, c => { c.drawImage(ground, 0, 0, W, H); c.globalCompositeOperation = 'source-atop'; c.fillStyle = CFLooks.dusk; c.fillRect(0, 0, W, H); });
       sheen = sheet(W + 120, 12, sharp, c => ice.sheen(c, 0, W + 120, 0)); lamp = ice.lamps(1, sharp); marks ||= ice.marks(() => [-10, w + 7]);
     } else [ground, fresh] = [['#f4f9ff', '#d3e4fa', '128 164 220'], ['#a9c4ee', '#6f93cf', '64 98 168']].map(([light, mid, low]) => sheet(W, H, sharp, c => {
       const top = x => UP - 4.6 - wave(x / 21) * 2.6 - wave(x / 5.3) * .8, end = 1 / W;

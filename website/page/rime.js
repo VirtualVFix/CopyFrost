@@ -3,9 +3,11 @@
 // Frost on the buttons, as on a window in winter. It creeps in from two corners, and warmth melts it from the middle.
 // The ferns are the ones that grow along the line of scenes. CFRime is the frost of one button: Play and Pause motion
 // freeze while the tour or the loop rests. CFFrost freezes all other buttons, each when the visitor can see it.
+// In the style wet nothing freezes: the buttons mist over (dew.js). They still get cold and warm, and the fox feels it.
 const CFRime = (button, source) => {
   const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true }), art = new Image();
   const GROW = 2.6, MELT = 1.25, SOFT = .16, calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const wet = document.documentElement.dataset.style === 'wet';
   let w = 0, h = 0, size = 0, thick, grows, melts, now, picture, frozen = false, from = 0, frame = 0;
   const soft = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const grain = (x, y) => { const n = Math.sin(x * 12.99 + y * 78.23) * 43758.55; return n - Math.floor(n); };
@@ -51,8 +53,8 @@ const CFRime = (button, source) => {
     ctx.putImageData(picture, 0, 0);
     if (t < 1) frame = requestAnimationFrame(draw);
   }
-  const go = () => { from = 0; if (!frame) frame = requestAnimationFrame(draw); };
-  art.onload = go; art.src = source; button.classList.add('rimed'); button.prepend(canvas);
+  const go = () => { from = 0; if (!frame && !wet) frame = requestAnimationFrame(draw); };
+  button.classList.add('rimed'); if (!wet) { art.onload = go; art.src = source; button.prepend(canvas); }
   addEventListener('resize', go);
   return {
     // The small fox feels it (perch.js).
