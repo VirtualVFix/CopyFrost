@@ -13,10 +13,10 @@ window.CFOver = () => {
 
   // The snow on one block. up and lip are the edges of the ice behind her and in front of her (ice-looks.js).
   function lay(c, { x0, e, y, up, lip }) {
-    const at = x0 * 2.3 + y * 1.9, ends = x => Math.sqrt(clamp(Math.min(x - x0 - 2, e - 2 - x) / 12)), thick = x => clamp(wave((x + at) / 31) * 1.7 - .3), back = [], front = [];
+    const at = x0 * 2.3 + y * 1.9, ends = x => Math.sqrt(clamp(Math.min(x - x0 - 2, e - 2 - x) / 12)), thick = x => clamp(wave((x + at) / 27) * 1.9 - .55), back = [], front = [];
     for (let x = x0 + 2; x <= e - 2; x++) {
-      const t = thick(x), high = (.4 + t * 2.1 + wave((x + at) / 4.3) * .5) * ends(x);
-      back.push([x, up(x) - high]); front.push([x, up(x) + (lip(x) + 1.4 - up(x)) * clamp(.22 + t ** .6 * .86 + (wave((x + at) / 6) - .5) * .22) * ends(x) + 1]);
+      const t = thick(x), high = (.2 + t * 1.9 + wave((x + at) / 4.3) * .5 * t) * ends(x);
+      back.push([x, up(x) - high]); front.push([x, up(x) + (lip(x) + 1.4 - up(x)) * clamp(.06 + t ** .7 * .9 + (wave((x + at) / 6) - .5) * .24) * ends(x) + .7]);
     }
     const shape = new Path2D(); [...back, ...front.slice().reverse()].forEach(([x, y], i) => shape[i ? 'lineTo' : 'moveTo'](x, y)); shape.closePath();
     const g = c.createLinearGradient(0, y - 8, 0, y + 9); g.addColorStop(0, '#fff'); g.addColorStop(.5, '#e6f0fd'); g.addColorStop(1, '#b9d1f0');
@@ -47,10 +47,10 @@ window.CFOver = () => {
     below(c, steps, lines, dx, dy) {
       const g = work.getContext('2d'), all = []; steps((x, y, a) => all.push([x, y, a]));
       g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'copy'; g.globalAlpha = 1; g.drawImage(snow, 0, 0); g.setTransform(sharp, 0, 0, sharp, ox * sharp, oy * sharp);
-      const put = (one, x, y, a, wide, high) => { g.globalAlpha = a; g.drawImage(one, x - wide, y - high, 2 * wide, 2 * high); }, band = (tone, l, y, high, a) => { g.globalAlpha = clamp(l.hard * (1 - l.t) * a); g.fillStyle = tone; g.fillRect(Math.min(l.a, l.b) + dx, l.y + dy + y, Math.abs(l.b - l.a), high); };
-      g.globalCompositeOperation = 'source-over'; for (const [x, y, a] of all) put(bank, x, y + .5, a * .8, R * .92, R * .74); for (const l of lines) for (const y of [-4.6, 6]) band('#f4f9ff', l, y, 1.6, .9);
+      const put = (one, x, y, a, wide, high) => { g.globalAlpha = a; g.drawImage(one, x - wide, y - high, 2 * wide, 2 * high); }, slid = (one, l, a, wide, high) => { for (let x = Math.min(l.a, l.b), end = Math.max(l.a, l.b); x < end + 5; x += 5) { const r = rnd(Math.round(x / 5)); put(one, Math.min(x, end) + dx, l.y + dy + 2.4 + r, clamp(l.hard * (1 - l.t) * 1.5) * a, wide * (.9 + r * .2), high * (.86 + r * .3)); } };
+      g.globalCompositeOperation = 'source-over'; for (const [x, y, a] of all) put(bank, x, y + .5, a * .55, R * 1.06, R * .74); for (const l of lines) slid(bank, l, .5, R * .9, R * .8);
       if (hollow) put(bank, hollow.x, hollow.y + 1.2, hollow.a, hollow.half * 1.35, 8.2);
-      g.globalCompositeOperation = 'destination-out'; for (const [x, y, a] of all) put(pit, x, y, a, R * .8, R * .62); for (const l of lines) band('#000', l, -3.2, 9, 1); if (hollow) put(pit, hollow.x, hollow.y + .4, hollow.a, hollow.half * 1.1, 6.6);
+      g.globalCompositeOperation = 'destination-out'; for (const [x, y, a] of all) { const r = rnd(Math.round(x)); put(pit, x + r - .5, y, a, R * (.9 + r * .16), R * (.56 + r * .1)); } for (const l of lines) slid(pit, l, 1, R * .8, R * .62); if (hollow) put(pit, hollow.x, hollow.y + .4, hollow.a, hollow.half * 1.1, 6.6);
       c.drawImage(work, -ox, -oy, W, H);
       for (const { row, x, size, t } of heaps) {
         const y = blocks[row].y + 4.4, wide = 5 + size * 6, high = 2 + size * 4.6, shade = c.createLinearGradient(0, y - high, 0, y + 1.5); shade.addColorStop(0, '#fff'); shade.addColorStop(1, '#b4cdee');

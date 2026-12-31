@@ -16,7 +16,7 @@ const CFCaps = new Map();
     function measure() {
       const wide = button.offsetWidth, tall = button.offsetHeight, fine = Math.min(3, devicePixelRatio || 1); if (!wide || wide === w && tall === h && fine === sharp) return;
       w = wide; h = tall; sharp = fine; Object.assign(canvas.style, { left: -SIDE + 'px', top: -OVER + 'px', width: w + 2 * SIDE + 'px', height: h + OVER + FALL + 'px' }); canvas.width = (w + 2 * SIDE) * sharp; canvas.height = (h + OVER + FALL) * sharp;
-      beads = []; hang = []; pools = top ? [pool(w / 2, 0, w / 2 - 3, 2)] : w < 90 ? [pool(w * (.3 + n * .37 % .4), .3, w * .2, 1.3)] : [pool(w * .24, .3, w * .15, 1.5), pool(w * .7, .3, w * .2, 1.5)]; draw();
+      beads = []; hang = []; pools = top ? [pool(w / 2, 0, w / 2 - 7, 3, true)] : w < 90 ? [pool(w * (.3 + n * .37 % .4), 0, w * .2, 1.7, true)] : [pool(w * .24, 0, w * .15, 2, true), pool(w * .7, 0, w * .2, 2.2, true)]; draw();
     }
     function draw() {
       c.setTransform(sharp, 0, 0, sharp, 0, 0); c.clearRect(0, 0, w + 2 * SIDE, h + OVER + FALL); c.translate(SIDE, OVER); if (!wet) return drops.draw(c);
@@ -25,7 +25,7 @@ const CFCaps = new Map();
         const g = c.createLinearGradient(0, y - r * long, 0, y + r * long); g.addColorStop(0, 'rgb(34 66 118/.9)'); g.addColorStop(.55, 'rgb(92 142 206/.8)'); g.addColorStop(1, 'rgb(206 228 252/.95)'); c.fillStyle = g; c.beginPath(); c.ellipse(x, y, r * .94, r * long, 0, 0, 7); c.fill();
         c.fillStyle = '#fff'; c.beginPath(); c.arc(x - r * .32, y - r * long * .45, Math.max(.3, r * .24), 0, 7); c.fill();
       }
-      for (const one of pools) one.draw(c); drops.draw(c);
+      for (const one of pools) { one.draw(c); one.shine(c); } drops.draw(c);
     }
     function tick(time) {
       const dt = Math.min(.04, (time - last) / 1000 || .016); last = time; frame = 0; let busy = drops.any;
