@@ -17,6 +17,7 @@ const JOBS = [
   ['pictures', python('scripts/test_site_pictures.py'), true],
   ['docs', python('scripts/test_docs.py'), true],
   ['publish', python('scripts/site.py', 'publish', 'website/page', path.join(OUT, 'site')), true],
+  ['fox', tool('fox'), true, true],
   ['visit', tool('visit', 'chromium', `${DESK},390x664t`), true, true],
   ['styles', tool('swap', 'chromium', `${DESK},${PHONE}`, 'simple,style,calm,ice'), true, true],
   ['swap-desk', tool('swap', 'chromium', DESK), false, true],
