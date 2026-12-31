@@ -434,7 +434,28 @@ async function run(browser, size, what) {
       const wanted = async (on, when) => { if (!await page.waitForFunction(on => !!document.querySelector('.perch .pup')?.checkVisibility({ opacityProperty: true, visibilityProperty: true }) === on, on, { timeout: 5000 }).then(() => true, () => false)) bad(`${when} she is ${on ? 'not ' : ''}on the button`); };
       await wait(1200); if (await there()) bad('on the first screen she is on the button');
       await page.evaluate(() => document.querySelector('.line a[href="#edit"]').click()); await wait(2500); if (await there()) bad('in the tour she is on the button');
-      await go('#more h2'); await wanted(true, 'at What else it does'); await wait(1500);
+      // What is seen of her, frame by frame: how far she stands over the upper edge of the button, and how far she is beside it and below it.
+      const film = (act, ms) => page.evaluate(async ([act, ms]) => {
+        const all = [], button = document.querySelector('.to-top'), from = performance.now(), { bottom } = button.getBoundingClientRect(); let { left, top } = button.getBoundingClientRect();
+        if (act === 'warm' || act === 'cold') button.dispatchEvent(new PointerEvent(act === 'warm' ? 'pointerenter' : 'pointerleave')); else document.querySelector(act).scrollIntoView({ block: act === '#top' ? 'start' : 'center', behavior: 'instant' });
+        while (performance.now() - from < ms) {
+          await new Promise(requestAnimationFrame); const pup = document.querySelector('.perch .pup'), her = pup?.querySelector('.turn').getBoundingClientRect(), on = !!pup && pup.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+          if (button.matches('.on') && !left) ({ left, top } = button.getBoundingClientRect());
+          all.push({ t: performance.now() - from, on, over: on ? top - her.top : 0, beside: on ? left - her.left : 0, below: on ? her.bottom - bottom : 0, open: on && getComputedStyle(pup.parentNode).clipPath === 'none', shut: on && [...pup.querySelectorAll('.lid,.nap')].some(lid => lid.getBoundingClientRect().width), high: on ? her.height : 0 });
+        }
+        return all;
+      }, [act, ms]), lasts = (frames, test) => frames.reduce((sum, one, i) => sum + (i && test(one) ? one.t - frames[i - 1].t : 0), 0);
+      // She climbs up: first her paws and her ears are over the edge, for a while only her head, and then all of her.
+      const climb = await film('#more h2', 3600), peek = lasts(climb, one => one.on && one.over > 2 && one.over < 19), whole = climb.at(-1).over;
+      if (peek < 500 || !climb.at(-1).on || whole < 22) bad(`she doesn't climb: she peeks over the edge for ${peek.toFixed(0)} ms, and stands ${whole.toFixed(0)} px over it at the end`);
+      await wanted(true, 'at What else it does'); await wait(1500);
+      // The page goes on to a place where she has no business: she jumps off, beside the button, and is gone below the screen.
+      const jumps = async (to, when) => { const frames = await film(to, 2000), free = frames.filter(one => one.open), far = Math.max(0, ...free.map(one => one.beside)), deep = Math.max(0, ...free.map(one => one.below)); if (process.env.SAY) console.log(name, 'jump', when, `${free.length} frames, ${far.toFixed(0)} px beside, ${deep.toFixed(0)} px below`); if (free.length < 12 || far < 14 || deep < 14 || frames.at(-1).on) bad(`${when} she doesn't jump off the button: ${free.length} frames, ${far.toFixed(0)} px beside it and ${deep.toFixed(0)} px below it${frames.at(-1).on ? ', and she stays' : ''}`); };
+      await jumps('#edit', 'on the way up to the tour'); await go('#more h2'); await wait(3600); await jumps('.ice', 'on the way to the rows'); await go('#more h2'); await wait(3600);
+      // Warmth: she lies down with her eyes shut, and enjoys it for as long as it lasts. When it gets cold she gets up.
+      await wait(1500); const warm = await film('warm', 9000), bliss = lasts(warm, one => one.shut), flat = Math.min(...warm.map(one => one.over)), cold = await film('cold', 5200), up = cold.at(-1).over;
+      if (process.env.SAY) console.log(name, `warm: eyes shut for ${bliss.toFixed(0)} ms, lying ${flat.toFixed(0)} px high; cold again: ${up.toFixed(0)} px high`);
+      if (bliss < 3000 || flat > 21) bad(`she doesn't enjoy the warmth: her eyes are shut for ${bliss.toFixed(0)} of 9000 ms, and at her lowest she's ${flat.toFixed(0)} px high`); if (up < 22) bad(`she stays lying on the frost, ${up.toFixed(0)} px high`);
       // What she does there, one after the other: how far it reaches over the button, and where her paws are when she stands.
       const reach = await page.evaluate(async () => {
         if (typeof CFPerch === 'undefined') return [];

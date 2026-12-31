@@ -53,6 +53,18 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
     lick: { ...POSES.mirror, neck: 47, head: 24, jaw: 15 }, licked: { ...POSES.mirror, neck: 36, head: 20, jaw: 8 },
     left: { ...STAND, neck: 6, head: 22, fn: -36, fn2: 74, fnp: -16 }, right: { ...STAND, neck: 6, head: 22, ff: -48, ff2: 78, ffp: -16 }, yawn: { ...SIT, neck: -4, head: -16, jaw: 26, earn: -22, earf: -18 },
   });
+  // Up over an edge: she hangs on it by her front paws, first with stretched legs, then her eyes come over it, then her chest, and then one
+  // hind leg. And down again: nose and front paws first.
+  const HANG = { root: -78, chest: -4, neck: 66, head: 6, earn: -6, earf: -4, tail: -20, tail2: -10, hn: 20, hf: 40, hn2: 20, hf2: 10 };
+  Object.assign(POSES, {
+    reach: { ...HANG, fn: -92, fn2: 12, fnp: 150, ff: -88, ff2: 8, ffp: 150 }, peek: { ...HANG, fn: -78, fn2: 80, fnp: 80, ff: -70, ff2: 74, ffp: 78 },
+    hang: { ...HANG, fn: -38, fn2: 70, fnp: 50, ff: -30, ff2: 62, ffp: 50 }, haul: { ...HANG, root: -66, neck: 50, head: 12, fn: -12, fn2: 46, fnp: 36, ff: -2, ff2: 34, ffp: 38 }, over: { ...SIT, neck: 14, head: 16, tail: 10, hf: 60, hf2: 10, hf3: 0 },
+    fall: { root: 56, chest: 6, neck: -30, head: -8, earn: -34, earf: -30, tail: -40, tail2: -36, fn: -74, fn2: 14, fnp: 20, ff: -92, ff2: 24, ffp: 20, hn: 34, hn2: 10, hn3: -6, hnp: 40, hf: 48, hf2: 6, hf3: -4, hfp: 40 },
+  });
+  // On warm ground: flat on it, on her back with all four in the air, and treading with one paw after the other, as a cat does
+  const FLAT = { ...POSES.down, neck: 56, head: -10, earn: 14, earf: 16, tail: 34, tail2: 22 }, BACK = { neck: 62, head: 10, earn: 40, earf: 40, tail: -8, tail2: -4, fn: 10, fn2: -70, fnp: 40, ff: -24, ff2: -50, ffp: 40, hn: -26, hn2: 40, hn3: -60, hnp: 30, hf: 10, hf2: 30, hf3: -50, hfp: 30 };
+  const TREAD = { ...POSES.mirror, neck: 8, head: 16, earn: 12, earf: 14 };
+  Object.assign(POSES, { flat: FLAT, press: { ...TREAD, fn: -46, fn2: -34, fnp: 50 }, press2: { ...TREAD, ff: -52, ff2: -30, ffp: 50 }, back: BACK, back2: { ...BACK, root: 7, hips: -8, neck: 54, fn: -14, fn2: -44, ff: 6, ff2: -76, hn: 2, hn3: -36, hf: -22, hf3: -70 } });
   if (ice) {
     // On ice. The angles come from a small program that puts each paw flat on the ground.
     const skim = { root: 5, chest: -3, neck: 6, head: 4, earn: -25, earf: -20, tail: 12, tail2: -4, fn: -50, fn2: -8, fnp: 55, ff: 75, ff2: -85, ffp: 10, hn: 60, hn2: -25, hn3: 12, hnp: -3, hf: -60, hf2: 50, hf3: 45, hfp: -40 };
@@ -76,9 +88,18 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
     spin: [['watch', .35, { back: 1, prick: 1 }], ...[1, 2, 3].flatMap(() => [['crouch', .15], ['crouch', .15, { back: 1 }]]), ['stand', .3, { shake: .4 }], ['sit', .8, { face: 1 }]],
     tap: [['mirror', .5], ...[1, 2, 3].flatMap(() => [['tap', .16], ['paw', .13]]), ['mirror', .5, { prick: 1 }], ['watch', .4]],
     yawn: [['sit', .3], ['yawn', .9, { shut: 1 }], ['sit', .3], ['stretch', .8], ['stand', .2]], howl: [['sit', .3], ['sing', 1.4, { shut: 1 }], ['sit', .5, { wag: 1 }]],
-    // Frost grows under her paws: she sees it come, lifts one after the other, and is cold. When it melts, the ground is warm.
+    // Frost grows under her paws: she sees it come, lifts one after the other, and is cold.
     chill: [['mirror', .7], ['left', .2], ['right', .2], ['left', .2], ['crouch', .9, { shake: .35 }], ['stand', .4, { shake: 1 }], ['sit', .9, { face: 1 }]],
-    thaw: [...[1, 2, 3].flatMap(() => [['left', .13], ['right', .13]]), ['mirror', .5, { prick: 1 }], ['sit', .9, { face: 1, wag: 1 }]], heed: [['watch', 1.2, { prick: 1 }]],
+    heed: [['watch', 1.2, { prick: 1 }]],
+    // hold: she hangs on the edge by her paws. y: the height she comes to, 0 is the edge. The second time she slips once.
+    climb: [['reach', .2, { hold: 1, y: 0 }], ['reach', .22, { hold: 1 }], ['peek', .34, { hold: 1, prick: 1 }], ['peek', .62, { hold: 1, face: 1 }], ...[1, 2].flatMap(() => [['hang', .13, { hold: 1 }], ['haul', .13, { hold: 1 }]]), ['over', .2, { hold: 1 }], ['crouch', .14], ['stand', .42, { shake: 1 }]],
+    slips: [['reach', .2, { hold: 1, y: 0 }], ['hang', .24, { hold: 1 }], ['haul', .12, { hold: 1 }], ['reach', .13, { hold: 1, y: 3 }], ['reach', .4, { hold: 1, shake: .3 }], ['peek', .5, { hold: 1, face: 1 }], ...[1, 2, 3].flatMap(() => [['hang', .1, { hold: 1, y: 0 }], ['haul', .1, { hold: 1 }]]), ['over', .2, { hold: 1 }], ['crouch', .14], ['stand', .42, { shake: 1 }]],
+    drop: [['reach', .26, { hold: 1, y: 44 }]],
+    // The ground is warm: she tries it with her paws, lies down on it, and enjoys it with her eyes shut. steam: the warmth rises around her.
+    bask: [...[1, 2].flatMap(() => [['left', .14], ['right', .14]]), ['mirror', .4, { prick: 1 }], ['stretch', .6, { shut: 1 }], ['down', .3], ['flat', 1.7, { shut: 1, wag: .5, steam: 1 }], ['flat', 1.8, { shut: 1, wag: .4, steam: 1 }]],
+    knead: [['mirror', .25], ...[1, 2, 3, 4].flatMap(() => [['press', .26, { shut: 1, wag: .6 }], ['press2', .26, { shut: 1 }]]), ['flat', 1.2, { shut: 1, steam: 1 }]],
+    roll: [['flat', .3], ['back', .4, { roll: 1 }], ...[1, 2, 3, 4].flatMap(() => [['back2', .2, { roll: 1, shut: 1, wag: 1 }], ['back', .2, { roll: 1, shut: 1 }]]), ['back', .7, { roll: 1, shut: 1, steam: 1 }], ['flat', .8, { shut: 1 }]],
+    toast: [['sit', .5, { face: 1 }], ['sit', 2.6, { face: 1, shut: 1, wag: 1, steam: 1 }]],
   };
   if (ice) {
     const looks = [['mirror', .9], ['mirror', .9, { prick: 1, wag: 1 }], ['watch', .3]];
@@ -98,6 +119,8 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
   let ground = 0, zone = null;
   // weary: when she got tired. away: the pointer has been somewhere else since then.
   let spent = 0, weary = 0, away = false;
+  // grasp: how much she hangs by her front paws. rolled: 1 on her feet, -1 on her back.
+  let grasp = 0, rolled = 1;
   // On ice. mode: how she slides just now (skate), since: for how long, grip: how much her paws hold, round: how she turns around while she
   // slides. rim: where the ice begins and ends. bored: how long she has had nothing to do.
   let mode = '', since = 0, grip = 0, mark = 0, other = false, slips = false, whirl = false, round = 0, after = null, rim = null, bored = 0;
@@ -124,20 +147,24 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
       : { root: quick * .8, neck: -6 + quick * 2, head: 10 - quick * 2, tail: 8 + beat * 5, tail2: 8 + beat * 8, earn: -2 + quick * 3, earf: 2 + quick * 3 });
   }
   // How far the lowest paw is below the root, so that she always stands on the line
-  function sole() {
-    const at = {}; let low = 0;
+  function sole(paws = PAWS) {
+    const at = {}; let low = paws === PAWS ? 0 : -999;
     for (const { id, x: jx, y: jy, parent } of joints) {
       const [px, py, pa] = parent ? at[parent] : [0, 0, 0], c = Math.cos(pa), s = Math.sin(pa), own = pa + now[id] * Math.PI / 180;
       at[id] = parent ? [px + jx * c - jy * s, py + jx * s + jy * c, own] : [0, 0, own];
-      if (PAWS.includes(id)) for (const [qx, qy] of [[-8, 12], [23, 12]]) low = Math.max(low, at[id][1] + qx * Math.sin(own) + qy * Math.cos(own));
+      if (paws.includes(id)) for (const [qx, qy] of [[-8, 12], [23, 12]]) low = Math.max(low, at[id][1] + qx * Math.sin(own) + qy * Math.cos(own));
     }
     // Lying down, it's the belly.
-    for (const qx of [-60, 44]) low = Math.max(low, qx * Math.sin(at.root[2]) + 56 * Math.cos(at.root[2]));
+    if (paws === PAWS) for (const qx of [-60, 44]) low = Math.max(low, qx * Math.sin(at.root[2]) + 56 * Math.cos(at.root[2]));
     return low;
   }
   const puff = () => flakes.forEach((flake, i) => {
     const to = (i - 2) * 6;
     flake.animate([{ opacity: .95, transform: 'translate(0,0) scale(1)' }, { opacity: .9, transform: `translate(${to * .7}px,${-7 + Math.abs(to) * .3}px) scale(.9)`, offset: .45 }, { opacity: 0, transform: `translate(${to * 1.3}px,0) scale(.5)` }], { duration: 420 + i * 30, easing: 'ease-out' });
+  });
+
+  const steam = () => flakes.forEach((flake, i) => {
+    const at = (i - 2) * 5.5; flake.animate([{ opacity: 0, transform: `translate(${at}px,-5px) scale(.7)` }, { opacity: .55, transform: `translate(${at + (i % 2 ? 2 : -2)}px,-15px) scale(1)`, offset: .4 }, { opacity: 0, transform: `translate(${at + (i % 2 ? -1 : 1)}px,-30px) scale(1.5)` }], { duration: 1500 + i * 130, delay: i * 5 % 4 * 190, easing: 'ease-out' });
   });
 
   /* How she moves on ice: speed (here it has a direction), what the ice takes from it, and what her paws can add. All numbers are px and
@@ -245,7 +272,7 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
     const dt = Math.min(.05, last ? (time - last) / 1000 : .016); last = time; clock += dt;
     let pose = POSES.stand, soft = 13, shake = 0, shut = 0, prick = 0, look = 0, far = goal - x;
     up = tongue = 0;
-    const close = near(); let deep = false, played;
+    const close = near(); let deep = false, hold = 0, roll = 0, played;
     if (mouse) { const b = way.getBoundingClientRect(), z = b.width / wide || 1; spot = [(mouse[0] - b.left) / z, (mouse[1] - b.top) / z]; } else spot = null;
     if ((game || hurry) && (leap || Math.abs(far) > .8 || game && game.is !== 'run')) spent += dt;
     if (spent > stamina && !weary && !leap && !slides() && !(game && /pounce|dig|lost/.test(game.is))) {
@@ -260,8 +287,8 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
     } else if (leap) {
       leap.t += dt;
       const { from, to, t } = leap, pre = .15, air = leap.air, u = clamp((t - pre) / air);
-      x = mix(from, to, u); ground = mix(leap.y0, leap.y1, u); up = leap.high * 4 * u * (1 - u); soft = 26;
-      pose = t < pre ? POSES.crouch : leap.dive && !ice ? u < .5 ? POSES.leap : POSES.dive : u < .72 ? POSES.leap : POSES.land;
+      x = mix(from, to, u); ground = mix(leap.y0, leap.y1, u); up = leap.high * 4 * u * (1 - u); soft = leap.fall ? 18 : 26;
+      pose = t < pre ? POSES.crouch : leap.dive && !ice ? u < .5 ? POSES.leap : POSES.dive : leap.fall ? u < .3 ? POSES.leap : POSES.fall : u < .72 ? POSES.leap : POSES.land;
       if (ice && u >= 1) { lands((to - from) / air, leap); trail.land(x); leap = null; }
       else if (u >= 1 && !leap.down) { leap.down = true; puff(); trail?.land?.(x, leap.dive); }
       if (leap && t > pre + air + (leap.dive ? 0 : .1)) { const { then } = leap; leap = null; then?.(); }
@@ -278,9 +305,9 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
       if (trail?.walk) trail.walk(x, dir); else if (astray && (trod += by) > 9) { trod = 0; trail.drop(x - dir * 4, dir); }
     } else if (act) {
       speed = 0;
-      const [name, seconds, more = {}] = act.list[act.i]; act.t += dt;
+      const [name, seconds, more = {}] = act.list[act.i]; if (!act.t) { act.y = ground; if (more.steam) steam(); } act.t += dt;
       pose = POSES[name]; soft = more.soft || (more.hop ? 24 : 15); shake = more.shake || 0; shut = more.shut || 0; prick = more.prick || 0; look = more.face || 0; tongue = more.tongue || 0; wag = Math.max(wag, more.wag || 0);
-      deep = more.deep;
+      deep = more.deep; hold = more.hold; roll = more.roll; if ('y' in more) ground = mix(act.y, more.y, smooth(0, seconds, act.t));
       if (more.back) dir = act.dir * -1; else if (act.dir) dir = act.dir; else act.dir = dir;
       if (more.hop) up = more.hop * 4 * clamp(act.t / seconds) * (1 - clamp(act.t / seconds));
       if (act.t >= seconds) { if (more.hop) ice ? trail.land(x) : puff(); act.t = 0; if (++act.i >= act.list.length) { const { then } = act; dir = act.dir; act = null; then?.(); } }
@@ -311,7 +338,8 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
       if (id === 'tail') to += sway + tremble * 16; else if (id === 'tail2') to += sway * 1.4 + tremble * 20; else if (id === 'head') to += tremble * 12; else if (id === 'root') to += tremble * 3; else if (id === 'earn') to -= flick + prick * 10; else if (id === 'earf') to -= prick * 10;
       now[id] += (to - now[id]) * (shake && !/[fh]/.test(id[0]) ? Math.max(k, .5) : k);
     }
-    face += ((look && dir * turned > 0 ? 1 : 0) - face) * k2; turned = round || turned + (dir - turned) * (1 - Math.exp(-dt * (slides() ? 13 : 20))); round = 0;
+    face += ((look && dir * turned > 0 ? 1 : 0) - face) * (hold ? 1 - Math.exp(-dt * 26) : k2); turned = round || turned + (dir - turned) * (1 - Math.exp(-dt * (slides() ? 13 : 20))); round = 0;
+    grasp += ((hold ? 1 : 0) - grasp) * (1 - Math.exp(-dt * 16)); rolled += ((roll ? -1 : 1) - rolled) * k2;
     wink = wink < 0 ? 2.5 + (clock * 7919 % 3) : wink - dt;
     draw(shut || (wink < .13 && wink > 0), close, asleep);
     if (!asleep && shown && !held) frame = requestAnimationFrame(step); else last = 0;
@@ -324,7 +352,8 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
     if (own[name] !== value) el.setAttribute(name, own[name] = value);
   }
   function draw(shut, close, curled) {
-    const low = sole(), dark = curled || drowsy > 10.6;
+    // On her back her legs are in the air, so it's her body that lies on the ground.
+    const over = (1 - rolled) / 2, low = mix(grasp > .01 ? mix(sole(), sole(['fnp', 'ffp']), grasp) : sole(), 58, over), dark = curled || drowsy > 10.6;
     box.style.transform = `translate(${x.toFixed(2)}px,${(ground - up).toFixed(2)}px)`;
     if (flip) {
       // Her image is as far below the ice as she is above it, and there's none beside the ice or in the middle of a leap to another block.
@@ -332,7 +361,7 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
       style.transform = `translateY(${up}px)`; flip.firstChild.style.transform = `translateY(${up * .7}px) scaleY(-.7)`;
     }
     // On ice she turns slowly, but never gets as thin as paper.
-    put(turn, 'transform', `translate(0 ${(sunk * 330).toFixed(1)}) scale(${(ice && Math.abs(turned) < .3 ? turned < 0 ? -.3 : .3 : turned).toFixed(3)} 1)`);
+    put(turn, 'transform', `translate(0 ${(sunk * 330 - over * 118).toFixed(1)}) scale(${(ice && Math.abs(turned) < .3 ? turned < 0 ? -.3 : .3 : turned).toFixed(3)} ${rolled.toFixed(3)})`);
     for (const { id, g, x: jx, y: jy, parent } of joints) put(g, 'transform', `translate(${jx} ${(parent ? jy : -low).toFixed(1)}) rotate(${now[id].toFixed(1)})`);
     // The head turns to the visitor: the one from the side gets narrow, and the one from the front comes.
     const s = Math.cos(face * Math.PI), facing = face > .5;
@@ -381,12 +410,12 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
     show(is) {
       if (is === shown) return;
       shown = is; box.hidden = !is; measure();
-      if (!is) { cancelAnimationFrame(frame); frame = last = 0; stops(); leap = act = game = null; astray = asleep = found = false; drowsy = sunk = 0; } else { x = goal = home = reach = run.from = -30; if (calm.matches) still(); else wake(); }
+      if (!is) { cancelAnimationFrame(frame); frame = last = 0; stops(); leap = act = game = null; astray = asleep = found = false; drowsy = sunk = grasp = 0; rolled = 1; } else { x = goal = home = reach = run.from = -30; if (calm.matches) still(); else wake(); }
     },
     // For a guide: put her somewhere (deep: under the snow, she comes out), let her leap to another height, hurry, and stop her
     // clock while nobody sees her.
     place(to, y, deep) { x = goal = home = reach = run.from = to; ground = y; stops(); leap = game = null; astray = false; if (deep) sunk = 1; if (calm.matches) still(); else { draw(asleep, 0, asleep); wake(); } },
-    leap(to, y, high, then) { goal = home = to; leapTo(to, high, { y1: y, then }); }, face(to) { dir = to; }, zone(is) { zone = is; rim = is[4]; }, hurry(is) { hurry = is; },
+    leap(to, y, high, then, fall) { goal = home = to; leapTo(to, high, { y1: y, then, fall }); if (asleep) wake(); }, face(to) { dir = to; }, zone(is) { zone = is; rim = is[4]; }, hurry(is) { hurry = is; },
     hold(is) { held = is; if (is) { fresh(); cancelAnimationFrame(frame); frame = last = 0; } else if (!asleep) wake(); },
     get x() { return x; }, get to() { return dir; },
     // to: a place on the line in px. over: a scene has ended by itself, so she leaps there.
@@ -427,6 +456,8 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
       if (calm.matches || !shown) return;
       if (is) { const slept = asleep; wake(); if (!game) start(slept ? 'stretch' : 'hop'); } else { act = null; wag = 1.5; wake(); }
     },
+    // Up over the edge that is ground 0, from y below it. slips: not at the first try. drop: she lets go, while she still hangs there.
+    climb(to, y, slips, then) { this.place(to, y); grasp = 1; Object.assign(now, POSES.reach); start(slips ? 'slips' : 'climb', then); }, drop(then) { start('drop', then); }, get hangs() { return grasp > .5; },
     act(name) {
       // On ice she may still be on her way at the great moment. Then she does it as soon as she's here.
       if (ice && name === 'joy' && !guide && !found && shown && !calm.matches && x >= wide - 130) return this.dive();

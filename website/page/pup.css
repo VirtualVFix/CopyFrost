@@ -39,9 +39,9 @@
 .stairs{position:absolute;inset:0;pointer-events:none}
 .stairs canvas{position:absolute}
 .stairs .pup{top:2px}
-/* On the button Top (perch.js). She stands on its upper edge, and what is below that edge is behind the button. */
-.perch{position:fixed;z-index:10;right:var(--side);bottom:16px;height:34px;clip-path:inset(-60px -24px calc(100% - 4px));pointer-events:none;transition:opacity .3s,visibility .3s}
-:is(.to-top:not(.on),.to-top.away)+.perch,.touring .perch{opacity:0;visibility:hidden}
+/* On the button Top (perch.js). She stands on its upper edge, and what is below that edge is behind the button. free: she jumps down in front of it. */
+.perch{position:fixed;z-index:10;right:var(--side);bottom:16px;height:34px;clip-path:inset(-60px -24px calc(100% - 4px));pointer-events:none}
+.perch.free{clip-path:none}
 .perch .pup{top:1px}
 .perch .pup svg *{pointer-events:none}
 .pup .tongue{fill:#ff9fb4}

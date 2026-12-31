@@ -1,33 +1,36 @@
 // Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The small fox on the button Top. In the tour she's on the line, and at "How long a copy stays on ice" on the rows. Everywhere else
-// below the first screen she sits on this button. There's no room to run, so she does small things: she licks the ice, jumps on the
-// spot, taps it with a paw, or goes after her tail. She feels it when the button freezes and when it melts, and she looks up when
-// others freeze near her. After a while she sleeps, until the pointer comes or the page has moved on by nearly a screen.
+// below the first screen she's on this button. When the page scrolls there, she climbs up from behind it, and when it scrolls on, she jumps
+// down in front of it. There's no room to run, so she does small things: she licks the ice, jumps on the spot, taps it with a paw, or
+// goes after her tail. She's cold when the button freezes, and while it's warm she lies on it and enjoys it. She looks up when others
+// freeze or melt near her. After a while she sleeps, until the pointer comes or the page has moved on by nearly a screen.
 const CFPerch = (() => {
   const button = document.querySelector('.to-top'), root = document.documentElement, rows = document.querySelector('.ice'), calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const acts = ['lick', 'bounce', 'tap', 'spin', 'shake', 'howl', 'listen', 'yawn', 'hop', 'chill', 'thaw', 'heed'], ALONE = acts.slice(0, 9), LOW = 36, MANY = 9;
+  const ALONE = ['lick', 'bounce', 'tap', 'spin', 'shake', 'howl', 'listen', 'yawn', 'hop'], WARM = ['bask', 'knead', 'roll', 'toast'], acts = [...ALONE, ...WARM, 'chill', 'heed'], LOW = 40, MANY = 9;
   const way = Object.assign(document.createElement('i'), { className: 'perch' }); way.setAttribute('aria-hidden', 'true'); button.after(way);
   // left: so many things she does before she sleeps. pause: until the next one. told: when she last looked at another button.
-  let here = false, going = false, busy = false, left = 0, pause = 0, bag = [], slept = 0, told = 0;
+  // came: how often she has climbed up. climbs: she's on her way up, and does next when she's there.
+  let here = false, going = false, busy = false, hot = false, climbs = false, next = '', left = 0, pause = 0, came = 0, bag = [], slept = 0, told = 0;
   const pup = CFPup(way, { guide(dt) {
-    if (!here || !left || (pause -= dt) > 0 || pup.moving) return;
-    // First in this order, then in a new one each time
-    if (!bag.length) bag = left > MANY - 1 ? [...ALONE].reverse() : [...ALONE].sort(() => Math.random() - .5);
-    pause = 2.4 + Math.random() * 2.6; if (!--left) slept = scrollY; pup.act(bag.pop());
+    if (!here || climbs || !left || (pause -= dt) > 0 || pup.moving) return;
+    // First in this order, then in a new one each time. Warmth is enjoyed without a pause.
+    if (!bag.length) bag = hot ? [...WARM].reverse() : left > MANY - 1 ? [...ALONE].reverse() : [...ALONE].sort(() => Math.random() - .5);
+    pause = hot ? 0 : 2.4 + Math.random() * 2.6; if (!--left) slept = scrollY; pup.act(bag.pop());
   } });
   const middle = () => way.clientWidth / 2;
   function come() {
-    here = true; way.style.width = button.offsetWidth + 'px'; pup.show(true); left = MANY; bag = []; pause = 2.2;
+    here = true; way.classList.remove('free'); way.style.width = button.offsetWidth + 'px'; pup.show(true); left = MANY; bag = []; pause = 2.2; next = 'greet';
     if (calm.matches) return pup.place(middle(), 0);
-    // She jumps up from behind it, and looks into the page.
-    pup.place(middle() + 9, LOW); pup.leap(middle(), 0, 14, () => pup.act('greet'));
+    // She looks into the page.
+    climbs = true; pup.face(-1); pup.climb(middle() + 2, LOW, came++ % 3 === 1, () => { climbs = false; act(next); });
   }
   function leave() {
-    here = false; const gone = () => { going = false; pup.show(false); check(); };
+    here = hot = false; const gone = () => { going = climbs = false; pup.show(false); check(); };
     if (calm.matches) return gone();
-    // When the button itself goes, she fades with it (pup.css).
-    going = true; if (!button.matches('.on:not(.away)') || root.classList.contains('touring')) setTimeout(gone, 300); else pup.leap(middle() - 6, LOW, 12, gone);
+    going = true; if (pup.hangs) return pup.drop(gone);
+    // In front of the button and down below the screen. The button may already fade, she doesn't.
+    way.classList.add('free'); pup.leap(-30, 96, 50, gone, true);
   }
   function check() {
     const fits = button.matches('.on:not(.away)') && !root.classList.contains('touring') && !busy;
@@ -38,15 +41,16 @@ const CFPerch = (() => {
     const b = pup.el.querySelector('.turn').getBoundingClientRect();
     if (!target.closest('a,button,summary,label,input') && x > b.left && x < b.right && y > b.top && y < b.bottom) { left = Math.max(left, 3); pause = 3; act('joy'); }
   });
-  const act = name => { if (here && !going) pup.act(name); };
+  const act = name => { if (climbs) next = name; else if (here && !going) pup.act(name); };
   for (const el of [button, root]) new MutationObserver(check).observe(el, { attributeFilter: ['class'] });
-  new IntersectionObserver(news => { busy = news.at(-1).isIntersecting; check(); }).observe(rows);
-  addEventListener('resize', () => { if (here && way.clientWidth !== button.offsetWidth) { way.style.width = button.offsetWidth + 'px'; pup.place(middle(), 0); } });
+  // She's off the button before the first row comes into view, where she is next.
+  new IntersectionObserver(news => { busy = news.at(-1).isIntersecting; check(); }, { rootMargin: '90px 0px' }).observe(rows);
+  addEventListener('resize', () => { if (here && way.clientWidth !== button.offsetWidth) { way.style.width = button.offsetWidth + 'px'; climbs = false; pup.place(middle(), 0); } });
   addEventListener('scroll', () => { if (here && !left && Math.abs(scrollY - slept) > innerHeight * .8) { left = 4; pause = 1.4; act('wake'); } }, { passive: true });
   // The frost says when it comes and when it goes (rime.js).
   document.addEventListener('rime', ({ target, detail: cold }) => {
-    if (target === button) { left = Math.max(left, 3); pause = 4; return void setTimeout(act, cold ? 500 : 60, cold ? 'chill' : 'thaw'); }
-    const box = target.getBoundingClientRect(), now = performance.now(); if (!cold || !left || now - told < 9000 || box.bottom < 0 || box.top > innerHeight) return;
+    if (target === button) { hot = !cold; bag = hot ? WARM.slice(1).reverse() : []; left = Math.max(left, hot ? MANY : 3); pause = cold ? 4 : 0; return void setTimeout(() => { if (hot === !cold) act(cold ? 'chill' : 'bask'); }, cold ? 500 : 60); }
+    const box = target.getBoundingClientRect(), now = performance.now(); if (hot || climbs || !left || now - told < 9000 || box.bottom < 0 || box.top > innerHeight) return;
     told = now; pause = Math.max(pause, 2); pup.face(box.left > way.getBoundingClientRect().left ? 1 : -1); act('heed');
   });
   check();
