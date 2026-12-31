@@ -74,7 +74,7 @@ test('an event with a fault is left out: the page looks as usual, and the other 
 
 test('?style=snow shows the snow on any day', () => wears('?style=snow', [[july, SNOW], [christmas, SNOW], [day(2027, 1, 8), SNOW]]));
 test('?style=ice shows the usual ice on an event day', () => wears('?style=ice', [[christmas, USUAL]]));
-test('?line= on an event day shows the usual style with that line, and nothing extra', () => wears('?line=lake', [[christmas, { style: 'ice', extra: [], line: 'lake' }]]));
+test('?line= on an event day shows the usual style with that line, and nothing extra', () => wears('?line=fire', [[christmas, { style: 'ice', extra: [], line: 'fire' }]]));
 test('?style= and ?line= together show that style with that line', () => wears('?style=snow&line=fire', [[july, { style: 'snow', extra: ['caps'], line: 'fire' }], [christmas, { style: 'snow', extra: ['caps'], line: 'fire' }]]));
 test('a line that was asked for stays with that visit', () => { CF.look('?style=snow&line=fire', july); wears('?style=snow', [[july, SNOW]]); });
 test('?date=12-25 shows Christmas in July, and ?date=07-01 the usual page at Christmas', () => { wears('?date=12-25', [[july, SNOW]]); wears('?date=07-01', [[christmas, USUAL]]); });
