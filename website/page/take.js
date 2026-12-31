@@ -485,13 +485,13 @@
     // What the small fox on the line does in a scene: she notices what happens in the window.
     const TRICKS = { kept: [2.95, 'sniff'], find: [1.45, 'listen'], filter: [4.3, 'sniff'], paste: [PICK + .2, 'hop'], menu: [3.6, 'nap'], screenshot: [4.4, 'flinch'], transform: [5.7, 'shake'], edit: [3, 'listen'], views: [2.3, 'glance'], key: [1.8, 'shiver'], customize: [2.6, 'stretch'], enjoy: [OPEN, 'joy'] };
     // The line she walks on. In the address: ?line=plain is the line of frost from before the fox came, ?line=fox the same
-    // with her, and ?line=fire has steps of light. ?cursor=chase: she runs to the pointer instead of hunting it.
-    const track = ['plain', 'fox', 'fire'].includes(asked.get('line')) ? asked.get('line') : 'snow', temper = track === 'fire' || asked.get('cursor') === 'chase' ? 'chase' : 'hunt';
+    // with her, ?line=fire has steps of light, and ?line=ice clear ice on which she slides. ?cursor=chase: she runs to the pointer instead of hunting it.
+    const track = ['plain', 'fox', 'fire', 'ice'].includes(asked.get('line')) ? asked.get('line') : 'snow', temper = /fire|ice/.test(track) || asked.get('cursor') === 'chase' ? 'chase' : 'hunt';
     // She comes when everything else is here. Until then the line is a plain one.
     let trail = null, pup = { el: document.createElement('i'), measure: none, show: none, play: none, lead: none, act: none, dive: none };
     function whelp() {
       if (track === 'plain') return;
-      trail = track === 'fox' ? null : CFTrail(one('.way'), track); pup = CFPup(one('.way'), { trail, temper });
+      trail = track === 'fox' ? null : CFTrail(one('.way'), track); pup = CFPup(one('.way'), { trail, temper, ice: track === 'ice' });
       rule(); wake();
     }
     let trick = null, jump;
