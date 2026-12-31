@@ -23,6 +23,7 @@ The owner gave a standing go-ahead on 26 December 2026. Nobody asks before a com
 | Spec author | Commits on `claude/spec` | After each finished design change, when the spec checks pass |
 | Manager | Merges into `dev`, commits shared records and pushes `dev` | Each time a change is finished: the review accepted it and its checks pass on the merged tree |
 
+- A correction of the website (a word, a picture, a wrong fact) is the one change without a review. The manager merges it when its handoff has the last line of `check.cjs` and pictures in both sizes. A look of the website also needs the owner's yes. See "The way of a change" in [the website guide](site.md).
 - One commit holds one change with its tests and docs. Capture, encryption, Keychain and entitlement changes get their own commits.
 - Test writers, implementers and reviewers never commit. They hand their work to the curator.
 - Curators and the spec author never push and never touch `dev`.

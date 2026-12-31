@@ -182,7 +182,7 @@ flowchart TD
 ### How large is it
 | Size | For example | The way |
 |---|---|---|
-| Correction | A word, a picture, a wrong fact | The site manager changes it, runs `check.cjs`, looks at both sizes and commits. No review. "Change something" in [website/README.md](../../website/README.md) says which file it is and what moves with it. |
+| Correction | A word, a picture, a wrong fact | The site manager changes it, runs `check.cjs`, looks at both sizes and commits. It needs no review: the last line of `check.cjs` and the two pictures go to the manager session, who merges it into `dev`. "Change something" in [website/README.md](../../website/README.md) says which file it is and what moves with it. |
 | Change | A new behavior, a scene, a section, an event, another order of loading, a fault | All steps |
 | New look | Another kind of ice, another animation, another layout | First three to five variants on the drafts page. The owner picks one. Then all steps for that one, and the others leave the page. |
 
@@ -190,7 +190,7 @@ flowchart TD
 | Role | Owns | Never |
 |---|---|---|
 | Site manager | The brief, the variants for the owner, the decision after a review, the handoff | Pushes `dev`, or `site` without the owner's word |
-| Test writer, `copyfrost-site-tests` | The tests, each seen red once | Changes the page |
+| Test writer, `copyfrost-site-tests`, started by the site manager | The tests, each seen red once, before a curator builds | Changes the page |
 | Curator, `copyfrost-site-curator` | One part of the page with its slow side, its documents and its commits. A small change needs no curator, then the site manager builds it. | Touches the files of another curator |
 | Film and music, `copyfrost-site-film` | The opening, the films, their sound | Changes the page |
 | Reviewer, `copyfrost-site-reviewer` | One verdict for each point, on one commit | Edits, or reviews what it built |
@@ -216,14 +216,14 @@ The brief numbers what has to be true and marks each point. A **rule** is someth
 
 ### The steps
 1. **Brief.** The owner's words, the numbered points, what stays, the facts with their source, who owns which file, and what a slow line sees.
-2. **Red.** The test writer returns tests that fail for the right reason.
-3. **Green.** The curator writes the text, then the page, then looks at its own pictures and fixes them.
+2. **Red.** The site manager starts the test writer, who returns tests that fail for the right reason.
+3. **Green.** The curator gets these tests with the brief, writes the text, then the page, then looks at its own pictures and fixes them.
 4. **Simplify.** The whole diff is read once more, and what isn't needed goes.
 5. **Match.** The slides, the still pictures, the first look without scripts, the guides and `scripts/branch-files.json` say the same as the page.
 6. **Commit and check.** `check.cjs full` runs on the commit. Its last line goes into the handoff.
-7. **Review.** One pass. The reviewer looks as a visitor first, then compares the facts, then reads the diff. A HOLD comes back with a test that shows the fault, is fixed in a new commit, and only that part is looked at once more.
-8. **Show.** The owner gets one address, the drafts page, with links to the places that changed. Only the owner accepts a look.
-9. **Merge.** The manager session merges what the review accepted into `dev`, repeats the quick checks there and pushes `dev`.
+7. **Review.** One pass. The reviewer looks as a visitor first, then compares the facts, then reads the diff. A HOLD comes back with a test that shows the fault, or a picture when it's a look, is fixed in a new commit, and only that part is looked at once more.
+8. **Show.** The owner gets one address, the drafts page, with links to the places that changed. Only the owner accepts a look, so a change with a look in it waits here for their yes. A change that has only rules goes on.
+9. **Merge.** The manager session merges what the review accepted, and what the owner said yes to where it's a look, into `dev`, repeats the quick checks there and pushes `dev`.
 10. **Publish.** After the owner's word, as described below. Then open the live page.
 
 ## Publish
@@ -240,7 +240,7 @@ Leave out `-b site` and `origin/` when this clone has the local branch already. 
 
 **Each time:**
 
-1. Merge the change into `dev` first, so that the source of what is online is never lost.
+1. Merge the change into `dev` first, so that the source of what is online is never lost. Run `node website/tools/check.cjs` there. `publish` alone doesn't notice a slip in `events.js` or another script, and one of those can take the tour away from every visitor.
 2. Write the branch and look at it. The live address has a folder too, so serve the folder above it, and stop the server when you're done, because it shows every worktree in there to the programs on this Mac. The page is then at `http://127.0.0.1:8792/site-public/`. If `publish` says that the folder is no worktree, the path is wrong, and nothing in it would go online.
 
    ```sh

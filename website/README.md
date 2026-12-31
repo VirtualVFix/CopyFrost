@@ -31,10 +31,10 @@ Run this once, in the top folder of the repository:
 ```sh
 git fetch origin site:refs/remotes/origin/site
 python3 -B scripts/site.py fonts website/page
-cd website && npm install && PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright-core install chromium-headless-shell
+cd website && npm install && PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright-core install chromium-headless-shell webkit firefox
 ```
 
-`PLAYWRIGHT_SKIP_BROWSER_GC=1` keeps the browsers of other projects, which Playwright would delete. You need Node 22 or later. `ffmpeg` and `cwebp` (`brew install ffmpeg webp`) are only for films and songs, and the songs also need `python3 -I website/music/samples.py`, which fetches 400 MB of instruments.
+`PLAYWRIGHT_SKIP_BROWSER_GC=1` keeps the browsers of other projects, which Playwright would delete. So when a check says that a browser is missing, run the last line again, and not the one that Playwright prints. `webkit` and `firefox` are for `check.cjs full`, and its check `fit` uses Google Chrome from the Applications folder. You need Node 22 or later. `ffmpeg` and `cwebp` (`brew install ffmpeg webp`) are only for films and songs, and the songs also need `python3 -I website/music/samples.py`, which fetches 400 MB of instruments.
 
 ## Look at it and check it
 From the top folder. The first command stays open and prints the address, `http://127.0.0.1:8791/page/`.
@@ -118,7 +118,7 @@ They work on the public website, too, and change nothing for other visitors.
 | Behind the address | Shows |
 |---|---|
 | `?style=snow`, `?style=ice` | The page in this style, whatever the day is |
-| `?style=simplify` | The page as a very slow line shows it: still pictures and slides, no films, no frost, no fox. The rest is never loaded. |
+| `?style=simplify` | The page as a very slow line shows it: still pictures and slides, no frost and no fox. The rest is never loaded, except the film of the preview **Video**, when you pick it. |
 | `?date=12-25` | The page as it is on that day. With a year, too: `?date=2027-03-01`. |
 | `?line=NAME` | Another ground for the small fox. The names are in `LINES` of `page/events.js`. |
 | `?cursor=chase` | The fox runs to the pointer on snow, too, where she hunts it otherwise |

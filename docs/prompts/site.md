@@ -42,7 +42,7 @@ Reuse, don't build again:
 
 ## The assignment of a curator
 
-> Own the package [name] on the branch claude/[package] in [worktree]. The brief is [below or file]. Follow copyfrost-site-step from step 3 on: each point marked rule gets a test that fails first, then the smallest page that makes it pass, then your own pictures, then simplify, then the slow side and the documents. Commit each finished part. If a point can't be done as written, say so with the reason and the nearest thing that can, and go on with the rest. Hand over with the form at the end of this file.
+> Own the package [name] on the branch claude/[package] in [worktree]. The brief is [below or file]. The tests for the points marked rule are in [files] and fail now: [their messages]. Follow copyfrost-site-step from step 4 on: the smallest page that makes them pass, then your own pictures, then simplify, then the slow side and the documents. Commit each finished part. If a point can't be done as written, say so with the reason and the nearest thing that can, and go on with the rest. Hand over with the form at the end of this file.
 
 ## The tests of a change
 
