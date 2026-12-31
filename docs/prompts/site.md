@@ -70,7 +70,7 @@ Reuse, don't build again:
 
 ## An event or a style
 
-> [Event] is from [day] to [day], and the page wears [style] then. Add one line to EVENTS in website/page/events.js. If the style exists, that's all. A new style is a line in STYLES: what the small fox walks on. A script that only this style needs stands in index.html with data-for="style" and data-only="[name]", and its file in scripts/branch-files.json. It adds to the page and changes no words, no order and no times. All other visitors load nothing of it. Add the first and last day and the days beside them to events.test.cjs. Look at the page with ?style=[name], with ?date=[day], with reduced motion and on a slow line.
+> [Event] is from [day] to [day], and the page wears [style] then. Add one line to EVENTS in website/page/events.js. If the style exists, that's all. A new style is a line in STYLES: what the small fox walks on, and with `over` what lies on the ice, such as snow or water. A script that only this style needs stands in index.html with data-for="style" and data-only="[name]" (several names with a space between them), and its file in scripts/branch-files.json. It adds to the page and changes no words, no order and no times. All other visitors load nothing of it. Add the first and last day and the days beside them to events.test.cjs. Look at the page with ?style=[name], with ?date=[day], with reduced motion and on a slow line.
 
 ## Something the small fox does
 

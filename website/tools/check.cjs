@@ -35,6 +35,9 @@ const [wish = 'quick'] = process.argv.slice(2), names = wish.split(','), jobs = 
 const unknown = wish === 'full' || wish === 'quick' ? [] : names.filter(name => !JOBS.some(job => job[0] === name));
 if (unknown.length) { console.error(`There's no check ${unknown.join(', ')}. The names: ${JOBS.map(job => job[0]).join(', ')}`); process.exit(2); }
 
+// A new clone or worktree has no node_modules. Without this each browser check would say FAULTS, as if the page were broken.
+if (jobs.some(job => job[3])) try { require.resolve('playwright-core'); } catch { console.error('The browser checks need playwright-core, and this copy has none. See "Set up a new clone" in website/README.md.\nWithout a browser: node website/tools/check.cjs ' + JOBS.filter(job => !job[3]).map(job => job[0]).join(',')); process.exit(2); }
+
 const git = (...words) => execFileSync('git', words, { cwd: ROOT, encoding: 'utf8' }).trim();
 const free = () => new Promise(done => { const socket = createServer().listen(0, '127.0.0.1', () => { const { port } = socket.address(); socket.close(() => done(port)); }); });
 const run = ([name, [program, ...words], , , read], address) => new Promise(done => {
