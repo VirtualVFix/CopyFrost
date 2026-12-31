@@ -11,7 +11,7 @@
   const UP = 16, DOWN = 8, LEFT = 8, SIZE = 1, STEP = 8.8 * SIZE; // the canvas reaches so far over the list, under it and past its left edge
   const KEEP = 20, STAMINA = 12; // so many prints stay (her first walk down leaves that many), and so many seconds she goes after the pointer
   const way = Object.assign(document.createElement('i'), { className: 'stairs' }), canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
-  way.setAttribute('aria-hidden', 'true'); way.append(canvas); list.append(way); if (ice) list.classList.add('bare');
+  way.setAttribute('aria-hidden', 'true'); way.append(canvas); list.append(way);
   // The ice doesn't end in a straight line, so it's drawn whole, behind the words.
   const bed = ice ? Object.assign(document.createElement('canvas'), { className: 'bed' }) : null; if (bed) list.append(bed);
   let rows = [], snow = null, w = 0, h = 0, sharp = 1, key = '', left = 0, row = 0, want = null, plan = [], came = false, count = 0, trod = null, lamp, looked;
@@ -34,6 +34,8 @@
       // The shorter a row keeps a copy, the more its ice has melted.
       const c = bed.getContext('2d'); c.scale(sharp, sharp); c.translate(LEFT, UP); lamp = ice.lamps(SIZE, sharp);
       rows.forEach((r, i) => CFLooks.draw(c, { ...r, age: i / (rows.length - 1), words: r.words.map(word => [word.offsetLeft, word.offsetLeft + word.offsetWidth]) }));
+      // Only now the rows give up their own look. When a script is lost on the way, they keep it.
+      list.classList.add('bare');
     } else snow = sheet(W, H, sharp, c => { c.translate(LEFT, UP); for (const r of rows) cover(c, r, sharp); });
     draw(); pup.measure(); zone();
     if (came) pup.place(clamp(pup.x, rows[row].lo, rows[row].hi), rows[row].y);

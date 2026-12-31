@@ -98,7 +98,7 @@ const looks = () => [...document.querySelectorAll('html,.bar :is(a,span),.hero :
     const name = el === document.documentElement ? 'the page itself' : `${el.tagName.toLowerCase()} "${el.textContent.trim().slice(0, 24)}"`;
     return [place.join('.'), name, `${display} ${fontSize} ${color} ${marginLeft} ${marginRight}`];
   });
-// The rows of "How long a copy stays on ice": the color of their words, and the lightest point of what lies behind them.
+// The rows of "How long a copy stays on ice": the color of their words, the lightest point of what lies behind them, and the contrast where it's the weakest.
 async function rows(page) {
   const light = ([r, g, b]) => [.2126, .7152, .0722].reduce((sum, part, i) => { const c = [r, g, b][i] / 255; return sum + part * (c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4); }, 0), all = [];
   for (const words of await page.locator('.ice :is(dt,dd)').all()) {
@@ -109,8 +109,8 @@ async function rows(page) {
       c.drawImage(image, 0, 0); const { data } = c.getImageData(0, 0, canvas.width, canvas.height); return Array.from({ length: data.length / 4 }, (_, i) => [data[4 * i], data[4 * i + 1], data[4 * i + 2]]);
     }, picture);
     await words.evaluate(el => el.removeAttribute('style'));
-    const text = light(ink.match(/[\d.]+/g).map(Number)), ice = Math.max(...behind.map(light));
-    all.push({ words: await words.textContent(), text, ice, contrast: (text + .05) / (ice + .05) });
+    const text = light(ink.match(/[\d.]+/g).map(Number)), under = behind.map(light);
+    all.push({ words: await words.textContent(), text, ice: Math.max(...under), contrast: Math.min(...under.map(ice => (Math.max(text, ice) + .05) / (Math.min(text, ice) + .05))) });
   }
   return all;
 }
@@ -293,6 +293,15 @@ async function run(browser, size, what) {
     if (what === 'broken') {
       await page.unrouteAll(); await page.route(/ice\.js|ice-secret/, route => route.abort()); await page.goto('about:blank'); await open(); await comes('loaded'); await click('.line a[href="#key"]');
       const far = () => page.evaluate(() => parseFloat(document.querySelector('.line').style.getPropertyValue('--done'))); await wait(4500); const before = await far(); await wait(1500); if (!(await far() > before)) bad('without the pictures of the ice the tour stops in Key and pin');
+    }
+    if (what === 'broken') for (const [file, date] of [...['trail.js', 'ice-looks.js', 'pup-looks.js', 'pup.js', 'stairs.js', 'perch.js'].map(file => [file, '07-01']), ['pup.js', '12-25'], ['snow-caps.js', '12-25']]) {
+      await page.unrouteAll(); await page.route('**/' + file, route => route.abort()); await page.goto('about:blank'); await page.goto(address + `?date=${date}#privacy`);
+      if (!await comes('loaded')) bad(`without ${file} it never is loaded`); await page.evaluate(() => document.querySelector('.ice').scrollIntoView({ block: 'center', behavior: 'instant' })); await wait(700);
+      // The words stay on a block, light on dark ice or dark on pale ice. The small fox may stand before them, so she's out of the picture.
+      await page.addStyleTag({ content: '.ice .pup{visibility:hidden!important}' });
+      for (const { words, contrast } of await rows(page)) if (contrast < 4.5) bad(`without ${file} on ${date} "${words}" has a contrast of ${contrast.toFixed(1)} to 1`);
+      const bare = await page.evaluate(() => { const bed = document.querySelector('.ice .bed'); return getComputedStyle(document.querySelector('.ice>div')).backgroundImage === 'none' && !bed?.getContext('2d').getImageData(0, 0, bed.width, bed.height).data.some(Boolean); }); if (bare) bad(`without ${file} on ${date} the rows lie on no ice`);
+      errors.length = 0;
     }
     if (what === 'frost') {
       const line = await halves('ice-bloom-dark');
