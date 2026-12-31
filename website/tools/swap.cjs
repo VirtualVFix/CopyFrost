@@ -126,7 +126,7 @@ async function run(browser, size, what) {
     if (what === 'moved') {
       // A browser goes to the name in the address when the scripts are here. Whoever has moved on since stays where they are.
       const scroll = async by => { if (phone) await page.evaluate(by => { dispatchEvent(new Event('touchstart')); scrollBy({ top: by, behavior: 'instant' }); }, by); else { await page.mouse.move(width / 2, height / 3); await page.mouse.wheel(0, by); } await wait(500); };
-      const long = () => page.evaluate(() => -parseFloat(getComputedStyle(document.querySelector('#kept')).scrollMarginTop)), where = () => page.evaluate(() => (window.title ||= [...document.querySelectorAll('main>section,main>section :is(h3,summary),footer')].find(title => title.getBoundingClientRect().top >= 0)).getBoundingClientRect().top);
+      const long = () => page.evaluate(() => -parseFloat(getComputedStyle(document.querySelector('#kept')).scrollMarginTop)), where = () => page.evaluate(() => (window.title ||= [...document.querySelectorAll('main>section,main>section :is(h3,summary),footer,footer a')].find(title => title.getBoundingClientRect().top >= 0)).getBoundingClientRect().top);
       // A scrollbar and a search in the page scroll without any other sign, and Command with an arrow is no sign that something is wanted from the page.
       const bar = by => () => page.evaluate(by => scrollBy({ top: by, behavior: 'instant' }), by);
       const go = {
