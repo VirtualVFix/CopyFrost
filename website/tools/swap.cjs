@@ -13,10 +13,11 @@
 //        calm (reduced motion: the scenes stay below each other, with frost, fox and ice), simple (what ?simple and ?style=simplify in the address do),
 //        style (the snow on the buttons comes by the address or by the date, and nothing else is changed by it),
 //        caps (snow and frost leave a button under the pointer, the focus or a finger, come back after it, and never lie on a word or on the chosen one),
-//        ice (on each kind of ice, from the melted to the oldest, her steps are easy to see, the words are easy to read, and a young row looks unlike an old one; and the fox has one size on the line and on the rows). OUT gets a picture before and after, but not from Firefox.
+//        ice (on each kind of ice, from the melted to the oldest, her steps are easy to see, the words are easy to read, and a young row looks unlike an old one; and the fox has one size on the line and on the rows),
+//        perch (the fox is on Top only where she is neither on the line nor on the rows, she never lies in the way of the button, and all that she does fits on it). OUT gets a picture before and after, but not from Firefox.
 // In top, middle, play and press every frame of the change is looked at: no words of another scene, no opening behind a later scene, no empty stage.
 const playwright = require('playwright-core'), { exe, gpu } = require('./browser.cjs'), { mkdirSync } = require('node:fs'), http = require('node:http');
-const ALL = 'top,middle,below,play,later,early,moved,soon,steps,up,press,swipe,turn,reload,broken,frost,motion,film,line,stuck,away,calm,simple,style,caps,ice';
+const ALL = 'top,middle,below,play,later,early,moved,soon,steps,up,press,swipe,turn,reload,broken,frost,motion,film,line,stuck,away,calm,simple,style,caps,ice,perch';
 const [engine = 'chromium', sizes = '1440x900,390x664t,844x390t', cases = ALL, out = ''] = process.argv.slice(2);
 const FILM = /video\/opening\/[a-z-]+\.mp4/, address = process.env.ADDRESS || 'http://127.0.0.1:8791/page/', wait = ms => new Promise(done => setTimeout(done, ms)), faults = [], left_out = [];
 if (out) mkdirSync(out, { recursive: true });
@@ -417,6 +418,40 @@ async function run(browser, size, what) {
       const wide = await page.evaluate(() => ['.way', '.stairs'].map(place => parseFloat(getComputedStyle(document.querySelector(`${place} .pup svg`)).width))); if (!wide[0] || wide[0] !== wide[1]) bad(`the fox is ${wide[0]} px wide on the line and ${wide[1]} px on the rows`);
       if (process.env.SAY) for (const what of new Set(found.map(one => one.what))) for (const kind of new Set(found.map(one => one.kind))) { const [worst] = found.filter(one => one.what === what && one.kind === kind).sort((a, b) => a.is - b.is); console.log(`${kind}: ${what} ${worst.is} to 1 on ${worst.name}`); }
       for (const { kind, name, what, least, is } of found) if (!(is >= least)) bad(`${kind}: ${what} on ${name} has a contrast of ${is} to 1, and needs ${least}`);
+    }
+    if (what === 'perch') {
+      await open('?date=07-01'); if (!await comes('loaded')) bad('it never is loaded');
+      const go = to => page.evaluate(to => { document.querySelector(to).scrollIntoView({ block: 'center', behavior: 'instant' }); }, to), there = () => page.evaluate(() => !!document.querySelector('.perch .pup')?.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+      const wanted = async (on, when) => { if (!await page.waitForFunction(on => !!document.querySelector('.perch .pup')?.checkVisibility({ opacityProperty: true, visibilityProperty: true }) === on, on, { timeout: 5000 }).then(() => true, () => false)) bad(`${when} she is ${on ? 'not ' : ''}on the button`); };
+      await wait(1200); if (await there()) bad('on the first screen she is on the button');
+      await page.evaluate(() => document.querySelector('.line a[href="#edit"]').click()); await wait(2500); if (await there()) bad('in the tour she is on the button');
+      await go('#more h2'); await wanted(true, 'at What else it does'); await wait(1500);
+      // What she does there, one after the other: how far it reaches over the button, and where her paws are when she stands.
+      const reach = await page.evaluate(async () => {
+        if (typeof CFPerch === 'undefined') return [];
+        const all = [], rest = ms => new Promise(done => setTimeout(done, ms)), her = document.querySelector('.perch .turn'), button = document.querySelector('.to-top'), tongue = [...document.querySelectorAll('.perch .tongue')], paws = [...document.querySelectorAll('.perch :is([data-j=fnp],[data-j=ffp],[data-j=hnp],[data-j=hfp])')];
+        for (const name of CFPerch.acts) {
+          CFPerch.act(name); const one = { name, left: 0, right: 0, up: 0, feet: 99, licks: 0 }, from = performance.now();
+          while (performance.now() - from < 2600) { const a = her.getBoundingClientRect(), b = button.getBoundingClientRect(); one.left = Math.max(one.left, b.left - a.left); one.right = Math.max(one.right, a.right - b.right); one.up = Math.max(one.up, b.top - a.top); one.feet = Math.min(one.feet, Math.abs(Math.max(...paws.map(paw => paw.getBoundingClientRect().bottom)) - b.top)); if (tongue.some(el => el.getBoundingClientRect().width)) one.licks++; await rest(30); }
+          all.push(one);
+        }
+        return all;
+      });
+      if (reach.length < 8) bad(`she knows ${reach.length} things to do on the button`);
+      if (process.env.SAY) for (const one of reach) console.log(name, one.name, ...['left', 'right', 'up', 'feet'].map(way => `${way} ${one[way].toFixed(1)}`), 'licks', one.licks);
+      for (const { name, left, right, up, feet } of reach) if (Math.max(left, right) > 14 || up > 52 || feet > 4) bad(`${name}: she reaches ${left.toFixed(0)} px over its left end, ${right.toFixed(0)} over its right end and ${up.toFixed(0)} above it, and her paws are ${feet.toFixed(0)} px off its edge`);
+      if (!reach.find(one => one.name === 'lick')?.licks) bad('she never licks the ice');
+      const free = await page.evaluate(() => { const button = document.querySelector('.to-top'), b = button.getBoundingClientRect(), covered = []; for (const [u, v] of [[.1, .3], [.5, .3], [.9, .3], [.5, .6], [.1, .9], [.9, .9]]) if (document.elementFromPoint(b.left + b.width * u, b.top + b.height * v)?.closest('.to-top') !== button) covered.push(`${u} ${v}`); return covered; }); if (free.length) bad(`she lies in the way of the button at ${free}`);
+      await go('.ice'); await wanted(false, 'at the rows'); if (!await page.waitForFunction(() => document.querySelector('.stairs .pup')?.checkVisibility(), null, { timeout: 5000 }).then(() => true, () => false)) bad('she is not on the rows');
+      await go('footer'); await wanted(true, 'at the end of the page'); await wait(1200);
+      // Something to click lies behind her: it gets the click.
+      const spot = await page.evaluate(() => { const b = document.querySelector('.perch .turn').getBoundingClientRect(), edge = document.querySelector('.to-top').getBoundingClientRect().top, control = Object.assign(document.createElement('button'), { id: 'behind', onclick() { this.dataset.got = 1; } }); control.style.cssText = `position:fixed;z-index:5;left:${b.left - 9}px;top:${b.top - 9}px;width:${b.width + 18}px;height:${edge - b.top + 9}px;opacity:0`; document.body.append(control);
+        // At the end of the page Safari on a phone moves what is fixed by some points.
+        control.style.marginTop = `${b.top - 9 - control.getBoundingClientRect().top}px`; return [b.left + b.width / 2, edge - 8]; });
+      await page.mouse.click(...spot); if (!await page.evaluate(() => { const control = document.querySelector('#behind'); control.remove(); return control.dataset.got; })) bad('she takes the click from what lies behind her');
+      await wait(600); const was = await page.evaluate(() => document.querySelector('.perch .pup').style.transform); await page.mouse.click(...spot); if (!await page.waitForFunction(was => document.querySelector('.perch .pup').style.transform !== was, was, { timeout: 2000 }).then(() => true, () => false)) bad('a click on her does nothing');
+      await click('.to-top'); await page.waitForFunction(() => document.querySelector('#top').classList.contains('here')); await wanted(false, 'back on the first screen');
+      await page.goto('about:blank'); await page.goto(address + '?style=simplify&date=07-01'); await wait(2500); await go('footer'); await wait(1500); if (await there()) bad('on the simplified page there is a fox');
     }
     if (what === 'caps') {
       await page.goto(address + '?style=snow'); if (!await comes('loaded')) bad('it never is loaded');

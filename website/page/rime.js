@@ -55,7 +55,8 @@ const CFRime = (button, source) => {
   art.onload = go; art.src = source; button.classList.add('rimed'); button.prepend(canvas);
   addEventListener('resize', go);
   return {
-    set(on) { if (on !== frozen) { frozen = on; go(); } },
+    // The small fox feels it (perch.js).
+    set(on) { if (on !== frozen) { frozen = on; go(); button.dispatchEvent(new CustomEvent('rime', { bubbles: true, detail: on })); } },
     // Clear at once, for a button that is out of sight. The next time it comes into view, it freezes again.
     clear() { frozen = false; now?.fill(0); ctx.clearRect(0, 0, w, h); },
   };

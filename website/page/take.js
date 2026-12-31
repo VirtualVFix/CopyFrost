@@ -497,6 +497,8 @@
     function whelp() {
       if (ground === 'plain') return;
       trail = ground === 'fox' ? null : CFTrail(one('.way'), ground); pup = CFPup(one('.way'), { trail, temper: root.dataset.chase ? 'chase' : 'hunt', ice: CFIce.is(ground) });
+      // She stands beside Play, so she's cold when it freezes.
+      onward.addEventListener('rime', ({ detail: cold }) => { if (cold) setTimeout(() => { if (!going && clock < length()) pup.act('chill'); }, 800); });
       rule(); wake();
     }
     let trick = null, jump;

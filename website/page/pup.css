@@ -39,8 +39,14 @@
 .stairs{position:absolute;inset:0;pointer-events:none}
 .stairs canvas{position:absolute}
 .stairs .pup{top:2px}
-/* She has one size on the line and on the stairs, and on every screen. */
-:is(.tread,.stairs) .pup{--u:.068px}
+/* On the button Top (perch.js). She stands on its upper edge, and what is below that edge is behind the button. */
+.perch{position:fixed;z-index:10;right:var(--side);bottom:16px;height:34px;clip-path:inset(-60px -24px calc(100% - 4px));pointer-events:none;transition:opacity .3s,visibility .3s}
+:is(.to-top:not(.on),.to-top.away)+.perch,.touring .perch{opacity:0;visibility:hidden}
+.perch .pup{top:1px}
+.perch .pup svg *{pointer-events:none}
+.pup .tongue{fill:#ff9fb4}
+/* She has one size on the line, on the stairs and on the button, and on every screen. */
+:is(.tread,.stairs,.perch) .pup{--u:.068px}
 /* Other kinds of ice are drawn behind the words (ice-looks.js), because they don't end in a straight line. */
 .bare{isolation:isolate}
 .bed{position:absolute;z-index:-1;pointer-events:none}

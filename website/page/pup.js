@@ -21,7 +21,7 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
     box.insertAdjacentHTML('beforeend', `<b class="flip"><svg viewBox="-400 -460 800 520"><use href="#${id}"/></svg></b>`); flip = box.lastChild;
   }
   way.append(box);
-  const svg = box.firstChild, turn = svg.firstChild, curl = turn.querySelector('.curl'), side = turn.querySelector('.side'), front = turn.querySelector('.front'), pupils = [...turn.querySelectorAll('.pupil')];
+  const svg = box.firstChild, turn = svg.firstChild, curl = turn.querySelector('.curl'), side = turn.querySelector('.side'), front = turn.querySelector('.front'), pupils = [...turn.querySelectorAll('.pupil')], tongues = [...turn.querySelectorAll('.tongue')];
   const lids = [...turn.querySelectorAll('.lid')], eyes = [...turn.querySelectorAll('.eye')], flakes = [...box.querySelectorAll('i')];
 
   // The joints: where each one sits on the one before it. The angle comes from a pose. Positive turns clockwise, so a leg goes back.
@@ -46,25 +46,39 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
     bow: { root: 17, chest: 6, neck: -34, head: -8, earn: -8, earf: -4, tail: -52, tail2: -30, fn: -64, fn2: 14, fnp: 34, ff: -72, ff2: 14, ffp: 40, hn: -16, hf: -24, hn2: 0, hf2: 4, hf3: 6 },
     down: { neck: 44, head: -8, earn: -8, earf: -4, tail: 26, tail2: 10, fn: -70, fn2: -14, fnp: 74, ff: -76, ff2: -8, ffp: 74, hn: -34, hn2: 96, hn3: -148, hnp: 86, hf: -30, hf2: 92, hf3: -146, hfp: 84 },
   };
+  // On a small piece of ice, such as a button. mirror: she looks down into it, paw: one paw is in front.
+  POSES.mirror = { root: 8, chest: 5, neck: 40, head: 30, earn: 8, earf: 10, tail: 30, tail2: 20, fn: 20, fn2: -95, fnp: 60, ff: 15, ff2: -95, ffp: 65, hn: -30, hn2: 35, hn3: -6, hnp: -8, hf: -40, hf2: 35, hf3: 20, hfp: -25 };
+  Object.assign(POSES, {
+    paw: { ...POSES.mirror, neck: 15, head: 12, fn: -45, fn2: -2, fnp: 40 }, tap: { ...POSES.mirror, neck: 26, head: 20, fn: -62, fn2: 30, fnp: 24 },
+    lick: { ...POSES.mirror, neck: 47, head: 24, jaw: 15 }, licked: { ...POSES.mirror, neck: 36, head: 20, jaw: 8 },
+    left: { ...STAND, neck: 6, head: 22, fn: -36, fn2: 74, fnp: -16 }, right: { ...STAND, neck: 6, head: 22, ff: -48, ff2: 78, ffp: -16 }, yawn: { ...SIT, neck: -4, head: -16, jaw: 26, earn: -22, earf: -18 },
+  });
   if (ice) {
     // On ice. The angles come from a small program that puts each paw flat on the ground.
     const skim = { root: 5, chest: -3, neck: 6, head: 4, earn: -25, earf: -20, tail: 12, tail2: -4, fn: -50, fn2: -8, fnp: 55, ff: 75, ff2: -85, ffp: 10, hn: 60, hn2: -25, hn3: 12, hnp: -3, hf: -60, hf2: 50, hf3: 45, hfp: -40 };
-    const mirror = { root: 8, chest: 5, neck: 40, head: 30, earn: 8, earf: 10, tail: 30, tail2: 20, fn: 20, fn2: -95, fnp: 60, ff: 15, ff2: -95, ffp: 65, hn: -30, hn2: 35, hn3: -6, hnp: -8, hf: -40, hf2: 35, hf3: 20, hfp: -25 };
     const skid = { root: 2, neck: 4, earn: -20, earf: -15, tail: 60, tail2: 30, fn: -45, fn2: -45, fnp: 90, ff: -45, ff2: -45, ffp: 90, hn: 10, hn2: 55, hn3: -12, hnp: -55, hf: -10, hf2: 75, hf3: -10, hfp: -60 };
     Object.assign(POSES, {
       // skim2: the same glide with the other legs in front
       skim, skim2: { ...skim, fn: 75, fn2: -85, fnp: 10, ff: -50, ff2: -8, ffp: 55, hn: -60, hn2: 50, hn3: 45, hnp: -40, hf: 60, hf2: -25, hf3: 12, hfp: -3 },
-      mirror, paw: { ...mirror, neck: 15, head: 12, fn: -45, fn2: -2, fnp: 40 },
       skid, slip: { ...skid, root: -12, hips: -4, neck: -4, head: 10, fn: 0, hn: 95, hn2: -35, hn3: 20, hnp: -45, hf: -60, hf2: 75, hf3: 85, hfp: -85 }, splat: { ...skid, root: 0, fn: -95, fn2: 35, fnp: 60, ff: -95, ff2: 35, ffp: 60, hn: 70, hn2: 4, hn3: -15, hnp: -25, hf: 60, hf2: 20, hf3: -30, hfp: -25 },
       brake: { root: -20, chest: 3, neck: -4, head: 10, earn: -35, earf: -30, tail: 50, tail2: 20, fn: -30, fn2: -1, fnp: 50, ff: -30, ff2: -1, ffp: 45, hn: -90, hn2: 80, hn3: 65, hnp: -40, hf: -85, hf2: 65, hf3: 80, hfp: -45 },
     });
   }
-  // What she does at a word from the tour or by herself: [pose, seconds, what else]. face: she looks at the visitor.
+  // What she does at a word from the tour or by herself: [pose, seconds, what else]. face: she looks at the visitor. back: the other way round. tongue: it's out.
   const ACTS = {
     sniff: [['sniff', .9], ['watch', .3]], listen: [['stand', .5, { prick: 1 }], ['watch', .4]], shake: [['stand', .62, { shake: 1 }], ['stand', .15]], shiver: [['crouch', .8, { shake: .35 }], ['watch', .2]],
     stretch: [['stretch', .8], ['stand', .2]], hop: [['crouch', .13], ['leap', .3, { hop: 13 }], ['land', .1]], joy: [['crouch', .14], ['leap', .32, { hop: 17 }], ['land', .1], ['crouch', .08], ['leap', .3, { hop: 12 }], ['land', .1], ['sit', .5, { wag: 2 }], ['sing', 1.1, { wag: 1 }]],
     nap: [['sit', 1.7, { shut: 1 }]], wake: [['stand', .1], ['stand', .4, { shake: 1 }]], greet: [['sit', 1.5, { face: 1, wag: 2 }]], glance: [['stand', 1.1, { face: 1, wag: 1 }]], flinch: [['crouch', .4, { shut: 1 }], ['stand', .3]],
     seek: [['watch', .8, { prick: 1 }], ['watch', .8, { back: 1 }], ['stand', .7, { back: 1, prick: 1 }], ['stand', 1.2, { face: 1 }]],
+    lick: [['mirror', .4], ...[1, 2, 3, 4].flatMap(() => [['lick', .15, { tongue: 1 }], ['licked', .15, { tongue: 1 }]]), ['watch', .4, { prick: 1 }], ['sit', 1.1, { face: 1, tongue: 1, wag: 1 }]],
+    bounce: [['crouch', .12], ['leap', .26, { hop: 10 }], ['land', .08], ['leap', .3, { hop: 15, back: 1 }], ['land', .08, { back: 1 }], ['leap', .28, { hop: 12 }], ['land', .1], ['sit', .9, { face: 1, wag: 1 }]],
+    // After her own tail
+    spin: [['watch', .35, { back: 1, prick: 1 }], ...[1, 2, 3].flatMap(() => [['crouch', .15], ['crouch', .15, { back: 1 }]]), ['stand', .3, { shake: .4 }], ['sit', .8, { face: 1 }]],
+    tap: [['mirror', .5], ...[1, 2, 3].flatMap(() => [['tap', .16], ['paw', .13]]), ['mirror', .5, { prick: 1 }], ['watch', .4]],
+    yawn: [['sit', .3], ['yawn', .9, { shut: 1 }], ['sit', .3], ['stretch', .8], ['stand', .2]], howl: [['sit', .3], ['sing', 1.4, { shut: 1 }], ['sit', .5, { wag: 1 }]],
+    // Frost grows under her paws: she sees it come, lifts one after the other, and is cold. When it melts, the ground is warm.
+    chill: [['mirror', .7], ['left', .2], ['right', .2], ['left', .2], ['crouch', .9, { shake: .35 }], ['stand', .4, { shake: 1 }], ['sit', .9, { face: 1 }]],
+    thaw: [...[1, 2, 3].flatMap(() => [['left', .13], ['right', .13]]), ['mirror', .5, { prick: 1 }], ['sit', .9, { face: 1, wag: 1 }]], heed: [['watch', 1.2, { prick: 1 }]],
   };
   if (ice) {
     const looks = [['mirror', .9], ['mirror', .9, { prick: 1, wag: 1 }], ['watch', .3]];
@@ -79,7 +93,7 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
   let x = 0, goal = 0, dir = 1, turned = 1, up = 0, phase = 0, speed = 0, leap = null, act = null, face = 0, asleep = false, drowsy = 0, rested = 0, wink = 2, shown = false;
   let playing = false, frame = 0, last = 0, clock = 0, size = 1, wide = 1, mouse = null, moved = 0, wag = 0;
   // home: where the tour wants her. astray: she is somewhere else, because of the pointer. game: what she is doing there.
-  let home = 0, astray = false, game = null, tired = 0, sunk = 0, found = false, trod = 0, reach = -30, spot = null, held = false, hurry = false;
+  let home = 0, astray = false, game = null, tired = 0, sunk = 0, found = false, tongue = 0, trod = 0, reach = -30, spot = null, held = false, hurry = false;
   // ground: how far below the top of the way she stands. zone: where the pointer counts, from left to right and around the ground.
   let ground = 0, zone = null;
   // weary: when she got tired. away: the pointer has been somewhere else since then.
@@ -230,7 +244,7 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
     frame = 0;
     const dt = Math.min(.05, last ? (time - last) / 1000 : .016); last = time; clock += dt;
     let pose = POSES.stand, soft = 13, shake = 0, shut = 0, prick = 0, look = 0, far = goal - x;
-    up = 0;
+    up = tongue = 0;
     const close = near(); let deep = false, played;
     if (mouse) { const b = way.getBoundingClientRect(), z = b.width / wide || 1; spot = [(mouse[0] - b.left) / z, (mouse[1] - b.top) / z]; } else spot = null;
     if ((game || hurry) && (leap || Math.abs(far) > .8 || game && game.is !== 'run')) spent += dt;
@@ -265,14 +279,14 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
     } else if (act) {
       speed = 0;
       const [name, seconds, more = {}] = act.list[act.i]; act.t += dt;
-      pose = POSES[name]; soft = more.soft || (more.hop ? 24 : 15); shake = more.shake || 0; shut = more.shut || 0; prick = more.prick || 0; look = more.face || 0; wag = Math.max(wag, more.wag || 0);
+      pose = POSES[name]; soft = more.soft || (more.hop ? 24 : 15); shake = more.shake || 0; shut = more.shut || 0; prick = more.prick || 0; look = more.face || 0; tongue = more.tongue || 0; wag = Math.max(wag, more.wag || 0);
       deep = more.deep;
       if (more.back) dir = act.dir * -1; else if (act.dir) dir = act.dir; else act.dir = dir;
       if (more.hop) up = more.hop * 4 * clamp(act.t / seconds) * (1 - clamp(act.t / seconds));
       if (act.t >= seconds) { if (more.hop) ice ? trail.land(x) : puff(); act.t = 0; if (++act.i >= act.list.length) { const { then } = act; dir = act.dir; act = null; then?.(); } }
     } else {
       speed = 0; rested += dt;
-      if (ice && !weary && (bored += dt) > 4 && (playing ? !close : drowsy > 2 && drowsy < 4)) { bored = -6 * Math.random(); start(Math.random() < .5 ? 'mirror' : 'loose'); }
+      if (ice && !weary && (bored += dt) > 4 && (playing ? !close : drowsy > 2 && drowsy < 4)) { bored = -6 * Math.random(); start(['mirror', 'loose', 'lick'][Math.floor(Math.random() * 3)]); }
       if (playing && !found) { pose = rested > 2.6 ? POSES.gaze : POSES.watch; if (close) look = 1; }
       else {
         // At rest: she sits and looks at the visitor, then she looks for the visitor, and then she sleeps.
@@ -329,6 +343,7 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
       for (const pupil of pupils) put(pupil, 'transform', `translate(${clamp(dx / 14, -6, 6) * dir} ${clamp(dy / 12, -4, 4)})`);
     } else put(side, 'transform', `scale(${s.toFixed(2)} 1)`);
     for (const eye of eyes) put(eye, 'display', shut ? 'none' : 'inline');
+    for (const it of tongues) put(it, 'display', tongue ? 'inline' : 'none');
     for (const lid of lids) put(lid, 'display', shut ? 'inline' : 'none');
     box.classList.toggle('asleep', !!dark);
     put(joints[0].g, 'display', dark ? 'none' : 'inline'); put(curl, 'display', dark ? 'inline' : 'none');
@@ -371,7 +386,7 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
     // For a guide: put her somewhere (deep: under the snow, she comes out), let her leap to another height, hurry, and stop her
     // clock while nobody sees her.
     place(to, y, deep) { x = goal = home = reach = run.from = to; ground = y; stops(); leap = game = null; astray = false; if (deep) sunk = 1; if (calm.matches) still(); else { draw(asleep, 0, asleep); wake(); } },
-    leap(to, y, high) { goal = home = to; leapTo(to, high, { y1: y }); }, zone(is) { zone = is; rim = is[4]; }, hurry(is) { hurry = is; },
+    leap(to, y, high, then) { goal = home = to; leapTo(to, high, { y1: y, then }); }, face(to) { dir = to; }, zone(is) { zone = is; rim = is[4]; }, hurry(is) { hurry = is; },
     hold(is) { held = is; if (is) { fresh(); cancelAnimationFrame(frame); frame = last = 0; } else if (!asleep) wake(); },
     get x() { return x; }, get to() { return dir; },
     // to: a place on the line in px. over: a scene has ended by itself, so she leaps there.
