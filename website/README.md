@@ -66,7 +66,7 @@ The first one takes under a minute and belongs after every change. `full` takes 
 | `node tools/swipe.cjs chromium 390x664t` | If a swipe to the side leads through the tour and the pictures below it, and if the picture is in view after each choice | 1 min a size |
 | `node tools/slow.cjs` | How the webpage loads on a bad line: when the words, the first picture, the motion and the tour are there, and which parts of the motion were seen as stills and as films | 1.5 min |
 
-`visit.cjs`, `play.cjs` and `fit.cjs` take another browser and size, see their first lines. Safari and Firefox come with `PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright-core install webkit firefox`. On a busy Mac `play.cjs` and `fit.cjs` can report a fault that isn't there, so run that case again alone. `play.cjs firefox swipe` does so about every third time, also for a page that didn't change.
+`visit.cjs`, `play.cjs` and `fit.cjs` take another browser and size, see their first lines. Safari and Firefox come with `PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright-core install webkit firefox`. On a busy Mac `play.cjs` and `fit.cjs` can report a fault that isn't there, so run that case again alone. `check.cjs` does that by itself. `play.cjs firefox swipe` does so about every third time, also for a page that didn't change.
 
 On phones `fit.cjs` always names **Find**, **Filter**, **Transform** and **Edit**: there the camera is near on purpose, and the window covers the words for some seconds. To see if a message is new, run it on the live website, too, with `ADDRESS=https://virtualvfix.github.io/CopyFrost/`.
 

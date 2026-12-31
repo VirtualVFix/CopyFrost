@@ -355,6 +355,8 @@ async function run(browser, size, what) {
     if (what === 'style') {
       const asked = []; page.on('request', ask => asked.push(ask.url().split('?')[0]));
       const show = async (query, when) => { await page.goto('about:blank'); asked.length = 0; await page.goto(address + query); if (!await comes('loaded')) bad(`${when}: it never is loaded`); await wait(1000); };
+      // Every choice, one group after the other, faster than snow or frost settle on the buttons. A fault in a script is an error.
+      const walk = () => page.evaluate(async () => { const rest = ms => new Promise(done => setTimeout(done, ms)); for (const head of document.querySelectorAll('.group h3 button')) { head.scrollIntoView({ block: 'center', behavior: 'instant' }); head.click(); await rest(250); for (const tab of document.querySelectorAll('.choices:not([hidden]) [role=tab]')) { tab.click(); await rest(40); } } await rest(900); });
       const dressed = () => page.evaluate(() => ({ style: document.documentElement.dataset.style, caps: document.querySelectorAll('canvas.cap').length, script: !!document.querySelector('script[src="snow-caps.js"]') }));
       const wanted = async (style, when) => {
         const is = await dressed(), snow = style === 'snow', fetched = asked.some(file => file.endsWith('/snow-caps.js'));
@@ -364,9 +366,9 @@ async function run(browser, size, what) {
       };
       await show('?style=snow', '?style=snow'); await wanted('snow', '?style=snow');
       if (!await page.waitForFunction(snowed, null, { timeout: 9000 }).then(() => true, () => false)) bad('no snow lies on a button in view'); await shot('snow');
-      const snow = await page.evaluate(looks);
+      const snow = await page.evaluate(looks); await walk();
       await show('?style=ice', '?style=ice'); await wanted('ice', '?style=ice'); await shot('ice');
-      const ice = await page.evaluate(looks), other = new Map(snow.map(([place, , look]) => [place, look])), changed = ice.filter(([place, , look]) => other.get(place) !== look).map(([place, name, look]) => `${name} from ${look} to ${other.get(place) || 'nothing'}`);
+      const ice = await page.evaluate(looks); await walk(); const other = new Map(snow.map(([place, , look]) => [place, look])), changed = ice.filter(([place, , look]) => other.get(place) !== look).map(([place, name, look]) => `${name} from ${look} to ${other.get(place) || 'nothing'}`);
       if (ice.length < 40 || ice.length !== snow.length) bad(`${ice.length} words with ice, ${snow.length} with snow`);
       if (changed.length) bad(`the snow changes more than the buttons, ${changed.length} places, such as ${changed.slice(0, 2).join(' and ')}`);
       // The date of the visitor decides when the address says nothing.

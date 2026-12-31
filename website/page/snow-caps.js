@@ -43,7 +43,7 @@
     }
     function settle(after) {
       clearTimeout(wait); if (warm || !seen || lies || button.getAttribute('aria-selected') === 'true') return;
-      wait = setTimeout(() => { measure(); if (calm.matches) { lies = 1; return draw(); } comes = true; last = performance.now(); go(); }, after);
+      wait = setTimeout(() => { /* Its group may be closed by now. */ if (!button.offsetWidth) return; measure(); if (calm.matches) { lies = 1; return draw(); } comes = true; last = performance.now(); go(); }, after);
     }
     const heat = on => event => { if (calm.matches) return; warm = on; if (on) shake(event.offsetX); else settle(AGAIN); };
     for (const name of ['pointerenter', 'pointerdown', 'focus']) button.addEventListener(name, heat(true));
