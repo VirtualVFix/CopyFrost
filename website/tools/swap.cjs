@@ -11,16 +11,18 @@
 //        line (nothing takes the line from it when they come back early),
 //        stuck (a film that stops on the way doesn't hold back the rest of the page), away (whoever opens Privacy doesn't load the film),
 //        calm (reduced motion: the scenes stay below each other, with frost, fox and ice), simple (what ?simple and ?style=simplify in the address do),
-//        style (the snow on the buttons comes by the address or by the date, and nothing else is changed by it),
-//        caps (snow and frost leave a button under the pointer, the focus or a finger, come back after it, and never lie on a word or on the chosen one),
-//        ice (on each kind of ice, from the melted to the oldest, her steps are easy to see, the words are easy to read, and a young row looks unlike an old one; and the fox has one size on the line and on the rows),
+//        style (each style comes by the address, snow by the date, too, each loads its own scripts and changes nothing but them, and the line is drawn on every ground),
+//        caps (snow, water and frost leave a button under the pointer, the focus or a finger, come back after it, and never lie on a word or on the chosen one),
+//        ice (on each kind of ice, from the melted to the oldest, her steps are easy to see, the words are easy to read, and a young row looks unlike an old one; with
+//        light snow or water on it, too, and on the buttons; and the fox has one size on the line and on the rows),
 //        clock (no script draws the same thing twice in one picture, or the page gets slower the longer it's open),
 //        corner (Top leaves with the line of the tour, and the button comes to the corner when the line is gone),
-//        tread (the snow on Top gives way under the fox, flies when she runs, comes back, and is gone while the button is warm),
+//        tread (the snow on Top, also the light one, gives way under the fox, flies when she runs, comes back, and is gone while the button is warm),
+//        over (the little snow of light-snow and the water of wet give way to the fox, fly and come to rest, and cost nothing while she sleeps out of view),
 //        perch (the fox is on Top only where she is neither on the line nor on the rows, she never lies in the way of the button, and all that she does fits on it). OUT gets a picture before and after, but not from Firefox.
 // In top, middle, play and press every frame of the change is looked at: no words of another scene, no opening behind a later scene, no empty stage.
 const playwright = require('playwright-core'), { exe, gpu } = require('./browser.cjs'), { mkdirSync } = require('node:fs'), http = require('node:http');
-const ALL = 'top,middle,below,play,later,early,moved,soon,steps,up,press,swipe,turn,reload,broken,frost,motion,film,line,stuck,away,calm,simple,style,caps,ice,clock,corner,tread,perch';
+const ALL = 'top,middle,below,play,later,early,moved,soon,steps,up,press,swipe,turn,reload,broken,frost,motion,film,line,stuck,away,calm,simple,style,caps,ice,clock,corner,tread,over,perch';
 const [engine = 'chromium', sizes = '1440x900,390x664t,844x390t', cases = ALL, out = ''] = process.argv.slice(2);
 const FILM = /video\/opening\/[a-z-]+\.mp4/, address = process.env.ADDRESS || 'http://127.0.0.1:8791/page/', wait = ms => new Promise(done => setTimeout(done, ms)), faults = [], left_out = [];
 if (out) mkdirSync(out, { recursive: true });
@@ -76,10 +78,12 @@ const snowed = () => [...document.querySelectorAll('canvas.cap')].some(canvas =>
   const box = canvas.parentElement.getBoundingClientRect(); if (!canvas.width || !box.width || box.top < 0 || box.bottom > innerHeight) return false;
   return canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.some((alpha, i) => i % 4 === 3 && alpha > 0);
 });
-// Runs in the page: what lies on a button. Of each its part of what lies there at rest, or would lie there.
-const lies = spot => {
+// Runs in the page: what lies on a button. Of each its part of what lies there at rest, or would lie there. least: so much of the canvas is painted
+// where snow lies or water stands. ink: the part that is, whatever it is.
+const lies = (spot, least = .06) => {
   const button = document.querySelector(spot), ink = canvas => { if (!canvas?.width) return 0; const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height); let n = 0; for (let i = 3; i < data.length; i += 4) n += data[i] > 40; return n / data.length * 4; };
-  return { snow: ink(button.querySelector('.cap')) > .06, frost: !button.classList.contains('thaws') && ink(button.querySelector('canvas:not(.cap)')) > .06 };
+  const on = ink(button.querySelector('.cap'));
+  return { ink: on, snow: on > least, frost: !button.classList.contains('thaws') && ink(button.querySelector('canvas:not(.cap)')) > .06 };
 };
 // Runs in the page: the words that have snow in front of them, on all buttons in view.
 const buried = () => [...document.querySelectorAll('canvas.cap')].filter(canvas => {
@@ -99,6 +103,7 @@ const looks = () => [...document.querySelectorAll('html,.bar :is(a,span),.hero :
     return [place.join('.'), name, `${display} ${fontSize} ${color} ${marginLeft} ${marginRight}`];
   });
 // The rows of "How long a copy stays on ice": the color of their words, the lightest point of what lies behind them, and the contrast where it's the weakest.
+// mostly: the contrast without the lightest 3 % of the points, as the case ice measures, so a single flake of snow doesn't count.
 async function rows(page) {
   const light = ([r, g, b]) => [.2126, .7152, .0722].reduce((sum, part, i) => { const c = [r, g, b][i] / 255; return sum + part * (c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4); }, 0), all = [];
   for (const words of await page.locator('.ice :is(dt,dd)').all()) {
@@ -109,8 +114,32 @@ async function rows(page) {
       c.drawImage(image, 0, 0); const { data } = c.getImageData(0, 0, canvas.width, canvas.height); return Array.from({ length: data.length / 4 }, (_, i) => [data[4 * i], data[4 * i + 1], data[4 * i + 2]]);
     }, picture);
     await words.evaluate(el => el.removeAttribute('style'));
-    const text = light(ink.match(/[\d.]+/g).map(Number)), under = behind.map(light);
-    all.push({ words: await words.textContent(), text, ice: Math.max(...under), contrast: Math.min(...under.map(ice => (Math.max(text, ice) + .05) / (Math.min(text, ice) + .05))) });
+    const text = light(ink.match(/[\d.]+/g).map(Number)), under = behind.map(light).sort((a, b) => a - b), against = ice => (Math.max(text, ice) + .05) / (Math.min(text, ice) + .05);
+    all.push({ words: await words.textContent(), text, ice: under.at(-1), contrast: Math.min(...under.map(against)), mostly: against(under[Math.floor((under.length - 1) * .97)]) });
+  }
+  return all;
+}
+// The words of the buttons in view, each line of them: its contrast against what lies behind it, as the case ice measures, without the lightest 3 %
+// of the points, or the darkest ones behind dark words. .hush takes the words out of the picture.
+async function buttons(page) {
+  const all = [], list = await page.evaluate(() => [...document.querySelectorAll('.store,.go,.to-top,.onward,.pause,.show [role=tab]')].map((button, i) => {
+    button.dataset.n = i; const box = button.getBoundingClientRect(); return box.width && box.top >= 0 && box.bottom <= innerHeight && button.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && button.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)) ? i : -1;
+  }).filter(i => i >= 0));
+  for (const n of list) {
+    const lines = await page.evaluate(n => {
+      const button = document.querySelector(`[data-n="${n}"]`), texts = document.createTreeWalker(button, NodeFilter.SHOW_TEXT), range = document.createRange(), lines = [];
+      while (texts.nextNode()) { const text = texts.currentNode, words = text.textContent.trim(); if (!words) continue; range.selectNodeContents(text); for (const box of range.getClientRects()) if (box.width > 4 && button.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2))) lines.push({ words, color: getComputedStyle(text.parentElement).color, clip: { x: box.x, y: box.y + box.height * .2, width: box.width, height: box.height * .6 } }); }
+      button.classList.add('hush'); return lines;
+    }, n);
+    for (const { words, color, clip } of lines) {
+      const behind = await page.evaluate(async picture => {
+        const image = await createImageBitmap(new Blob([Uint8Array.from(atob(picture), c => c.charCodeAt(0))], { type: 'image/png' })), c = new OffscreenCanvas(image.width, image.height).getContext('2d'); c.drawImage(image, 0, 0);
+        const { data } = c.getImageData(0, 0, image.width, image.height), part = v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; return Array.from({ length: data.length / 4 }, (_, i) => .2126 * part(data[4 * i]) + .7152 * part(data[4 * i + 1]) + .0722 * part(data[4 * i + 2])).sort((a, b) => a - b);
+      }, (await page.screenshot({ clip })).toString('base64'));
+      const [r, g, b] = color.match(/[\d.]+/g).map(v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4), text = .2126 * r + .7152 * g + .0722 * b, ground = behind[Math.floor((behind.length - 1) * (text < .2 ? .03 : .97))];
+      all.push({ words, contrast: (Math.max(text, ground) + .05) / (Math.min(text, ground) + .05) });
+    }
+    await page.evaluate(n => document.querySelector(`[data-n="${n}"]`).classList.remove('hush'), n);
   }
   return all;
 }
@@ -253,10 +282,25 @@ async function run(browser, size, what) {
       const after = await view(page); if (after.y || !after.words.includes('top')) bad(`Top, pressed ${late} ms after the tour began to move, leads to ${after.scene} at ${after.y} px and shows ${after.words}`);
     }
     if (what === 'calm') {
-      await open(); if (!await comes('loaded')) bad('it never loads to the end');
-      const { is, words } = await view(page); if (is !== 'below each other' || !words.includes('top')) bad('the tour comes');
-      const there = await page.evaluate(async () => { document.querySelector('.ice').scrollIntoView({ block: 'center', behavior: 'instant' }); await new Promise(done => setTimeout(done, 1500)); return [...document.querySelectorAll('.ice canvas')].some(canvas => canvas.width > 100) && !!document.querySelector('.ice .pup'); });
-      if (!there) bad('the ice has no snow or no fox'); await shot('1');
+      // Each drawing on a canvas of the rows, the line or a button is counted. Each drawing begins with clearRect.
+      await page.addInitScript(() => {
+        const clear = CanvasRenderingContext2D.prototype.clearRect; window.drawn = {};
+        CanvasRenderingContext2D.prototype.clearRect = function (...box) { const at = this.canvas.closest?.('.stairs,.way,.store,.go,.to-top,.onward,.pause,.show [role=tab]'); if (at) { const name = at.matches('.stairs,.way') ? at.className : `button ${at.textContent.trim().slice(0, 24)}`; drawn[name] = (drawn[name] || 0) + 1; } return clear.apply(this, box); };
+      });
+      const go = (to, block = 'center') => page.evaluate(([to, block]) => document.querySelector(to).scrollIntoView({ block, behavior: 'instant' }), [to, block]);
+      for (const [query, lies] of [['?date=07-01'], ['?style=snow', .06], ['?style=light-snow', .015], ['?style=wet', .012]]) {
+        await page.goto('about:blank'); await open(query); if (!await comes('loaded')) bad(`${query}: it never loads to the end`);
+        const { is, words } = await view(page); if (is !== 'below each other' || !words.includes('top')) bad(`${query}: the tour comes`);
+        const still = async (ms, when) => { await page.evaluate(() => { drawn = {}; }); await wait(ms); const now = Object.entries(await page.evaluate(() => drawn)); if (now.length) bad(`${query}: ${when} it still moves: in ${ms / 1000} s ${now.slice(0, 3).map(([name, times]) => `${name} is drawn ${times} times`).join(', ')}${now.length > 3 ? ` and ${now.length - 3} more` : ''}`); };
+        await go('.ice'); await wait(2500); await still(1000, 'at the rows');
+        if (!await page.evaluate(() => [...document.querySelectorAll('.ice canvas')].some(canvas => canvas.width > 100) && !!document.querySelector('.ice .pup'))) bad(`${query}: the ice has no canvas or no fox`); await shot(query.split('=').pop());
+        // The snow or the water lies on the rows and on the buttons. On the usual ice nothing does.
+        const there = await page.evaluate(() => { const painted = canvas => { if (!canvas?.width) return 0; const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height); let n = 0; for (let i = 3; i < data.length; i += 4) n += data[i] > 40; return n / data.length * 4; }; return { rows: painted(document.querySelector('.stairs canvas')), button: painted(document.querySelector('.store .cap')) }; });
+        if (query !== '?date=07-01' && query !== '?style=snow' && !(there.rows > .02)) bad(`${query}: nothing lies on the rows (${(there.rows * 100).toFixed(1)} % of them)`);
+        if (lies && !(there.button > lies)) bad(`${query}: nothing lies on the buttons (${(there.button * 100).toFixed(1)} % of the first one)`);
+        // A button that comes into view a second time has its water or snow already. It stays as it is, also after the longest pause between two drops.
+        await go('.show [role=tab]'); await wait(2500); await still(1000, 'at the choices'); await go('#top', 'start'); await wait(700); await go('.show [role=tab]'); await wait(1000); await still(5500, 'back at the choices');
+      }
       if (!await page.evaluate(() => { const image = document.querySelector('#kept .still img'); image.scrollIntoView({ block: 'center', behavior: 'instant' }); return image.decode().then(() => image.naturalWidth > 1000); })) bad('a scene has no full picture');
     }
     if (what === 'swipe') for (const step of ['posing', 'runs']) {
@@ -294,14 +338,18 @@ async function run(browser, size, what) {
       await page.unrouteAll(); await page.route(/ice\.js|ice-secret/, route => route.abort()); await page.goto('about:blank'); await open(); await comes('loaded'); await click('.line a[href="#key"]');
       const far = () => page.evaluate(() => parseFloat(document.querySelector('.line').style.getPropertyValue('--done'))); await wait(4500); const before = await far(); await wait(1500); if (!(await far() > before)) bad('without the pictures of the ice the tour stops in Key and pin');
     }
-    if (what === 'broken') for (const [file, date] of [...['events.js', 'trail.js', 'ice-looks.js', 'pup-looks.js', 'pup.js', 'stairs.js', 'perch.js'].map(file => [file, '07-01']), ['pup.js', '12-25'], ['snow-caps.js', '12-25']]) {
-      await page.unrouteAll(); await page.route('**/' + file, route => route.abort()); await page.goto('about:blank'); await page.goto(address + `?date=${date}#privacy`);
-      if (!await comes('loaded')) bad(`without ${file} it never is loaded`); if (!await page.evaluate(() => document.documentElement.classList.contains('moves'))) bad(`without ${file} there is no tour`); await page.evaluate(() => document.querySelector('.ice').scrollIntoView({ block: 'center', behavior: 'instant' })); await wait(700);
+    if (what === 'broken') for (const [file, query] of [...['events.js', 'trail.js', 'ice-looks.js', 'pup-looks.js', 'pup.js', 'stairs.js', 'perch.js'].map(file => [file, 'date=07-01']), ['pup.js', 'date=12-25'], ['snow-caps.js', 'date=12-25'], ['dust.js', 'style=light-snow'], ['snow-caps.js', 'style=light-snow'], ['water.js', 'style=wet'], ['dew.js', 'style=wet']]) {
+      await page.unrouteAll(); await page.route('**/' + file, route => route.abort()); await page.goto('about:blank'); await page.goto(address + `?${query}#privacy`);
+      if (!await comes('loaded')) bad(`without ${file} on ${query} it never is loaded`); if (!await page.evaluate(() => document.documentElement.classList.contains('moves'))) bad(`without ${file} on ${query} there is no tour`); await page.evaluate(() => document.querySelector('.ice').scrollIntoView({ block: 'center', behavior: 'instant' })); await wait(700);
       // The words stay on a block, light on dark ice or dark on pale ice. The small fox may stand before them, so she's out of the picture.
       await page.addStyleTag({ content: '.ice .pup{visibility:hidden!important}' });
-      for (const { words, contrast } of await rows(page)) if (contrast < 4.5) bad(`without ${file} on ${date} "${words}" has a contrast of ${contrast.toFixed(1)} to 1`);
-      const bare = await page.evaluate(() => { const bed = document.querySelector('.ice .bed'); return getComputedStyle(document.querySelector('.ice>div')).backgroundImage === 'none' && !bed?.getContext('2d').getImageData(0, 0, bed.width, bed.height).data.some(Boolean); }); if (bare) bad(`without ${file} on ${date} the rows lie on no ice`);
-      errors.length = 0;
+      // On the ice of the new styles lie single flakes and drops.
+      for (const one of await rows(page)) { const contrast = query.startsWith('style=') ? one.mostly : one.contrast; if (contrast < 4.5) bad(`without ${file} on ${query} "${one.words}" has a contrast of ${contrast.toFixed(1)} to 1`); }
+      const bare = await page.evaluate(() => { const bed = document.querySelector('.ice .bed'); return getComputedStyle(document.querySelector('.ice>div')).backgroundImage === 'none' && !bed?.getContext('2d').getImageData(0, 0, bed.width, bed.height).data.some(Boolean); }); if (bare) bad(`without ${file} on ${query} the rows lie on no ice`);
+      // The line of scenes is there, drawn or plain, and leads to its scenes.
+      await click('.line a[href="#find"]'); await wait(1200); const line = await page.evaluate(() => { const canvas = document.querySelector('.way .trail'), track = document.querySelector('.way .track'); return !!canvas?.width && canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.some(Boolean) || !!track?.checkVisibility() && track.getBoundingClientRect().width > 100; });
+      if (!line) bad(`without ${file} on ${query} there is no line`); if (!(await view(page)).words.includes('find')) bad(`without ${file} on ${query} the line doesn't lead to its scene`);
+      if (process.env.SAY && errors.length) console.log(name, `without ${file} on ${query}: ${errors.join(', ')}`); errors.length = 0;
     }
     if (what === 'frost') {
       const line = await halves('ice-bloom-dark');
@@ -389,40 +437,77 @@ async function run(browser, size, what) {
       const show = async (query, when) => { await page.goto('about:blank'); asked.length = 0; await page.goto(address + query); if (!await comes('loaded')) bad(`${when}: it never is loaded`); await wait(1000); };
       // Every choice, one group after the other, faster than snow or frost settle on the buttons. A fault in a script is an error.
       const walk = () => page.evaluate(async () => { const rest = ms => new Promise(done => setTimeout(done, ms)); for (const head of document.querySelectorAll('.group h3 button')) { head.scrollIntoView({ block: 'center', behavior: 'instant' }); head.click(); await rest(250); for (const tab of document.querySelectorAll('.choices:not([hidden]) [role=tab]')) { tab.click(); await rest(40); } } await rest(900); });
-      const dressed = () => page.evaluate(() => ({ style: document.documentElement.dataset.style, caps: document.querySelectorAll('canvas.cap').length, script: !!document.querySelector('script[src="snow-caps.js"]') }));
+      // The scripts that not every style has, what lies on the ice, and if something lies on the buttons
+      const STYLES = { ice: ['', 'ice-looks.js'], snow: ['', 'snow-caps.js'], 'light-snow': ['snow', 'ice-looks.js', 'dust.js', 'snow-caps.js'], wet: ['water', 'ice-looks.js', 'water.js', 'dew.js'] };
+      const OWN = [...new Set(Object.values(STYLES).flatMap(([, ...files]) => files))], fetched = () => new Set(asked.filter(file => file.endsWith('.js')).map(file => file.split('/').pop()));
+      const dressed = () => page.evaluate(() => ({ style: document.documentElement.dataset.style, over: document.documentElement.dataset.over, caps: document.querySelectorAll('canvas.cap').length, scripts: [...document.scripts].map(script => script.getAttribute('src')) }));
       const wanted = async (style, when) => {
-        const is = await dressed(), snow = style === 'snow', got = name => asked.some(file => file.endsWith('/' + name)), fetched = got('snow-caps.js');
-        if (is.style !== style) bad(`${when}: the style is ${is.style} and not ${style}`);
-        if (snow !== is.caps > 0) bad(`${when}: ${is.caps} buttons carry snow`);
-        if (snow !== is.script || snow !== fetched) bad(`${when}: snow-caps.js is ${fetched ? '' : 'not '}asked for`);
-        if (snow === got('ice-looks.js')) bad(`${when}: ice-looks.js is ${snow ? '' : 'not '}asked for`);
+        const is = await dressed(), [over, ...own] = STYLES[style], got = fetched(), lies = style !== 'ice';
+        if (is.style !== style || is.over !== over) bad(`${when}: the style is ${is.style} with "${is.over}" on the ice, and not ${style} with "${over}"`);
+        if (lies !== is.caps > 0) bad(`${when}: ${is.caps} buttons carry something`);
+        for (const file of OWN) if (own.includes(file) !== got.has(file) || own.includes(file) !== is.scripts.includes(file)) bad(`${when}: ${file} is ${got.has(file) ? '' : 'not '}asked for`);
       };
+      const failed = query => { if (errors.length) { bad(`${query}: error ${errors[0]}`); errors.length = 0; } };
       await show('?style=snow', '?style=snow'); await wanted('snow', '?style=snow');
       if (!await page.waitForFunction(snowed, null, { timeout: 9000 }).then(() => true, () => false)) bad('no snow lies on a button in view'); await shot('snow');
-      const snow = await page.evaluate(looks); await walk();
+      const snow = await page.evaluate(looks); await walk(); failed('?style=snow');
       await show('?style=ice', '?style=ice'); await wanted('ice', '?style=ice'); await shot('ice');
-      const ice = await page.evaluate(looks); await walk(); const other = new Map(snow.map(([place, , look]) => [place, look])), changed = ice.filter(([place, , look]) => other.get(place) !== look).map(([place, name, look]) => `${name} from ${look} to ${other.get(place) || 'nothing'}`);
-      if (ice.length < 40 || ice.length !== snow.length) bad(`${ice.length} words with ice, ${snow.length} with snow`);
-      if (changed.length) bad(`the snow changes more than the buttons, ${changed.length} places, such as ${changed.slice(0, 2).join(' and ')}`);
+      const ice = await page.evaluate(looks), usual = fetched(); await walk(); failed('?style=ice');
+      const same = (dress, style) => {
+        const other = new Map(dress.map(([place, , look]) => [place, look])), changed = ice.filter(([place, , look]) => other.get(place) !== look).map(([place, name, look]) => `${name} from ${look} to ${other.get(place) || 'nothing'}`);
+        if (ice.length < 40 || ice.length !== dress.length) bad(`${ice.length} words with ice, ${dress.length} with ${style}`);
+        if (changed.length) bad(`${style} changes more than the buttons and the ice, ${changed.length} places, such as ${changed.slice(0, 2).join(' and ')}`);
+      };
+      same(snow, 'snow');
+      // Light snow and water are the usual ice with something on it: all that the usual page loads, and their own scripts.
+      for (const style of ['light-snow', 'wet']) {
+        const query = '?style=' + style; await show(query, query); await wanted(style, query); const got = fetched();
+        const [, ...own] = STYLES[style], more = [...got].filter(file => !usual.has(file)).sort(), less = [...usual].filter(file => !got.has(file));
+        if (more.join() !== own.filter(file => !usual.has(file)).sort().join() || less.length) bad(`${query} loads ${more.join() || 'nothing'} beside the scripts of the usual page, and not ${less.join() || 'nothing'} of them`);
+        if (!await page.waitForFunction(snowed, null, { timeout: 9000 }).then(() => true, () => false)) bad(`${query}: nothing lies on a button in view`); await shot(style);
+        same(await page.evaluate(looks), style); await walk(); failed(query);
+      }
+      // The line is drawn on every ground, also where the address takes the ice away from a style, and so are the rows.
+      for (const query of ['?style=snow', '?line=fire', '?style=light-snow&line=fire', '?style=wet&line=snow']) {
+        await show(query, query); const painted = spot => page.evaluate(spot => { const canvas = document.querySelector(spot); if (!canvas?.width) return 0; const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height); let n = 0; for (let i = 3; i < data.length; i += 4) n += data[i] > 40; return n; }, spot);
+        if (query.includes('line=') && (await dressed()).over !== '') bad(`${query}: something lies on the line`);
+        await click('.line a[href="#find"]'); await wait(1200); if (!(await painted('.way .trail') > 100)) bad(`${query}: the line isn't drawn`);
+        await page.evaluate(() => document.querySelector('.ice').scrollIntoView({ block: 'center', behavior: 'instant' })); await wait(1500); if (!(await painted('.stairs canvas') > 100)) bad(`${query}: nothing is drawn on the rows`);
+        failed(query);
+      }
       // The date of the visitor decides when the address says nothing.
       for (const [date, style, when] of [[new Date(2026, 11, 25, 12), 'snow', 'on 25 December'], [new Date(2027, 6, 1, 12), 'ice', 'on 1 July']]) { await page.clock.setFixedTime(date); await show('', when); await wanted(style, when); }
     }
-    if (what === 'ice') {
-      await page.goto(address + '?date=07-01'); if (!await comes('loaded')) bad('it never is loaded');
+    // The same chance in each run, so the same beads of water: ?seed= in the address chooses it, and the page doesn't know the word.
+    if (what === 'ice') await page.addInitScript(() => { let seed = 1 + +(new URLSearchParams(location.search).get('seed') || 0); Math.random = () => (seed = seed * 16807 % 2147483647) / 2147483647; });
+    if (what === 'ice') for (const style of ['ice', 'light-snow', 'wet']) {
+      await page.goto(address + (style === 'ice' ? '?date=07-01' : `?style=${style}`)); if (!await comes('loaded')) bad(`${style}: it never is loaded`);
       const found = await page.evaluate(() => {
         const SHARP = 2, all = [], part = v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4, vs = (a, b) => ((Math.max(a, b) + .05) / (Math.min(a, b) + .05)).toFixed(2);
         const read = (c, x, y, w, h) => { const { data } = c.getImageData(x * SHARP, y * SHARP, w * SHARP, h * SHARP), lights = []; for (let i = 0; i < data.length; i += 4) lights.push(.2126 * part(data[i]) + .7152 * part(data[i + 1]) + .0722 * part(data[i + 2])); return lights.sort((a, b) => a - b); };
         const at = (lights, much) => lights[Math.floor((lights.length - 1) * much)], lamp = CFIce.lamps(1, SHARP), Y = 30;
         const faces = {}, bright = {}, broken = {};
         for (const [name, wide, down, age] of [['the line', 900, 13.4], ['the line on a phone', 330, 9.4], ...[0, .25, .5, .75, 1].flatMap(age => [180, 600].map(wide => [`a row of ${wide} px and the age ${age}`, wide, 32, age]))]) {
-          const c = CFSnow.sheet(wide + 20, 90, SHARP, c => { c.fillStyle = '#03123a'; c.fillRect(0, 0, wide + 20, 90); }).getContext('2d'), words = age === undefined ? [] : [[23, 80], [wide - 76, wide - 6]];
+          let c = CFSnow.sheet(wide + 20, 90, SHARP, c => { c.fillStyle = '#03123a'; c.fillRect(0, 0, wide + 20, 90); }).getContext('2d'); const words = age === undefined ? [] : [[23, 80], [wide - 76, wide - 6]];
+          // What lies on the ice in this style: a little snow or water, as trail.js and stairs.js lay it (dust.js, water.js).
+          const over = window.CFOver?.(), block = { x0: 10, x1: wide + 10, y: Y, down, age, words, ...over?.ice(age ?? .5) };
           // How much is cracked: the length of all cracks times how clear they are, for 100 px of the row. Its color tells a crack from the rest.
           let cracked = 0, last = null, long = 0; const { stroke, moveTo, lineTo, beginPath } = c;
           Object.assign(c, { beginPath() { long = 0; beginPath.call(c); }, moveTo(x, y) { last = [x, y]; moveTo.call(c, x, y); }, lineTo(x, y) { long += Math.hypot(x - last[0], y - last[1]); last = [x, y]; lineTo.call(c, x, y); }, stroke() { if (c.strokeStyle === '#e6f1ff') cracked += long * c.globalAlpha; stroke.call(c); } });
-          CFLooks.draw(c, { x0: 10, x1: wide + 10, y: Y, down, age, words }); if (age !== undefined) broken[age] = (broken[age] || 0) + cracked / wide * 100;
+          Object.assign(block, CFLooks.draw(c, block)); if (age !== undefined) broken[age] = (broken[age] || 0) + cracked / wide * 100;
+          over?.lay([block], wide + 20, 90, SHARP, 0, 0);
+          const places = []; for (let x = 40; x < wide - 20; x += 26) places.push(x);
+          // The words are read with all of it on them, the steps in the place where she has trodden it away.
+          const dressed = steps => { const on = CFSnow.sheet(wide + 20, 90, SHARP, () => {}).getContext('2d'); on.drawImage(bare.canvas, 0, 0, wide + 20, 90); over.below(on, put => steps.forEach(x => put(x, Y + 1, 1)), [], 0, 0); return on; }, bare = c;
+          if (over) { c = dressed([]); over.above(c); }
           if (age !== undefined) { const face = read(c, 84, Y + 10, wide - 164, 18); faces[age] = at(face, .5); bright[age] = Math.max(bright[age] || 0, +(100 * face.filter(light => vs(light, at(face, .5)) > 2).length / face.length).toFixed(1)); for (const [a, b] of words) all.push({ name, what: 'the words', least: 4.5, is: vs(part(245), at(read(c, a, Y + 10, b - a, 17), .97)) }); }
           // The light of a paw against the ice around it, at the place where it's hardest to see
-          const steps = []; for (let x = 40; x < wide - 20; x += 26) { lamp(c, x, Y + 1, 9, 1, 1, Y + 6.5); steps.push(vs(at(read(c, x - 5, Y - 4, 10, 9), .93), at([...read(c, x - 10, Y - 4, 4, 9), ...read(c, x + 6, Y - 4, 4, 9)], .6))); }
+          if (over) c = dressed(places); else c = bare;
+          for (const x of places) lamp(c, x, Y + 1, 9, 1, 1, Y + 6.5);
+          over?.above(c);
+          // In light snow a paw shines in the hollow it has trodden, with the white snow around that. So there the ring of the hollow counts, 3 px wide and as high as the paw.
+          const [far, broad, up, tall, much] = document.documentElement.dataset.over === 'snow' ? [4, 3, 1, 5, .5] : [6, 4, 4, 9, .6];
+          const steps = places.map(x => vs(at(read(c, x - 5, Y - 4, 10, 9), .93), at([...read(c, x - far - broad, Y - up, broad, tall), ...read(c, x + far, Y - up, broad, tall)].sort((a, b) => a - b), much)));
           all.push({ name, what: 'a step', least: 3.6, is: steps.sort((a, b) => a - b)[0] });
         }
         all.push({ name: 'the rows', what: 'the oldest against the youngest one', least: 1.15, is: vs(faces[1], faces[0]) });
@@ -434,12 +519,35 @@ async function run(browser, size, what) {
         return all;
       });
       const wide = await page.evaluate(() => ['.way', '.stairs'].map(place => parseFloat(getComputedStyle(document.querySelector(`${place} .pup svg`)).width))); if (!wide[0] || wide[0] !== wide[1]) bad(`the fox is ${wide[0]} px wide on the line and ${wide[1]} px on the rows`);
+      // How old a block looks is for the usual ice. The others have to be read and to show her steps.
+      const held = style === 'ice' ? found : found.filter(one => one.what === 'the words' || one.what === 'a step');
       if (process.env.SAY) {
-        for (const what of new Set(found.map(one => one.what))) { const [worst] = found.filter(one => one.what === what).sort((a, b) => a.most ? b.is - a.is : a.is - b.is); console.log(`${what} ${(+worst.is).toFixed(2)} ${worst.most ? '%' : 'to 1'} on ${worst.name}`); }
-        for (const one of found) if (one.more) console.log(`the cracks on ${one.name}: ${one.more}`);
+        for (const what of new Set(held.map(one => one.what))) { const [worst] = held.filter(one => one.what === what).sort((a, b) => a.most ? b.is - a.is : a.is - b.is); console.log(`${style}: ${what} ${(+worst.is).toFixed(2)} ${worst.most ? '%' : 'to 1'} on ${worst.name}`); }
+        for (const one of held) if (one.more) console.log(`the cracks on ${one.name}: ${one.more}`);
       }
-      for (const { name, what, most, is } of found) if (most && !(is <= most)) bad(`${what} on ${name} cover ${is} % of it, and ${most} % is the most`);
-      for (const { name, what, least, is } of found) if (least && !(is >= least)) bad(`${what} on ${name} is only ${(+is).toFixed(2)} to 1, and needs ${least}`);
+      for (const { name, what, most, is } of held) if (most && !(is <= most)) bad(`${style}: ${what} on ${name} cover ${is} % of it, and ${most} % is the most`);
+      for (const { name, what, least, is } of held) if (least && !(is >= least)) bad(`${style}: ${what} on ${name} is only ${(+is).toFixed(2)} to 1, and needs ${least}`);
+      if (style === 'ice') continue;
+      // And on the page itself: the words of its rows and of its buttons, with what lies on them or runs behind them. With reduced motion all of it
+      // stands still. The water is tried with three chances. The frost is the same in every style, so it's out of the picture: what is measured is
+      // what the style itself does to the words.
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      for (const seed of style === 'wet' ? [0, 1, 2] : [0]) {
+        await page.goto('about:blank'); await page.goto(`${address}?style=${style}&seed=${seed}`); if (!await comes('loaded')) bad(`${style}: it never is loaded`);
+        const go = (to, block = 'center') => page.evaluate(([to, block]) => document.querySelector(to).scrollIntoView({ block, behavior: 'instant' }), [to, block]);
+        await page.addStyleTag({ content: '.hush,.hush *{color:transparent!important;text-shadow:none!important;transition:none!important}.ice .pup{visibility:hidden!important}' });
+        if (!seed) {
+          await go('.ice'); await wait(1500); const found = await rows(page), [worst] = found.sort((a, b) => a.mostly - b.mostly);
+          if (process.env.SAY) console.log(name, `${style}: the words on the rows of the page ${worst.mostly.toFixed(2)} to 1 on "${worst.words}", at the weakest point ${Math.min(...found.map(one => one.contrast)).toFixed(2)}`);
+          for (const { words, mostly } of found) if (!(mostly >= 4.5)) bad(`${style}: "${words}" on the rows of the page is only ${mostly.toFixed(2)} to 1, and needs 4.5`);
+        }
+        const read = async () => { const all = []; for (const [spot, block] of [['#top', 'start'], ['.show [role=tab]'], ['footer']]) { await go(spot, block); await wait(1200); all.push(...await buttons(page)); } return all; };
+        const seen = process.env.SAY ? await read() : null, frost = await page.addStyleTag({ content: '.rimed canvas:not(.cap){visibility:hidden!important}' }), found = await read();
+        if (process.env.SAY) for (const [when, all] of [['as it is seen', seen], ['without the frost', found]]) console.log(name, `${style}, chance ${seed}: words on buttons ${when}: ${all.filter(one => one.contrast < 4.5).map(one => `${one.words} ${one.contrast.toFixed(2)}`).join(', ') || 'all 4.5 or more'}, the weakest ${Math.min(...all.map(one => one.contrast)).toFixed(2)} of ${all.length}`);
+        if (found.length < 8) bad(`${style}: only ${found.length} lines of words on buttons are in view`);
+        for (const { words, contrast } of found) if (!(contrast >= 4.5)) bad(`${style}, chance ${seed}: "${words}" on a button is only ${contrast.toFixed(2)} to 1, and needs 4.5`);
+      }
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
     }
     if (what === 'clock') {
       await page.addInitScript(() => {
@@ -473,8 +581,107 @@ async function run(browser, size, what) {
       say(ways.find(one => one.way === 'down' && one.free > 250 && !one.button), "the corner is free, but there's no Top"); say(ways.find(one => one.fox && !one.button), 'the fox stands there without the button');
       if (!ways.find(one => one.way === 'up, at rest').word) bad('back in the tour there is no Top');
     }
-    if (what === 'tread') {
-      await page.goto(address + '?style=snow'); if (!await comes('loaded')) bad('it never is loaded');
+    if (what === 'over') for (const style of ['light-snow', 'wet']) {
+      // The layer on the ice (dust.js, water.js) is watched: what it lies on, her steps that it's given, where her paws come down on it, and if
+      // something of it flies. Without the icicles nothing moves in the water but what she does.
+      await page.addInitScript(() => {
+        window.layers = []; let make;
+        Object.defineProperty(window, 'CFOver', { configurable: true, get: () => make, set(factory) { make = () => {
+          const over = factory(), seen = { blocks: [], steps: 0, paws: 0, landings: 0, puddle: 0, flew: false }, { lay, below, feel, tick } = over;
+          over.below = (c, steps, ...more) => { let n = 0; below(c, put => steps((...step) => { n++; put(...step); }), ...more); seen.steps = Math.max(seen.steps, n); };
+          over.lay = (blocks, ...size) => { seen.blocks = blocks.map(block => ({ ...block, tips: [] })); if (!layers.includes(seen)) layers.push(seen); lay(seen.blocks, ...size); };
+          over.feel = (row, touches, dt, how, x) => {
+            const block = seen.blocks[row];
+            if (block && dt) for (const [at] of how.fresh) if (at > block.x0 && at < block.e) { seen.paws++; seen.landings += how.lands; seen.puddle += !!block.pools?.some(([x, wide]) => Math.abs(at - x) < wide * 1.4); }
+            feel(row, touches, dt, how, x);
+          };
+          over.tick = dt => { const busy = tick(dt); seen.flew ||= busy; return busy; };
+          return over;
+        }; } });
+        // Her clock runs three times as fast, so she soon goes to sleep. And each call for a picture is counted by the script that asks.
+        const ask = requestAnimationFrame.bind(window); window.asked = {};
+        window.requestAnimationFrame = call => { const who = new Error().stack.match(/[\w-]+\.js/g)?.[0]; asked[who] = (asked[who] || 0) + 1; return ask(time => call(time * 3)); };
+      });
+      await page.goto('about:blank'); await page.goto(address + `?style=${style}`); if (!await comes('loaded')) bad(`${style}: it never is loaded`);
+      const water = style === 'wet', say = text => bad(`${style}: ${text}`);
+      // First on a block of its own, with a chance that always falls the same way.
+      const found = await page.evaluate(water => {
+        const random = Math.random; let seed = 5; Math.random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+        const SHARP = 2, W = 420, H = 120, Y = 60, sheet = () => CFSnow.sheet(W, H, SHARP, () => {}).getContext('2d');
+        const laid = () => { const over = CFOver(), block = { x0: 10, x1: W - 10, y: Y, down: 32, age: .5, words: [], ...over.ice(.5) }; Object.assign(block, CFLooks.draw(sheet(), block), { tips: [] }); over.lay([block], W, H, SHARP, 0, 0); return [over, block]; };
+        const look = (over, steps = []) => { const c = sheet(); over.below(c, put => steps.forEach(([x, y]) => put(x, y, 1)), [], 0, 0); over.above(c); return c.getImageData(0, 0, W * SHARP, H * SHARP).data; };
+        const count = (data, left, top, wide, high, test) => { let n = 0; for (let y = top * SHARP | 0; y < (top + high) * SHARP; y++) for (let x = left * SHARP | 0; x < (left + wide) * SHARP; x++) { const i = (y * W * SHARP + x) * 4; n += test(data, i); } return n; };
+        // Drops fly higher than a puddle reaches. Of the snow only what flies is drawn above her.
+        const flies = data => count(data, 0, 0, W, Y - 7, (d, i) => d[i + 3] > 60), flakes = over => { const c = sheet(); over.above(c); return count(c.getImageData(0, 0, W * SHARP, H * SHARP).data, 0, 0, W, H, (d, i) => d[i + 3] > 60); }, how = more => ({ fresh: [], speed: 0, shake: 0, tongue: 0, wag: 0, dir: 1, lands: false, ...more });
+        const run = (over, seconds) => { for (let i = 0; i < seconds * 60; i++) over.tick(1 / 60); }, rests = over => { let i = 0; while (over.tick(1 / 60) && i < 1500) i++; return i < 1500; };
+        const step = (over, x, more) => over.feel(0, [[x, 9, 'fnp']], 1 / 60, how({ fresh: [[x, 9, 'fnp']], ...more }), x);
+        const all = {};
+        let [over, block] = laid();
+        if (!water) {
+          const white = data => count(data, 100, Y - 10, 200, 14, (d, i) => d[i + 3] > 200 && d[i] > 200), walk = []; for (let x = 100; x < 300; x += 8.8) walk.push([x, Y + (walk.length % 2 ? 3.2 : -1.2)]);
+          all.before = white(look(over)); all.after = white(look(over, walk)); all.still = flakes(over);
+          step(over, 200, { speed: 150, lands: true }); run(over, .1); all.thrown = flakes(over); all.rests = rests(over); all.left = flakes(over);
+          // She lies in it, stands up, and has it in her fur until she shakes herself.
+          for (let i = 0; i < 180; i++) over.feel(0, [[200, 60, 'all']], 1 / 60, how(), 200);
+          all.wants = over.wants(1); for (let i = 0; i < 180; i++) over.feel(0, [], 1 / 60, how({ shake: 1 }), 200); all.then = over.wants(1);
+        } else {
+          const [px, wide] = block.pools[block.pools.length >> 1], half = wide * 1.55, changed = (a, b) => count(a, px - half, Y - 6, 2 * half, 14, (d, i) => Math.abs(d[i] - b[i]) + Math.abs(d[i + 3] - b[i + 3]) > 30);
+          const splash = more => { [over] = laid(); const rest = look(over); step(over, px, more); run(over, .1); const now = look(over); return { rest, drops: flies(now), moved: changed(now, rest) }; };
+          const walked = splash({ speed: 60 }), landed = splash({ speed: 60, lands: true });
+          all.pool = changed(landed.rest, sheet().getImageData(0, 0, W * SHARP, H * SHARP).data); all.walked = walked.moved; all.landed = landed.drops; all.still = flies(landed.rest); all.moved = landed.moved;
+          all.rests = rests(over); const now = look(over); all.left = flies(now); all.ripples = changed(now, landed.rest);
+          // What she likes to do, at a place in a puddle, beside one and far from all of them
+          const holds = x => block.pools.some(([at, wide]) => Math.abs(x - at) < wide * 1.55); let dry = 20; while (holds(dry) || holds(dry + 21)) dry++;
+          let beside = px - half - 2; while (holds(beside)) beside--;
+          [over] = laid(); over.feel(0, [], 1 / 60, how(), 0);
+          all.likes = { puddle: over.likes(px), beside: over.likes(beside), dry: over.likes(dry), any: over.likes() };
+          all.before = over.wants(1); for (let i = 0; i < 20; i++) step(over, px, { speed: 200, lands: true });
+          all.wants = over.wants(1); for (let i = 0; i < 180; i++) over.feel(0, [], 1 / 60, how({ shake: 1 }), px); all.then = over.wants(1);
+        }
+        Math.random = random; return all;
+      }, water);
+      if (process.env.SAY) console.log(name, style, JSON.stringify(found));
+      if (found.still || found.left) say(`something is in the air while she doesn't move: ${found.still} and ${found.left} points`);
+      if (!found.rests) say('what she has thrown up never comes to rest');
+      if (!water) {
+        if (!(found.before > 1000)) say(`only ${found.before} points of snow lie on 200 px of a block`); if (!(found.after < found.before * .5)) say(`after her walk ${found.after} of ${found.before} points of snow are left`);
+        if (!(found.thrown > 5)) say('no snow flies when she lands'); if (found.wants !== 'dust' || found.then !== '') say(`after lying in the snow she wants "${found.wants}", and after shaking "${found.then}"`);
+      } else {
+        const { puddle, beside, dry, any } = found.likes, has = (list, ...names) => names.every(one => list.includes(one)), none = (list, ...names) => !names.some(one => list.includes(one));
+        if (!(found.pool > 100)) say('there is no puddle'); if (!(found.landed > found.still + 10)) say(`after she has landed in a puddle there are no drops (${found.landed} points)`);
+        if (!(found.walked > 40 && found.moved > 40)) say(`the surface of the puddle doesn't move after a step (${found.walked} points) or after a landing (${found.moved})`); if (found.ripples > 4) say(`the puddle never is flat again (${found.ripples} points)`);
+        if (!has(puddle, 'paddle', 'plop') || !has(beside, 'drink') || !none(beside, 'paddle', 'plop') || !none(dry, 'paddle', 'plop', 'drink') || !has(any, 'paddle', 'plop', 'fuss', 'drink')) say(`she plays and drinks at the wrong places: in a puddle ${puddle}, beside one ${beside}, on the ice ${dry}, anywhere ${any}`);
+        if (found.before !== '' || found.wants !== 'dry' || found.then !== '') say(`a dry fox wants "${found.before}", a wet one "${found.wants}", and one that has shaken "${found.then}"`);
+      }
+      // Then on the page: the line and the rows tell it what she does.
+      const go = (to, block = 'center') => page.evaluate(([to, block]) => document.querySelector(to).scrollIntoView({ block, behavior: 'instant' }), [to, block]);
+      const told = many => page.evaluate(many => layers.find(layer => layer.blocks.length === many), many);
+      const check = (seen, where, landed) => {
+        if (!seen) return say(`nothing lies on the ${where}`); if (process.env.SAY) console.log(name, style, where, `steps ${seen.steps}, paws ${seen.paws}, in puddles ${seen.puddle}, landings ${seen.landings}, flew ${seen.flew}`);
+        // Only the snow is given her steps: it isn't there where they are.
+        if (!water && seen.steps < 4 || seen.paws < 4 || landed && !seen.landings) say(`on the ${where} it isn't told of her: ${seen.steps} steps, ${seen.paws} paws and ${seen.landings} landings`);
+        if (!seen.flew) say(`on the ${where} nothing of it moves when she walks`); if (water && !seen.puddle) say(`on the ${where} no paw comes down in a puddle`);
+      };
+      await click('.line a[href="#find"]'); await wait(900); await click('.onward'); await wait(2500); await click('.line a[href="#edit"]'); await wait(2500); check(await told(1), 'line');
+      if (water) {
+        const frames = async ms => { await page.evaluate(() => { delete asked['trail.js']; }); await wait(ms); return page.evaluate(() => asked['trail.js'] || 0); };
+        const sleeps = where => page.waitForSelector(`${where} .pup.asleep`, { state: 'attached', timeout: 30000 }).then(() => true, () => { say(`she never goes to sleep on ${where}`); return false; });
+        if (await sleeps('.way')) { await wait(700); if (!await frames(700)) say('the water on the line stands still when she sleeps'); }
+        await go('.ice'); await wait(2500); check(await told(5), 'rows', true);
+        if (await sleeps('.stairs')) { await wait(700); if (!await frames(700)) say('the water on the rows stands still when she sleeps'); }
+        await go('footer'); await wait(1200); const unseen = await frames(1500); if (unseen) say(`she sleeps and neither line is in view, but ${unseen} pictures are asked for in 1.5 s`);
+        // On the button Top she walks through the puddle: water flies over its upper edge, and it comes to rest.
+        const over = () => page.evaluate(() => { const canvas = document.querySelector('.to-top .cap'), one = canvas.width / parseFloat(canvas.style.width), { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, Math.round((-parseFloat(canvas.style.top) - 5) * one)); let n = 0; for (let i = 3; i < data.length; i += 4) n += data[i] > 60; return n; });
+        await page.waitForFunction(() => document.querySelector('.perch .pup')?.checkVisibility(), null, { timeout: 8000 }).catch(() => say('she is not on the button Top')); await wait(1500);
+        let most = 0; await page.evaluate(() => CFPerch.act('plop')); for (let i = 0; i < 30; i++) { most = Math.max(most, await over()); await wait(40); }
+        if (process.env.SAY) console.log(name, style, `points of water over the button Top: ${most}`);
+        if (!most) say('no water flies when she jumps into the puddle on the button Top');
+      } else { await go('.ice'); await wait(4000); check(await told(5), 'rows', true); }
+      if (errors.length) { say('error ' + errors[0]); errors.length = 0; }
+    }
+    // thin: the light snow. There's too little of it to carry her or to measure a trench in, so it's only looked at if it gives way, flies and comes back.
+    if (what === 'tread') for (const thin of [false, true]) {
+      await page.goto('about:blank'); await page.goto(address + (thin ? '?style=light-snow' : '?style=snow')); if (!await comes('loaded')) bad('it never is loaded');
       const go = to => page.evaluate(to => { document.querySelector(to).scrollIntoView({ block: 'center', behavior: 'instant' }); }, to);
       // The snow as it is painted: how high it lies at each px of the button, and how much flies over it. And her: how far she reaches over the ends, and how high she stands.
       const look = () => page.evaluate(() => {
@@ -484,13 +691,23 @@ async function run(browser, size, what) {
         return { high, flies, over: pup.checkVisibility() ? Math.max(b.left - her.left, her.right - b.right) : 0, lift: -parseFloat(getComputedStyle(pup.parentNode).translate.split(' ')[1] || 0) };
       });
       const film = async (act, ms) => { const all = []; if (act) await page.evaluate(act => CFPerch.act(act), act); for (const end = Date.now() + ms; Date.now() < end; await wait(40)) all.push(await look()); return all; }, mean = list => list.reduce((sum, v) => sum + v, 0) / list.length, trench = ({ high }) => high.filter(v => v < Math.max(...high) * .62).length;
-      await go('#more h2'); await wait(5200); await film('pace', 2600); const walked = await look(), run = await film('romp', 2000), ran = await look();
+      await go('#more h2'); await wait(5200); const rest = await look(); await film('pace', 2600); const walked = await look(), run = await film('romp', 2000), ran = await look();
+      const touch = async type => { const spot = await page.locator('.to-top').boundingBox(); await page.evaluate(([type, x, y]) => document.querySelector('.to-top').dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y })), [type, spot.x + 20, spot.y + 20]); };
+      if (thin) {
+        if (process.env.SAY) console.log(name, `light snow: ${mean(rest.high).toFixed(2)} px at rest, ${mean(walked.high).toFixed(2)} after her walk`);
+        if (!(mean(rest.high) > .5)) bad(`light-snow: only ${mean(rest.high).toFixed(2)} px of snow lie on Top`);
+        // On the small button of a phone she stands in the middle of it from the start, so there her place counts.
+        if (phone ? trench(walked) < walked.high.length * .3 : !(mean(walked.high) < mean(rest.high) * .6)) bad(`light-snow: her walk leaves ${mean(walked.high).toFixed(2)} of ${mean(rest.high).toFixed(2)} px of snow`);
+        if (run.filter(one => one.flies > 3).length < 6) bad('light-snow: no snow flies when she runs');
+        await touch('pointerenter'); await wait(1300); const warm = await look(); if (mean(warm.high) > .05) bad(`light-snow: on the warm button lie ${mean(warm.high).toFixed(2)} px of snow`);
+        await touch('pointerleave'); await wait(5000); if (!(Math.max(...(await look()).high) >= 1)) bad('light-snow: the snow never comes back');
+        continue;
+      }
       if (process.env.SAY) console.log(name, `trench ${trench(walked)} and ${trench(ran)} of ${ran.high.length} px, flies ${Math.max(...run.map(one => one.flies))}, over the ends ${Math.max(...run.map(one => one.over)).toFixed(1)}, lift ${run.map(one => one.lift.toFixed(1)).slice(0, 5)}`);
       if (trench(walked) < walked.high.length * .3) bad(`her walk leaves a trench of ${trench(walked)} px in ${walked.high.length} px of snow`); if (Math.max(...ran.high) < 4) bad('nothing is left of the snow beside it');
       if (run.filter(one => one.flies > 3).length < 6) bad('no snow flies when she runs'); if (Math.max(...run.map(one => one.over)) > 14) bad(`she runs ${Math.max(...run.map(one => one.over)).toFixed(0)} px over the end of the button`);
       if (run.some(one => !(one.lift > .5 && one.lift < 8))) bad(`she doesn't stand on the snow: ${run.map(one => one.lift.toFixed(1))} px over the edge`);
       // Warm: all of it slides off, she stays. Cold again: it comes back, and gives way again.
-      const spot = await page.locator('.to-top').boundingBox(), touch = type => page.evaluate(([type, x, y]) => document.querySelector('.to-top').dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y })), [type, spot.x + 20, spot.y + 20]);
       await touch('pointerenter'); await wait(1300); const warm = await look(); if (mean(warm.high) > .3) bad(`on the warm button lie ${mean(warm.high).toFixed(1)} px of snow`); if (warm.lift > .6) bad(`on the warm button she stands ${warm.lift.toFixed(1)} px over its edge`);
       await touch('pointerleave'); await wait(5000); const cold = await look(); if (Math.max(...cold.high) < 4) bad('the snow never comes back'); if (!trench(cold)) bad('the new snow lies under her paws as if she had no weight');
       // Without her it fills her prints.
@@ -524,20 +741,22 @@ async function run(browser, size, what) {
       await wait(1500); const warm = await film('warm', 9000), bliss = lasts(warm, one => one.shut), flat = Math.min(...warm.map(one => one.over)), cold = await film('cold', 5200), up = cold.at(-1).over;
       if (process.env.SAY) console.log(name, `warm: eyes shut for ${bliss.toFixed(0)} ms, lying ${flat.toFixed(0)} px high; cold again: ${up.toFixed(0)} px high`);
       if (bliss < 3000 || flat > 21) bad(`she doesn't enjoy the warmth: her eyes are shut for ${bliss.toFixed(0)} of 9000 ms, and at her lowest she's ${flat.toFixed(0)} px high`); if (up < 22) bad(`she stays lying on the frost, ${up.toFixed(0)} px high`);
-      // What she does there, one after the other: how far it reaches over the button, and where her paws are when she stands.
-      const reach = await page.evaluate(async () => {
+      // What she does there, one after the other: how far it reaches over the button, and where her paws are when she stands. On the light
+      // snow she stands higher than the edge.
+      const fits = acts => page.evaluate(async acts => {
         if (typeof CFPerch === 'undefined') return [];
-        const all = [], rest = ms => new Promise(done => setTimeout(done, ms)), her = document.querySelector('.perch .turn'), button = document.querySelector('.to-top'), tongue = [...document.querySelectorAll('.perch .tongue')], paws = [...document.querySelectorAll('.perch :is([data-j=fnp],[data-j=ffp],[data-j=hnp],[data-j=hfp])')];
-        for (const name of CFPerch.acts) {
+        const lift = () => -parseFloat(getComputedStyle(document.querySelector('.perch')).translate.split(' ')[1] || 0), all = [], rest = ms => new Promise(done => setTimeout(done, ms)), her = document.querySelector('.perch .turn'), button = document.querySelector('.to-top'), tongue = [...document.querySelectorAll('.perch .tongue')], paws = [...document.querySelectorAll('.perch :is([data-j=fnp],[data-j=ffp],[data-j=hnp],[data-j=hfp])')];
+        for (const name of acts || CFPerch.acts) {
           CFPerch.act(name); const one = { name, left: 0, right: 0, up: 0, feet: 99, licks: 0 }, from = performance.now();
-          while (performance.now() - from < 2600) { const a = her.getBoundingClientRect(), b = button.getBoundingClientRect(); one.left = Math.max(one.left, b.left - a.left); one.right = Math.max(one.right, a.right - b.right); one.up = Math.max(one.up, b.top - a.top); one.feet = Math.min(one.feet, Math.abs(Math.max(...paws.map(paw => paw.getBoundingClientRect().bottom)) - b.top)); if (tongue.some(el => el.getBoundingClientRect().width)) one.licks++; await rest(30); }
+          while (performance.now() - from < 2600) { const a = her.getBoundingClientRect(), b = button.getBoundingClientRect(); one.left = Math.max(one.left, b.left - a.left); one.right = Math.max(one.right, a.right - b.right); one.up = Math.max(one.up, b.top - a.top); one.feet = Math.min(one.feet, Math.abs(Math.max(...paws.map(paw => paw.getBoundingClientRect().bottom)) - b.top + lift())); if (tongue.some(el => el.getBoundingClientRect().width)) one.licks++; await rest(30); }
           all.push(one);
         }
         return all;
-      });
+      }, acts), judge = (all, when) => { for (const { name, left, right, up, feet } of all) if (Math.max(left, right) > 14 || up > 52 || feet > 4) bad(`${when}${name}: she reaches ${left.toFixed(0)} px over its left end, ${right.toFixed(0)} over its right end and ${up.toFixed(0)} above it, and her paws are ${feet.toFixed(0)} px off its edge`); };
+      const reach = await fits();
       if (reach.length < 8) bad(`she knows ${reach.length} things to do on the button`);
       if (process.env.SAY) for (const one of reach) console.log(name, one.name, ...['left', 'right', 'up', 'feet'].map(way => `${way} ${one[way].toFixed(1)}`), 'licks', one.licks);
-      for (const { name, left, right, up, feet } of reach) if (Math.max(left, right) > 14 || up > 52 || feet > 4) bad(`${name}: she reaches ${left.toFixed(0)} px over its left end, ${right.toFixed(0)} over its right end and ${up.toFixed(0)} above it, and her paws are ${feet.toFixed(0)} px off its edge`);
+      judge(reach, '');
       if (!reach.find(one => one.name === 'lick')?.licks) bad('she never licks the ice');
       const free = await page.evaluate(() => { const button = document.querySelector('.to-top'), b = button.getBoundingClientRect(), covered = []; for (const [u, v] of [[.1, .3], [.5, .3], [.9, .3], [.5, .6], [.1, .9], [.9, .9]]) if (document.elementFromPoint(b.left + b.width * u, b.top + b.height * v)?.closest('.to-top') !== button) covered.push(`${u} ${v}`); return covered; }); if (free.length) bad(`she lies in the way of the button at ${free}`);
       await go('.ice'); await wanted(false, 'at the rows'); if (!await page.waitForFunction(() => document.querySelector('.stairs .pup')?.checkVisibility(), null, { timeout: 5000 }).then(() => true, () => false)) bad('she is not on the rows');
@@ -550,31 +769,54 @@ async function run(browser, size, what) {
       await wait(600); const was = await page.evaluate(() => document.querySelector('.perch .pup').style.transform); await page.mouse.click(...spot); if (!await page.waitForFunction(was => document.querySelector('.perch .pup').style.transform !== was, was, { timeout: 2000 }).then(() => true, () => false)) bad('a click on her does nothing');
       await click('.to-top'); await page.waitForFunction(() => document.querySelector('#top').classList.contains('here')); await wanted(false, 'back on the first screen');
       await page.goto('about:blank'); await page.goto(address + '?style=simplify&date=07-01'); await wait(2500); await go('footer'); await wait(1500); if (await there()) bad('on the simplified page there is a fox');
+      // What she does only in the light snow and in the water fits there, too.
+      for (const style of ['light-snow', 'wet']) {
+        await page.goto('about:blank'); await page.goto(address + '?style=' + style); if (!await comes('loaded')) bad(`${style}: it never is loaded`); await go('footer'); await wanted(true, `${style}: at the end of the page`); await wait(2500);
+        const own = await page.evaluate(() => Object.keys(CFPup.more?.({}) || {})), all = await fits(own);
+        if (process.env.SAY) for (const one of all) console.log(name, style, one.name, ...['left', 'right', 'up', 'feet'].map(way => `${way} ${one[way].toFixed(1)}`));
+        if (own.length < 4 || all.length !== own.length) bad(`${style}: she has ${own.length} things of her own to do there`);
+        judge(all, `${style}, `);
+      }
     }
-    if (what === 'caps') {
-      await page.goto(address + '?style=snow'); if (!await comes('loaded')) bad('it never is loaded');
+    // snow: what lies on the buttons is called so here, also the water of wet. Each style has its own measure of how much of it is there.
+    if (what === 'caps') for (const [style, least] of [['snow', .06], ['light-snow', .015], ['wet', .012]]) {
+      await page.goto('about:blank'); await page.goto(address + '?style=' + style); if (!await comes('loaded')) bad(`${style}: it never is loaded`);
+      // The light snow is the script of the snow, so the keyboard and the zoom are tried with one of the two.
+      const water = style === 'wet', again = style !== 'light-snow', thing = name => name === 'snow' && water ? 'water' : name, say = text => bad(`${style}: ${text}`);
       const both = ['snow', 'frost'], spot = '.store', next = engine === 'webkit' ? 'Alt+Tab' : 'Tab', away = () => page.mouse.move(width / 2, 4);
-      const wanted = async (there, when, spot = '.store', things = both) => { for (const thing of things) if (!await page.waitForFunction(([lies, spot, thing, there]) => eval(`(${lies})`)(spot)[thing] === there, [String(lies), spot, thing, there], { timeout: 9000 }).then(() => true, () => false)) bad(`${when}: ${there ? 'no ' + thing + ' on' : thing + ' on'} ${spot}`); };
+      const wanted = async (there, when, spot = '.store', things = both) => { for (const one of things) if (!await page.waitForFunction(([lies, spot, one, there, least]) => eval(`(${lies})`)(spot, least)[one] === there, [String(lies), spot, one, there, least], { timeout: 9000 }).then(() => true, () => false)) say(`${when}: ${there ? 'no ' + thing(one) + ' on' : thing(one) + ' on'} ${spot}`); };
+      // A warm button isn't only less wet, it gets dry: no bead and no puddle is left on it.
+      const dry = async (when, spot = '.store') => { if (water && !await page.waitForFunction(([lies, spot]) => eval(`(${lies})`)(spot).ink === 0, [String(lies), spot], { timeout: 9000 }).then(() => true, () => false)) say(`${when}: ${spot} doesn't get dry`); };
       // Longer than both need to come back.
-      const stays = async when => { await wait(5500); const now = await page.evaluate(lies, spot); for (const thing of both) if (now[thing]) bad(`${when}: ${thing} comes back on ${spot}`); };
-      const free = async when => { const words = await page.evaluate(buried); if (words.length) bad(`${when}: snow lies on the words ${words}`); };
+      const stays = async when => { await wait(5500); const now = await page.evaluate(([lies, spot, least]) => eval(`(${lies})`)(spot, least), [String(lies), spot, least]); for (const one of both) if (now[one]) say(`${when}: ${thing(one)} comes back on ${spot}`); };
+      // Snow lies on a button, and never on a word. Water runs down behind the words.
+      const free = async when => {
+        if (!water) { const words = await page.evaluate(buried); if (words.length) say(`${when}: snow lies on the words ${words}`); }
+        else { const front = await page.evaluate(() => [...document.querySelectorAll('canvas.cap')].filter(canvas => canvas.offsetWidth && !(+getComputedStyle(canvas).zIndex < 0)).length); if (front) say(`${when}: the water of ${front} buttons is in front of their words`); }
+        // Its canvas reaches past the button, and never takes a click from what is there.
+        const caught = await page.evaluate(() => [...document.querySelectorAll('canvas.cap')].filter(canvas => { const box = canvas.getBoundingClientRect(); return box.width && [[.02, .5], [.02, .9], [.5, .95], [.98, .9], [.98, .5], [.5, .5]].some(([u, v]) => document.elementFromPoint(box.left + box.width * u, box.top + box.height * v) === canvas); }).map(canvas => canvas.parentElement.textContent.trim().slice(0, 24)));
+        if (caught.length) say(`${when}: the canvas takes the click beside ${caught}`);
+      };
       await wanted(true, 'at rest'); await wait(2500); await free('on the first screen');
-      if (phone) { await page.tap(spot); await wanted(false, 'under a finger'); await wanted(true, 'after the finger'); }
+      // A tap is short. The frost is looked at first: it's gone at once and soon back.
+      if (phone) { await page.tap(spot); await wanted(false, 'under a finger', spot, ['frost', 'snow']); await dry('under a finger'); await wanted(true, 'after the finger'); }
       else {
-        await page.hover(spot); await wanted(false, 'under the pointer'); await stays('under the resting pointer'); await away(); await wanted(true, 'after the pointer');
+        await page.hover(spot); await wanted(false, 'under the pointer'); await dry('under the pointer'); if (again) await stays('under the resting pointer'); await away(); await wanted(true, 'after the pointer');
         // With the keyboard: the focus keeps the button clear, also when the pointer comes by, and the pointer does so when the focus goes.
-        for (let i = 0; i < 20 && !await page.evaluate(spot => document.activeElement.matches(spot), spot); i++) await page.keyboard.press(next);
-        await wanted(false, 'with the focus'); await page.hover(spot); await wait(300); await away(); await stays('with the focus, after the pointer came by');
-        await page.hover(spot); await page.keyboard.press(next); await stays('under the pointer, after the focus went'); await away(); await wanted(true, 'after both');
+        if (again) {
+          for (let i = 0; i < 20 && !await page.evaluate(spot => document.activeElement.matches(spot), spot); i++) await page.keyboard.press(next);
+          await wanted(false, 'with the focus'); await page.hover(spot); await wait(300); await away(); await stays('with the focus, after the pointer came by');
+          await page.hover(spot); await page.keyboard.press(next); await stays('under the pointer, after the focus went'); await away(); await wanted(true, 'after both');
+        }
       }
       const tab = '.show [role=tab]', chosen = tab + '[aria-selected=true]'; await page.evaluate(spot => document.querySelector(spot).scrollIntoView({ block: 'center', behavior: 'instant' }), chosen); await wait(5000); await free('at the choices');
       const [first, second] = await page.evaluate(tab => { const all = [...document.querySelectorAll(tab)].filter(el => el.offsetWidth), at = all.findIndex(el => el.getAttribute('aria-selected') === 'true'); all[at].id ||= 'was-chosen'; all[at + 1].id ||= 'is-next'; return ['#' + all[at].id, '#' + all[at + 1].id]; }, tab);
-      await wanted(false, 'chosen', first); await wanted(true, 'not chosen', second); await click(second); await wanted(false, 'now chosen', second);
+      await wanted(false, 'chosen', first); await dry('chosen', first); await wanted(true, 'not chosen', second); await click(second); await wanted(false, 'now chosen', second); await dry('now chosen', second);
       if (!phone) await away(); await page.evaluate(spot => document.querySelector(spot).scrollIntoView({ block: 'center', behavior: 'instant' }), first); await wanted(true, 'no longer chosen', first);
       // A browser that zooms gets narrower and has more points for each one of the page.
-      if (engine === 'chromium' && !phone) {
+      if (engine === 'chromium' && !phone && again) {
         const zoom = await context.newCDPSession(page); await zoom.send('Emulation.setDeviceMetricsOverride', { width: Math.round(width / 1.2), height: Math.round(height / 1.2), deviceScaleFactor: 1.2, mobile: false }); await wait(900);
-        const blurred = await page.evaluate(() => [...document.querySelectorAll('canvas.cap')].filter(canvas => canvas.style.width && canvas.offsetWidth && canvas.width / canvas.offsetWidth < 1.18).map(canvas => `${canvas.parentElement.textContent.trim()} (${canvas.width} for ${canvas.offsetWidth})`)); if (blurred.length) bad(`after a zoom the snow is blurred on ${blurred}`);
+        const blurred = await page.evaluate(() => [...document.querySelectorAll('canvas.cap')].filter(canvas => canvas.style.width && canvas.offsetWidth && canvas.width / canvas.offsetWidth < 1.18).map(canvas => `${canvas.parentElement.textContent.trim()} (${canvas.width} for ${canvas.offsetWidth})`)); if (blurred.length) say(`after a zoom what lies on the buttons is blurred on ${blurred}`); await zoom.send('Emulation.clearDeviceMetricsOverride'); await zoom.detach();
       }
     }
     if (errors.length) bad('error ' + errors[0]);
