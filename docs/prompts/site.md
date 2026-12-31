@@ -23,11 +23,11 @@ Fill in the brackets. The rules of the guides apply to each of these and aren't 
 
 ## A correction
 
-> Change [what] on [page and place], because [the owner's words]. Find the place in the table "Change something" of website/README.md or "Where to change what" of site-style.md, and do what the row says about the rest. Keep the look and everything around it. When the same fact stands in another place (the tutorial, the answers, the description of the opening, the film), change it there too or say that it's still open. Run site.py check website/page and node website/tools/test.cjs, look at the place at 1440 and 390 px, and with the keyboard when it can be used.
+> Change [what] on [page and place], because [the owner's words]. Find the place in the table "Change something" of website/README.md or "Where to change what" of site-style.md, and do what the row says about the rest. Keep the look and everything around it. When the same fact stands in another place (the tutorial, the answers, the description of the opening, the film), change it there too or say that it's still open. Change its still picture and slides with it, because a slow line shows those first. Run site.py check website/page and node website/tools/test.cjs, look at the place at 1440 and 390 px, there also with ?simple in the address, and with the keyboard when it can be used.
 
 ## A new scene of the tour
 
-> Add the scene [id, name, head] after [scene]. The visitor should think [one sentence]. In the window: [the steps, as the app does them]. Look at the real pictures [names] and draw the window after them. It ends in a complete picture, each change rests for at least 1.2 s, and the text fits beside the window at 1280 px and below it on a phone. Update the line of scenes, the still picture for people without motion, and the total time. Run website/tools/fit.cjs for the sizes in site-style.md. Test scrolling, a click on the name, both arrow keys, Space, a reload in the middle and a link straight to the scene.
+> Add the scene [id, name, head] after [scene]. The visitor should think [one sentence]. In the window: [the steps, as the app does them]. Look at the real pictures [names] and draw the window after them. It ends in a complete picture, each change rests for at least 1.2 s, and the text fits beside the window at 1280 px and below it on a phone. Update the line of scenes, the still picture for people without motion, its small copy (tools/stills.sh), the slides for a slow line (SLIDES in take.js), and the total time. Run website/tools/fit.cjs for the sizes in site-style.md. Test scrolling, a click on the name, both arrow keys, Space, a reload in the middle and a link straight to the scene.
 
 ## A section below the tour
 
@@ -59,7 +59,7 @@ Fill in the brackets. The rules of the guides apply to each of these and aren't 
 
 ## Review
 
-> Review [folder] at [address or pictures]. You didn't build it. First look at the first view for five seconds and write down what the app does and why you'd want it, before you read anything else. Then check truth, style, access and the sizes in site-style.md. Return a verdict for each: ACCEPT or HOLD, with the place, the effect on a visitor and the smallest fix. Name the strongest and the weakest part. Don't edit.
+> Review [folder] at [address or pictures]. You didn't build it. First look at the first view for five seconds and write down what the app does and why you'd want it, before you read anything else. Then check truth, style, access, the sizes in site-style.md, and if a slow line shows the same page (?simple, swap.cjs). Return a verdict for each: ACCEPT or HOLD, with the place, the effect on a visitor and the smallest fix. Name the strongest and the weakest part. Don't edit.
 
 ## Handoff
 
@@ -69,6 +69,7 @@ Files and pictures
 Statements about the app with their source
 Tested: sizes, keyboard, reduced motion, without scripts, browsers
 Results of site.py check, test.cjs, visit.cjs and play.cjs
+A slow line: do the still pictures and slides show the same as the page?
 The films: do they still show the same as the webpage?
 Pictures looked at, and what was fixed after them
 Not tested, not perfect, still open

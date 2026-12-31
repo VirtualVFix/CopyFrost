@@ -79,6 +79,23 @@ A rule for all scenes, such as `.moves .scene>.say`, hits the first screen too. 
 
 So something heavy that's new belongs in step 5 or 6: a script as `<script type="text/plain" data-for="GROUP" data-src="...">`, a picture with `data-src`. Then run `node tools/slow.cjs` and `node tools/swap.cjs` in `website/`. Wanted with `fast3g` (1.6 Mbit/s): words within 1 s, the film within 4 s, no stops. With `slow3g` (400 kbit/s): words within 2 s, slides, no stops. With `mid` (750 kbit/s): no stops. Look at the page with the lines of Chrome's developer tools, too: there `3G` is 400 kbit/s, and every file waits 2 seconds. `slow.cjs` has short waits, and they hid a fault once. After a new export of the opening, `node film/tools/weight.cjs shared/video/opening*.mp4` writes the new `data-weight`, and `node tools/test.cjs` fails until it's in the page.
 
+## The page on a slow line follows the page
+There's no second page for slow lines. It's the same page with the same scenes, words, order and seconds, only with pictures where something doesn't move yet. (Owner, 2026-12-30 and 2026-12-31.) So a change of the page isn't done until its slow side shows the same:
+
+| When this changes | Change this with it | What finds it |
+|---|---|---|
+| The picture of a scene, or of a step in **Customize** | Its `<figure class="still">` in `index.html`, then `bash tools/stills.sh` for the small copies | `test.cjs` |
+| What the window shows in a scene, or when (`TIME`, `state()`) | `SLIDES` in `take.js`: one slide for each thing the visitor should see, the last one is the end of the scene | `test.cjs` for the end and the order. Look at the scene with `?simple` for the rest. |
+| A new scene, or another order | A still picture, its small copy, its slides, and the number `--i` | `test.cjs`, then `swap.cjs` |
+| The size or place of the window or the words | `--s`, `--edge` and `--beside` in `take.css`, which the still pictures use | `swap.cjs`, cases `top` and `middle` |
+| The opening | Its poster and slides (`slides.sh`), `data-at`, `data-weight`, for the wide and the upright cut | `test.cjs` for the weights. Look at the slides yourself. |
+| A picture below the first view | `loading="lazy"`, `width` and `height`. A large one that a script shows gets `data-src`. | `test.cjs` |
+| Something heavy that adds to the page | A group with `data-for`, loaded with `part()` in `load()`, so that it waits for the opening | `test.cjs`, then `slow.cjs` |
+| A new button with frost | Nothing, `CFFrost` finds out when it's seen | `swap.cjs`, case `frost` |
+| What loads when | The steps above, and the first lines of `load()` | `swap.cjs`, all cases, then `slow.cjs` |
+
+Then look at it as a visitor on a train does: the page with `?simple` beside the page without it, at 1440 and 390 px. In Chrome's developer tools choose `3G` and `Slow 4G`, go into the tour, wait, and go back up. **Disable cache** makes the browser fetch some pictures twice, so with it the page is slower than for a visitor.
+
 ## Words
 Plain, short, from the visitor's side. No counts that change with the next version: "and more in the tutorial", not "All 34". (Owner, 2026-12-28.) Names as they are in the app. A feature is a moment: "Fix it before you paste it." No dashes as punctuation, no arrows after links, no jokes about ice in every line. The rules for claims are in [the site guide](site.md).
 

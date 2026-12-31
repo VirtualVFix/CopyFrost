@@ -99,6 +99,17 @@ test('the slides end where their scene ends, and the page knows the place of eac
   assert.deepEqual([...html.matchAll(/<section class="scene[^"]*" id="(\w+)" style="--i:(\d+)"/g)].map(([, id, i]) => `${id} ${i}`), IDS.slice(1).map((id, i) => `${id} ${i + 1}`).join().split(','));
   for (const [, name] of html.matchAll(/data-small="img\/still\/([^"]+)"/g)) assert.ok(existsSync(path.join(__dirname, '../page/img/still', name)), name);
 });
+// A slow line gets the first view first. What stands below it or adds to the page waits.
+test('nothing below the first view loads with it', () => {
+  const html = read('page/index.html'), FIRST = ['img/icon.webp', '../shared/video/opening-poster.webp', 'img/aurora.svg'], groups = new Set([...html.matchAll(/data-for="(\w+)"/g)].map(([, group]) => group));
+  for (const [tag, src] of html.matchAll(/<img\b[^>]*?\ssrc="([^"]+)"[^>]*>/g)) assert.ok(FIRST.includes(src) || /loading="lazy"/.test(tag) && /width="\d+" height="\d+"/.test(tag), `${src} needs loading="lazy", width and height`);
+  for (const [tag, src] of html.matchAll(/<script\b[^>]*?\ssrc="([^"]+)"[^>]*>/g)) assert.match(tag, /\sdefer\b/, src);
+  for (const [tag] of html.matchAll(/<video\b[^>]*>/g)) assert.match(tag, /preload="none"/);
+  for (const group of groups) assert.ok(read('page/take.js').includes(`part('${group}'`), `the scripts of ${group} don't wait for the opening: load them with part() in take.js`);
+});
+test('each scene has a still picture for a slow line', () => {
+  for (const [, id, inside] of read('page/index.html').matchAll(/<section class="scene[^"]*" id="(\w+)"[^>]*>([\s\S]*?)<\/section>/g)) if (id !== 'top') assert.match(inside, /<figure class="still[\s\S]*<img src="[^"]+" data-small="img\/still\/[^"]+"[^>]* alt="[^"]{20,}"/, id);
+});
 test('the small pictures for a slow line are made of those in the page', () => {
   const { execFileSync } = require('node:child_process'), { mkdtempSync, readdirSync, rmSync } = require('node:fs'), out = mkdtempSync(path.join(require('node:os').tmpdir(), 'stills-')), now = path.join(__dirname, '../page/img/still');
   try {
