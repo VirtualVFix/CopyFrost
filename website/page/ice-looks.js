@@ -1,8 +1,8 @@
 // Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Ice for the line of the tour and for the rows of "How long a copy stays on ice". It's the glass of the buttons: their dark blue and
-// one thin edge of light. Their frost stays on the buttons. KINDS says what is in the ice. How old a block is says how much of it is
-// left: a young one has nearly melted, and after a hundred years it's hard, straight and in layers.
+// one thin edge of light. Their frost stays on the buttons. How old a block is says how much of it is left: a young one has nearly
+// melted, it's wet and full of cracks, and after a hundred years it's hard, straight and in layers.
 const CFLooks = (() => {
   const { clamp, rnd, wave } = CFSnow, FAR = 5.6, NEAR = 6.5, TAU = 7;
   /* A block: x0, x1: its ends. y: the ground she stands on. down: how far its front reaches below that. words: where words stand on it.
@@ -32,30 +32,24 @@ const CFLooks = (() => {
   };
 
   // Cracks run from the lip into the ice, and over the upper side. a: how clear they are.
-  function crack(c, r, x, at, angle, long, n, wide, a) {
+  function crack(c, r, x, at, angle, long, n, wide, a, splits = .5) {
     const points = [[x, at]];
-    for (let k = 1; k <= 4; k++) { angle += (r(n + k * .37) - .5) * .75; x += Math.cos(angle) * long / 4; at += Math.sin(angle) * long / 4; points.push([x, at]); if (wide > .4 && r(n + k * .71) > .5) crack(c, r, x, at, angle + (r(n + k) > .5 ? .75 : -.75), long * .45, n + k * 3.3, wide * .38, a * .8); }
+    for (let k = 1; k <= 4; k++) { angle += (r(n + k * .37) - .5) * .75; x += Math.cos(angle) * long / 4; at += Math.sin(angle) * long / 4; points.push([x, at]); if (wide > .4 && r(n + k * .71) > splits) crack(c, r, x, at, angle + (r(n + k) > .5 ? .75 : -.75), long * .45, n + k * 3.3, wide * .38, a * .8); }
     c.globalAlpha = a; line(c, points, '#e6f1ff', wide); c.globalAlpha = 1; return points;
   }
-  const cracks = a => (c, { r, x0, e, edge, low, up, lip, free, big }) => {
-    for (let x = x0 + 16 + r(61) * 22, i = 0; x < e - 12; x += 30 + r(++i + 62) * (big ? 62 : 46)) {
+  // Warm ice breaks: what has nearly melted is full of cracks, and they split again and again. The older a block, the fewer it has, and the fainter
+  // they are. After a hundred years they have healed.
+  const cracks = (c, { r, x0, e, edge, low, up, lip, free, big }, melted, old) => {
+    const warm = melted ** .7, a = .34 + warm * .4 - old * .12, apart = (big ? 1 : .8) * (1 - warm * .62 + old * 1.9);
+    for (let x = x0 + (16 + r(61) * 22) * Math.min(1, apart), i = 0; x < e - 9; x += (30 + r(++i + 62) * 62) * apart) {
       // Most of them lean, and a long one crosses the row from its lip to its foot. It's a plane inside the ice, so one side of it mirrors the light.
-      const long = (low - edge) * (.75 + r(i + 63) * 1.5), way = 1.57 + (r(i + 64) > .5 ? 1 : -1) * (.12 + clamp(long / (low - edge) - 1) * .75), much = a * (free(x, 12) && free(x + Math.cos(way) * long, 12) ? 1 : .14);
-      const points = crack(c, r, x, lip(x), way, long, i * 7.7 + 65, .55 + a * .55, much), [tx, ty] = points.at(-1), to = (r(i + 66) - .5) * 46, g = c.createLinearGradient(x, 0, x + to, 0);
+      const long = (low - edge) * (.75 + r(i + 63) * 1.5), way = 1.57 + (r(i + 64) > .5 ? 1 : -1) * (.12 + clamp(long / (low - edge) - 1) * .75), much = a * (free(x, 12) && free(x + Math.cos(way) * long, 12) ? 1 : .14 + warm * .22);
+      const points = crack(c, r, x, lip(x), way, long, i * 7.7 + 65, .55 + a * .55, much, .5 - warm * .34), [tx, ty] = points.at(-1), to = (r(i + 66) - .5) * 46, g = c.createLinearGradient(x, 0, x + to, 0);
       g.addColorStop(0, light(much * .36)); g.addColorStop(.35, light(much * .13)); g.addColorStop(1, light(0)); path(c, points); c.quadraticCurveTo(tx + to * .9, ty - 2, x + to, lip(x) + 1); c.closePath(); c.fillStyle = g; c.fill();
       // Where she walks they're thin, so they don't look like steps.
-      const w = (r(i + 69) - .5) * 26, y0 = lip(x), y1 = up(x + w); c.globalAlpha = .3 + a * .3; line(c, [[x, y0], [x + w * .3, y0 + (y1 - y0) * .4], [x + w * .5 + 3, y0 + (y1 - y0) * .55], [x + w, y1]], light(a), .6); c.globalAlpha = 1;
+      const w = (r(i + 69) - .5) * 26, y0 = lip(x), y1 = up(x + w), high = y1 - y0, fork = [x + w * .5 + 3, y0 + high * .55]; c.globalAlpha = .3 + a * .3 + warm * .3; line(c, [[x, y0], [x + w * .3, y0 + high * .4], fork, [x + w, y1]], light(a), .6 + warm * .35);
+      if (r(i + 70) < warm) { const to = (r(i + 71) > .5 ? 1 : -1) * (9 + r(i + 72) * 9); line(c, [fork, [fork[0] + to * .5, y0 + high * .62], [fork[0] + to, y0 + high * (r(i + 73) > .5 ? .98 : .3)]], light(a), .6); } c.globalAlpha = 1;
     }
-  };
-
-  // Air that froze on its way up: flat bubbles one above the other, as in a lake in winter, and small round ones between them.
-  const bubbles = many => (c, { r, x0, e, edge, low, free, big }) => {
-    const high = low - edge;
-    for (let x = x0 + 12 + r(71) * 14, i = 0; x < e - 10; x += (big ? 11 : 16) / many * (.5 + r(++i + 72) * 1.6)) {
-      const clean = free(x, 9), wide = (big ? 2.2 : 1.6) + r(i + 73) ** 2 * (big ? 5 : 3), from = low - 3 - r(i + 74) * high * .35; if (!clean) continue;
-      for (let k = 0, at = from; k < 6 && at > edge + 2.5 + r(i + 75) * high * .5; k++) { const w = wide * (1 - k * .13) * (.75 + r(i + k * .3) * .4), h = Math.max(.6, w * .3); c.fillStyle = light(.13 + r(i + k * .7) * .2); dot(c, x + (r(i + k * .9) - .5) * 1.6, at, w, h); c.strokeStyle = light(.62); c.lineWidth = .55; c.beginPath(); c.ellipse(x + (r(i + k * .9) - .5) * 1.6, at, w, h, 0, 3.3, 6.1); c.stroke(); at -= h * 2 + 1.1 + r(i + k * .5) * 1.8; }
-    }
-    for (let i = 0; i < (e - x0) / (big ? 5 : 9) * many; i++) { const x = x0 + 8 + r(i + .11) * (e - x0 - 16), s = .4 + r(i + .59) ** 3 * 1.5, y = edge + 3 + r(i + .37) * (high - 6); if (!free(x, 4)) continue; c.fillStyle = light(.2); dot(c, x, y, s); c.strokeStyle = light(.6); c.lineWidth = .4; c.beginPath(); c.arc(x, y, s, 3, 6); c.stroke(); }
   };
 
   // The night behind it: broad slanted lights, as on the ground of the page
@@ -79,18 +73,8 @@ const CFLooks = (() => {
     levels.forEach((points, k) => { for (let i = 0; i < points.length - 1;) { const long = 14 + Math.round(r(i + k * 31 + 131) * 30), part = points.slice(i, i + long + 1), [from] = part[0], [to] = part.at(-1), g = c.createLinearGradient(from, 0, to, 0), a = (.12 + r(i + k * 17 + 133) * .26) * (free((from + to) / 2, (to - from) / 2) ? 1 : .3); g.addColorStop(0, light(0)); g.addColorStop(.5, light(a)); g.addColorStop(1, light(0)); line(c, part, g, .5 + r(i + k + 134) * .7); i += Math.ceil(long * .6); } });
   };
 
-  // in: what is in the ice. wet: how much water a block in the middle has, more than its age gives it.
-  const KINDS = {
-    clear: { in: [mirror] },
-    fine: { in: [mirror, cracks(.34)] },
-    lake: { in: [mirror, cracks(.95)] },
-    bubbles: { in: [mirror, bubbles(1)] },
-    pond: { in: [mirror, cracks(.34), bubbles(.7)] },
-    wet: { in: [mirror], wet: .8 },
-  };
-
-  function draw(name, c, block) {
-    const how = KINDS[name], { x0, x1, y, down, open, wet, age = .5, words = [] } = block, at = x0 * 1.7 + y * 3.1, r = i => rnd(i + at), big = down > 20, melted = clamp(1 - age * 2), old = clamp(age * 2 - 1);
+  function draw(c, block) {
+    const { x0, x1, y, down, open, wet, age = .5, words = [] } = block, at = x0 * 1.7 + y * 3.1, r = i => rnd(i + at), big = down > 20, melted = clamp(1 - age * 2), old = clamp(age * 2 - 1);
     const sway = 1 + melted * 1.1 - old * .75, round = 1 + melted * .9 - old * .5, long = big ? 5 + melted * 10 - old * 5 : down < 10 ? 1.6 : 4, gap = big ? 58 - melted * 38 + old * 40 : 46;
     const low = y + down - (big ? 1.5 : 2.6), e = open ? x1 + 12 : x1, edge = y + NEAR, free = (x, room = 5) => words.every(([a, b]) => x < a - room || x > b + room);
     const soft = (x, a, b) => { const from = clamp((x - x0) / a), to = clamp((e - x) / b); return 2 - Math.sqrt(1 - (1 - from) ** 2) - Math.sqrt(1 - (1 - to) ** 2); }, p = (7 + r(1) * 7) * round, q = (6 + r(2) * 9) * round;
@@ -101,8 +85,8 @@ const CFLooks = (() => {
     c.save(); path(c, whole); c.closePath(); c.clip();
     area(c, [...ledge, ...bottom.slice().reverse()], across(c, edge, low + 5, tones(FACE))); area(c, [...back, ...ledge.slice().reverse()], across(c, y - FAR, edge, tones(TOP)));
     if (old && big) layers(c, it, old);
-    for (const part of how.in) part(c, it);
-    const drops = Math.max(melted, (how.wet || 0) * (1 - old)); if (drops) water(c, it, drops);
+    mirror(c, it); cracks(c, it, melted, old);
+    if (melted) water(c, it, melted);
     // One thin edge of light, like the border of the buttons, and a soft one around it
     for (const [wide, a] of [[3, .12], [1, .62]]) line(c, ledge, light(a), wide); line(c, ledge.map(([x, at]) => [x, at + 1.8]), 'rgb(2 12 40/.3)', 1.6);
     for (const [wide, a] of [[5, .12], [1.8, .6]]) line(c, whole.concat([whole[0]]), light(a), wide);
@@ -110,5 +94,5 @@ const CFLooks = (() => {
     // The drop at the end of a long icicle
     c.fillStyle = light(.85); if (long > 2) bottom.forEach(([x, at], i) => { if (i > 2 && at > low + (big ? 5.4 : 3.4) && at >= bottom[i - 1][1] && at > (bottom[i + 1]?.[1] ?? 0)) { dot(c, x, at - 1.2, 1); if (wet) dot(c, x, at + 4.6, 1.05, 1.5); } });
   }
-  return { has: name => Object.hasOwn(KINDS, name), draw };
+  return { has: line => line === 'fine', draw };
 })();

@@ -150,7 +150,7 @@ const CFTrail = (way, kind = 'snow') => {
     });
     else if (ice) {
       // The ice she hasn't been on is darker. On a phone the dots of the scenes stand below it.
-      [ground, fresh] = [0, look ? .3 : .42].map(dark => sheet(W, H, sharp, c => { const down = w > 520 ? 13.4 : 9.4; if (look) CFLooks.draw(kind, c, { x0: 8, x1: W - 11, y: UP, down }); else ice.slab(c, 8, W - 11, UP, { front: true, down }); c.globalCompositeOperation = 'source-atop'; c.fillStyle = `rgb(4 18 56/${dark})`; c.fillRect(0, 0, W, H); }));
+      [ground, fresh] = [0, look ? .3 : .42].map(dark => sheet(W, H, sharp, c => { const down = w > 520 ? 13.4 : 9.4; if (look) CFLooks.draw(c, { x0: 8, x1: W - 11, y: UP, down }); else ice.slab(c, 8, W - 11, UP, { front: true, down }); c.globalCompositeOperation = 'source-atop'; c.fillStyle = `rgb(4 18 56/${dark})`; c.fillRect(0, 0, W, H); }));
       sheen = sheet(W + 120, 12, sharp, c => ice.sheen(c, 0, W + 120, 0)); lamp = ice.lamps(1, sharp); marks ||= ice.marks(() => [-10, w + 7]);
     } else [ground, fresh] = [['#f4f9ff', '#d3e4fa', '128 164 220'], ['#a9c4ee', '#6f93cf', '64 98 168']].map(([light, mid, low]) => sheet(W, H, sharp, c => {
       const top = x => UP - 4.6 - wave(x / 21) * 2.6 - wave(x / 5.3) * .8, end = 1 / W;

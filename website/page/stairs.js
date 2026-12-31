@@ -40,7 +40,7 @@
   function make() {
     const c = bed?.getContext('2d'); if (!c) return;
     c.setTransform(sharp, 0, 0, sharp, 0, 0); c.clearRect(0, 0, bed.width, bed.height); c.translate(LEFT, UP);
-    rows.forEach((r, i) => CFLooks.draw(line, c, { ...r, age: i / (rows.length - 1), words: r.words.map(word => [word.offsetLeft, word.offsetLeft + word.offsetWidth]) }));
+    rows.forEach((r, i) => CFLooks.draw(c, { ...r, age: i / (rows.length - 1), words: r.words.map(word => [word.offsetLeft, word.offsetLeft + word.offsetWidth]) }));
   }
   function draw() {
     const W = canvas.width / sharp, H = canvas.height / sharp;
