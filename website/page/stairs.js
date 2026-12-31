@@ -7,7 +7,7 @@
 // looks down over the edge and hops to the next one.
 {
   const { clamp, rnd, wave, sheet, print, grain } = CFSnow, list = document.querySelector('.ice'), calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const asked = new URLSearchParams(location.search), ice = asked.get('line') === 'ice' ? CFIce : null, slid = ice?.marks();
+  const asked = new URLSearchParams(location.search), ice = asked.get('line') === 'ice' ? CFIce : null, slid = ice?.marks(() => [rows[row].x0, rows[row].x1]);
   const UP = 16, DOWN = 8, LEFT = 8, SIZE = 1, STEP = 8.8 * SIZE; // the canvas reaches so far over the list, under it and past its left edge
   const KEEP = 20, STAMINA = 12; // so many prints stay (her first walk down leaves that many), and so many seconds she goes after the pointer
   const way = Object.assign(document.createElement('i'), { className: 'stairs' }), canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
@@ -121,8 +121,8 @@
     came = true; pup.show(true); const last = rows.length - 1, at = i => rows[i].hi - (rows[i].hi - rows[i - 1].hi) * .45;
     if (calm.matches) { row = last; zone(); return pup.place(at(last), rows[last].y); }
     if (ice) {
-      // She comes flying in on the shortest block.
-      row = 0; zone(); pup.place(rows[0].x0 - 16, rows[0].y - 20); pup.leap(rows[0].x0 + 92, rows[0].y, 13);
+      // She jumps up on the shortest block from the left, low enough to stay below the title.
+      row = 0; zone(); pup.place(rows[0].x0 - 30, rows[0].y + 12); pup.leap(rows[0].x0 + 92, rows[0].y, 6);
       plan = [{ to: 2, x: at(2), act: 'mirror' }, { to: last, x: at(last), act: 'greet' }]; return;
     }
     row = 0; zone(); pup.place((rows[0].lo + rows[0].hi) / 2, rows[0].y, true); pup.act('shake');

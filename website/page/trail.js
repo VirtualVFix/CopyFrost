@@ -72,20 +72,22 @@ const CFIce = (() => {
     };
   };
 
-  /* What her paws leave where they slide: two thin scratches of light, and the dust of the ice. */
-  const marks = () => {
+  /* What her paws leave where they slide: two thin scratches of light, and the dust of the ice. ends: where the ice begins and
+     where it's over. Beside it there are no scratches, and the dust falls past it. */
+  const marks = ends => {
     let lines = [], dust = [];
     return {
       get any() { return lines[0] || dust[0]; },
       slide(a, b, y, hard) {
+        [a, b] = [a, b].map(x => clamp(x, ...ends())); if (a === b) return;
         const last = lines.at(-1);
         if (last && last.b === a && Math.abs(b - last.a) < 5 && last.t < .04) { last.b = b; last.hard = Math.max(last.hard, hard); } else lines.push({ a, b, y, hard, t: 0 });
       },
       // v: the dust flies on with her.
-      spray(x, y, v, many) { for (many += Math.random(); many >= 1 && dust.length < 70; many--) dust.push({ x, y, floor: y + 3 * Math.random(), vx: v * (.35 + Math.random() * .75) + Math.random() * 40 - 20, vy: -24 - Math.random() * 74, r: .9 + Math.random() * 1.4, t: .35 + Math.random() * .45 }); },
+      spray(x, y, v, many) { for (many += Math.random(); many >= 1 && dust.length < 70; many--) dust.push({ x, y, ice: ends(), floor: y + 3 * Math.random(), vx: v * (.35 + Math.random() * .75) + Math.random() * 40 - 20, vy: -24 - Math.random() * 74, r: .9 + Math.random() * 1.4, t: .35 + Math.random() * .45 }); },
       tick(dt) {
         lines = lines.filter(l => (l.t += dt / 2.6) < 1);
-        dust = dust.filter(d => { d.vy += 330 * dt; d.x += d.vx * dt; d.y += d.vy * dt; if (d.y > d.floor) { d.y = d.floor; d.vy *= -.3; d.vx *= .5; } return (d.t -= dt) > 0; });
+        dust = dust.filter(d => { d.vy += 330 * dt; d.x += d.vx * dt; d.y += d.vy * dt; if (d.y > d.floor && d.x > d.ice[0] && d.x < d.ice[1]) { d.y = d.floor; d.vy *= -.3; d.vx *= .5; } return (d.t -= dt) > 0; });
       },
       draw(c) {
         const bar = (tone, a, { a: from, b: to, y }, high) => { c.fillStyle = tone; c.globalAlpha = a; for (const at of [.8, 5]) c.fillRect(Math.min(from, to), y + at - high / 2, Math.abs(to - from), high); };
@@ -137,7 +139,7 @@ const CFTrail = (way, kind = 'snow') => {
     else if (ice) {
       // The ice she hasn't been on is darker. On a phone the dots of the scenes stand below it.
       [ground, fresh] = [0, .42].map(dark => sheet(W, H, sharp, c => { ice.slab(c, 8, W - 11, UP, { front: true, down: w > 520 ? 13.4 : 9.4 }); c.globalCompositeOperation = 'source-atop'; c.fillStyle = `rgb(4 18 56/${dark})`; c.fillRect(0, 0, W, H); }));
-      sheen = sheet(W + 120, 12, sharp, c => ice.sheen(c, 0, W + 120, 0)); lamp = ice.lamps(size, sharp); marks ||= ice.marks();
+      sheen = sheet(W + 120, 12, sharp, c => ice.sheen(c, 0, W + 120, 0)); lamp = ice.lamps(size, sharp); marks ||= ice.marks(() => [-10, w + 7]);
     } else [ground, fresh] = [['#f4f9ff', '#d3e4fa', '128 164 220'], ['#a9c4ee', '#6f93cf', '64 98 168']].map(([light, mid, low]) => sheet(W, H, sharp, c => {
       const top = x => UP - 4.6 - wave(x / 21) * 2.6 - wave(x / 5.3) * .8, end = 1 / W;
       c.beginPath(); c.moveTo(0, H); for (let x = 0; x <= W; x += 1.5) c.lineTo(x, top(x)); c.lineTo(W, H); c.closePath();
