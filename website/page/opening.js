@@ -24,7 +24,8 @@ window.CFOpening = () => {
   // kept: the second its film has reached.
   let at = 0, stood = 0, video = null, next = -1, past = [0], starts = 0, kept = 0;
   // plain: this browser doesn't play a film from memory, so it gets the address of the file.
-  let loading = null, slow = false, plain = location.protocol === 'file:', fails = 0, rest = 0;
+  // heard: when the last piece of a film or a picture came.
+  let loading = null, slow = false, plain = location.protocol === 'file:', fails = 0, rest = 0, heard = 0;
 
   // How fast the line was for what the page has loaded already. A file from the cache says nothing, but some browsers know the line.
   function speed() {
@@ -37,8 +38,8 @@ window.CFOpening = () => {
   }
 
   const film = ({ films }) => upright.matches ? films.tall : films.large || films.small;
-  // gone: the part has nothing to show, because its film isn't here and its picture was lost a moment ago.
-  const state = () => { const now = performance.now(); return parts.map(part => ({ here: !!film(part), gone: !film(part) && now < part.gone, rests: now < part.rest, played: part.played, posed: part.posed })); };
+  // gone: the part has nothing to show, because its film isn't here and its picture was lost a moment ago, or isn't here yet (`only`).
+  const state = only => { const now = performance.now(); return parts.map(part => ({ here: !!film(part), gone: !film(part) && (only ? !part.still.dataset.here : now < part.gone), rests: now < part.rest, played: part.played, posed: part.posed })); };
   const later = (first, times, most = RETRY) => performance.now() + 1000 * Math.min(most, first * 2 ** times);
   const ago = time => (performance.now() - time) / 1000;
   // The motion needs the line while the film that comes next isn't here. Then the rest of the page has its turn, one part of it.
@@ -58,7 +59,7 @@ window.CFOpening = () => {
       if (location.protocol !== 'file:') {
         const answer = await fetch(address, { signal: stop.signal }); if (!answer.ok) throw answer.status;
         const all = [], pieces = answer.body.getReader(); mine.from = performance.now(); mine.whole = +answer.headers.get('content-length');
-        for (let piece; !(piece = await pieces.read()).done;) { all.push(piece.value); mine.got += piece.value.length; mine.fed = performance.now(); }
+        for (let piece; !(piece = await pieces.read()).done;) { all.push(piece.value); mine.got += piece.value.length; mine.fed = heard = performance.now(); }
         part.films[cut] = plain ? address : URL.createObjectURL(new Blob(all, { type: 'video/mp4' }));
       } else part.films[cut] = address;
       fails = 0;
@@ -117,17 +118,20 @@ window.CFOpening = () => {
     if (left < (video ? SOON : SOON / 2)) picture(part);
     if (left > 0) return;
     if (part.still.dataset.here) return show(next);
-    // The line doesn't answer. What isn't here yet has to wait, so the others go on.
-    if (left < -PATIENCE) for (const other of parts) if (!film(other) && !other.still.dataset.here) leave(other);
+    // A film that has ended stands still, so it waits for a short time. A still may stand longer. When nothing comes at all, what isn't
+    // here has to rest and the others go on. When it only comes slowly, one of the others goes first, and then this part has its turn.
+    const silent = Math.min(ago(heard), ago(part.asked)) > (goes ? SILENCE / 2 : SILENCE);
+    if (left > -(video || silent ? PATIENCE : SILENCE)) return;
+    if (!silent) next = CFOpening.next(state(true), past, true); else for (const other of parts) if (!film(other) && !other.still.dataset.here) leave(other);
   }
   // Without a film and without a picture the part is left out for a while.
   function leave(part) { part.asked = null; part.gone = later(5, part.missed++); next = -1; }
   function picture(part) {
     const { still, image } = part; if (part.asked || still.dataset.here) return;
-    const mine = part.asked = {};
+    const mine = part.asked = performance.now();
     for (const source of still.querySelectorAll('source')) source.srcset = source.dataset.srcset;
     image.src = image.dataset.src;
-    image.decode().then(() => { still.dataset.here = 'yes'; }, () => { if (part.asked === mine) { image.removeAttribute('src'); leave(part); } });
+    image.decode().then(() => { still.dataset.here = 'yes'; heard = performance.now(); part.gone = part.missed = 0; }, () => { if (part.asked === mine) { image.removeAttribute('src'); leave(part); } });
   }
   setInterval(() => {
     if (waiting.length && !busy()) for (const go of waiting.splice(0)) go();

@@ -63,7 +63,7 @@ function open({ kbit = 40000, wait = .05, page: known = kbit, upright = false, c
       const front = films.find(film => film.classList.contains('on')); unbroken.push(!front || !front.paused || front.ended);
     }
   }
-  return { it, run, seen, asked, outside, films, queries, button, on, names: () => seen.map(([, name]) => name), loads: () => requests.filter(({ from }) => from < Infinity).map(({ address }) => address).filter(name => name.endsWith('.mp4')), moves: () => films.some(film => film.classList.contains('on') && !film.paused), whole: () => unbroken.every(Boolean),
+  return { it, run, seen, asked, outside, line: (...is) => { [kbit, wait] = is; }, films, queries, button, on, names: () => seen.map(([, name]) => name), loads: () => requests.filter(({ from }) => from < Infinity).map(({ address }) => address).filter(name => name.endsWith('.mp4')), moves: () => films.some(film => film.classList.contains('on') && !film.paused), whole: () => unbroken.every(Boolean),
     also: get, async starts(seconds) { this.it.turn(); this.it.load(); await run(seconds); return this; } };
 }
 const films = names => names.filter(name => !name.endsWith('still')), first = names => [...new Set(names.map(name => name.split(' ')[0]))];
@@ -128,6 +128,22 @@ test('a line that breaks holds the motion up neither while it is gone nor after'
     assert.ok(page.asked.length - before < 130, `${page.asked.length - before} requests, ${when}`);
     off = false; if (told) page.outside.emit('online'); const { length } = page.asked, shown = page.seen.length; let wait = 0; while (wait < 99 && !page.loads().length && !page.asked.slice(length).some(name => name.endsWith('.mp4'))) { await page.run(.5); wait += .5; } assert.ok(wait <= (told ? 1 : 31), `the first film is asked for after ${wait} s, ${when}`);
     await page.run(260); const names = page.names().slice(shown), late = films(names).slice(2); assert.equal(new Set(films(names)).size, 10, `${when}: ${names}`); for (let i = 3; i < late.length; i++) assert.ok(!late.slice(i - 3, i).includes(late[i]), `${late[i]} comes again too soon, ${when}: ${names}`);
+  }
+});
+test('on a very slow line that works all parts come in their order, and no still comes twice before that', async () => {
+  for (const kbit of [70, 100, 150, 200, 300, 400]) {
+    const { names, seen } = await open({ kbit, wait: 2 }).starts(130), line = `${kbit} kbit/s: ${seen.map(one => one.join(' '))}`, all = names(), last = all.findIndex(name => name.startsWith(NAMES[9]));
+    assert.deepEqual(first(all), NAMES, line); assert.ok(seen[last][0] < 110, line); assert.equal(new Set(all.slice(0, last)).size, last, `one came twice, ${line}`);
+    assert.ok(seen.every(([at], i) => !i || !seen[i - 1][1].endsWith('still') || at - seen[i - 1][0] < 12), `a still stands too long, ${line}`);
+  }
+});
+test('a line that turns very slow brings one new part after the other', async () => {
+  for (const [from, to, compact] of [[5, 70, false], [5, 100, true], [5, 150, false], [5, 250, true], [12, 70, true], [12, 150, false]]) {
+    const page = open({ kbit: 900, wait: .3, page: 5000, compact }); page.it.turn(); page.it.load(); await page.run(from); page.line(to, 2); await page.run(130);
+    const line = `${to} kbit/s from ${from}: ${page.seen.map(one => one.join(' '))}`, all = page.names(), order = first(all), turns = all.map(name => name.split(' ')[0]).filter((name, i, all) => name !== all[i - 1]), fresh = turns.map((name, i) => turns.indexOf(name) === i), last = fresh.lastIndexOf(true);
+    assert.deepEqual(order, NAMES.slice(0, order.length), line); assert.ok(order.length >= (to < 100 ? 6 : 8), `only ${order.length} parts, ${line}`);
+    for (let i = 3; i < last; i++) assert.ok(fresh.slice(i - 3, i + 1).some(Boolean), `four old parts in a row before all were seen, ${line}`);
+    assert.ok(page.seen.every(([at], i) => !i || at - page.seen[i - 1][0] < 15), `one stands too long, ${line}`);
   }
 });
 test('the only film that is here plays again', async () => { const page = await open({ lost: name => !/freeze/.test(name) }).starts(60); let moving = 0; for (let i = 0; i < 60; i++) { await page.run(1); moving += page.moves(); } assert.ok(moving > 45, `it moves for ${moving} of 60 s`); });
