@@ -112,61 +112,116 @@ if (TALL) {
   document.getElementById('eye').setAttribute('viewBox', '0 0 2560 1920'); document.getElementById('stage').style.perspectiveOrigin = '1280px 960px';
 }
 
-/* ---- timeline. Each line is one moment: its name and the seconds since the moment before. To make a rest
-   longer, change one number: everything after it moves along. `node tools/times.mjs opening` prints the list.
-   The rule of the page: after a change the picture rests for 1.2 s or more. ---- */
+/* ---- timeline. The opening is ten short films, its parts. Each can be shown at any time: it begins and ends with the
+   camera at home, the History window at rest and the same sky, and what happened in another part never happened here.
+   ?part=NAME shows one of them from its second 0. Without it they run one after the other.
+   A line of `steps` is one moment: its name and the seconds since the moment before. To make a rest longer, change one
+   number: everything after it moves along. `end` is the length. `node tools/times.mjs opening` prints the lists.
+   The rule of the page: after a change the picture rests for 1.2 s or more, at the end for 1.4 s.
+   at: the second of the still picture. was: what happened before the part begins. list: the window draws its list as
+   a part of its own, because it scrolls or a row melts. ---- */
+const NEVER = 1e6, BEFORE = -1e6;
 const T = { knock: 0.17, arrive: 0.30, foldDur: 0.8, typeStep: 0.12, scrollDur: 0.7, meltDur: 0.7, shutDur: 0.4 };
+/* The part `freeze`. The films of the tour begin with it (LOOP in tour-film/timeline.cjs), so a moment that moves here moves there. */
 const STEPS = [
-  ['copyB', 0.45], ['copyC', 0.60], ['copyD', 0.60],        // each new copy pushes the one before out of the slot
+  ['copyA', 0], ['copyB', 0.45], ['copyC', 0.60], ['copyD', 0.60],   // each new copy pushes the one before out of the slot
   ['frost', 0.45], ['freeze', 0.20],                         // the frost stops the fall
   ['fold', 0.45], ['winIn', 0.10], ['winFull', 0.70], ['swap', 0.30],   // the copies become rows, History stands (still from 4.03)
-  ['type', 1.65],                                            // "review" is typed, 0.12 s a letter
-  ['clear', 2.10],                                           // the search is cleared
-  ['light', 1.50], ['dark', 1.75],                           // Light comes behind a line of light (0.5 s) and stands, Dark comes back the same way
-  ['json', 1.80],                                            // row 3, the JSON, is chosen
-  ['tf', 1.60],                                              // Transform is clicked, its menu opens
-  ['choose', 1.15], ['rev', 0.10],                           // "JSON pretty-print" is clicked in it, the result unfolds (0.85 s)
-  ['ask', 2.15],                                             // "Replace item…" is clicked: the same window asks "Replace stored item?"
-  ['repl', 1.45],                                            // "Replace stored item" is clicked: the window closes, row and preview show the tidy JSON
-  ['sets', 1.65],                                            // the name of the set is clicked, the list of sets opens
-  ['docs', 1.00],                                            // "Documents" is clicked in it: three items stay, the PDF shows
-  ['out', 1.75],                                             // the camera steps back, the set is "Basic" again
-  ['click', 2.27], ['menu', 0.08],                           // the fox in the menu bar, her menu
-  ['menuOut', 2.00],
-  ['keys', 1.85], ['drag', 0.30], ['dragEnd', 0.80], ['flash', 0.06], ['file', 0.84],   // Shift Command 4
-  ['fly', 1.60], ['land', 0.70],                             // the screenshot becomes row 3: the eye of the fox turns green for about 2 s
-  ['back', 1.55], ['down', 0.25],                            // the camera returns, the list scrolls to the video
-  ['watch', 0.95],                                           // the row of the video is clicked
-  ['play', 1.35],                                            // the video plays: the boat sails for 1.8 s
-  ['snd', 1.80], ['hear', 0.80],                             // the list scrolls on, the row of the sound is clicked
-  ['key', 1.40],                                             // the key is chosen: its row is selected, the preview shows a protected item
-  ['l2', 1.60], ['l37', 0.70],                               // it counts down (shortened)
-  ['melt', 0.70], ['shut', 0.70],                            // it melts, the rows close up, the note under it is selected
-  ['edit', 1.55],                                            // the pencil of the note is clicked: its preview becomes the editor
-  ['pick', 0.80], ['write', 0.45],                           // "Studio" in its title is selected, "Launch" is written over it, 0.12 s a letter
-  ['save', 1.90],                                            // Command S: the preview and the row have the new title
-  ['thaw', 1.80], ['thawEnd', 0.60], ['copyA', 0.10],        // the window leaves while the loop begins again
-  ['end', 0.40],
+  ['end', 1.65],
 ];
-{ let c = 0; for (const [name, gap] of STEPS) { c = Math.round((c + gap) * 1000) / 1000; T[name] = c; } }
-const DUR = T.end;
+const PARTS = {
+  freeze: { at: 4.6, steps: STEPS },
+  find: { at: 2.4, steps: [
+    ['type', 0.50],                                          // "review" is typed, 0.12 s a letter
+    ['clear', 2.50],                                         // the search is cleared
+    ['end', 1.70],
+  ] },
+  themes: { at: 0.76, steps: [
+    ['light', 0.50], ['dark', 2.00],                         // Light comes behind a line of light (0.5 s) and stands, Dark comes back the same way
+    ['end', 1.90],
+  ] },
+  transform: { at: 4.9, steps: [
+    ['json', 1.35],                                          // row 3, the JSON, is chosen
+    ['tf', 1.40],                                            // Transform is clicked, its menu opens
+    ['choose', 1.10], ['rev', 0.10],                         // "JSON pretty-print" is clicked in it, the result unfolds (0.85 s)
+    ['ask', 2.05],                                           // "Replace item…" is clicked: the same window asks "Replace stored item?"
+    ['repl', 1.45],                                          // "Replace stored item" is clicked: the window closes, row and preview show the tidy JSON
+    ['end', 1.75],
+  ] },
+  filter: { at: 4.0, steps: [
+    ['sets', 1.30],                                          // the name of the set is clicked, the list of sets opens
+    ['docs', 1.10],                                          // "Documents" is clicked in it: three items stay, the PDF shows
+    ['end', 2.10],
+  ] },
+  menu: { at: 3.6, steps: [
+    ['out', 0.40],                                           // the camera steps back
+    ['click', 1.55], ['menu', 0.08],                         // the fox in the menu bar, her menu
+    ['menuOut', 2.12], ['back', 0.45],                       // the camera comes home
+    ['end', 2.40],
+  ] },
+  screenshot: { at: 5.45, steps: [
+    ['out', 0.40],
+    ['keys', 1.25], ['drag', 0.30], ['dragEnd', 0.65], ['flash', 0.06], ['file', 0.69],   // Shift Command 4
+    ['fly', 0.65], ['land', 0.65],                           // the screenshot becomes row 3: the eye of the fox turns green for about 2 s
+    ['back', 0.95], ['end', 2.40],
+  ] },
+  media: { at: 3.9, list: true, steps: [
+    ['down', 0.50], ['watch', 0.95],                         // the list scrolls to the video, its row is clicked
+    ['play', 1.30],                                          // the video plays: the boat sails for 1.8 s
+    ['snd', 1.85], ['hear', 0.80],                           // the list scrolls on, the row of the sound is clicked
+    ['end', 1.65],
+  ] },
+  secret: { at: 3.7, list: true, was: ['down', 'watch', 'snd', 'hear'], steps: [
+    ['key', 1.20],                                           // the key is chosen: its row is selected, the preview shows a protected item
+    ['l2', 1.30], ['l37', 0.70],                             // it counts down (shortened)
+    ['melt', 0.70], ['shut', 0.70],                          // it melts, the rows close up, the note under it is selected
+    ['end', 1.80],
+  ] },
+  edit: { at: 4.2, list: true, was: ['down', 'watch', 'snd', 'hear', 'note'], steps: [
+    ['edit', 1.25],                                          // the pencil of the note is clicked: its preview becomes the editor
+    ['pick', 0.85], ['write', 0.45],                         // "Studio" in its title is selected, "Launch" is written over it, 0.12 s a letter
+    ['save', 1.90],                                          // Command S: the preview and the row have the new title
+    ['end', 1.75],
+  ] },
+};
+const MOMENTS = [...new Set(Object.values(PARTS).flatMap(p => p.steps.map(([name]) => name))), 'note'];
+{ let from = 0; for (const p of Object.values(PARTS)) { let c = 0; p.from = from; p.times = p.steps.map(([name, gap]) => [name, c = Math.round((c + gap) * 1000) / 1000]); p.seconds = c; from = Math.round((from + c) * 1000) / 1000; } }
+const ONLY = new URLSearchParams(location.search).get('part');
+if (ONLY && !PARTS[ONLY]) throw new Error('no part ' + ONLY + '. There are: ' + Object.keys(PARTS).join(', '));
+const DUR = ONLY ? PARTS[ONLY].seconds : Object.values(PARTS).reduce((sum, p) => sum + p.seconds, 0);
+const has = name => Math.abs(T[name]) < NEVER;              // it happens in this part
+let PART = null, CAM, HAND, PRESS;
+/** Makes T, the camera and the pointer those of one part. */
+function enter(name) {
+  if (PART === PARTS[name]) return;
+  PART = PARTS[name];
+  for (const m of MOMENTS) T[m] = NEVER;
+  for (const m of name === 'freeze' ? [] : STEPS.map(([m]) => m).concat(PART.was || [])) T[m] = BEFORE;
+  for (const [m, at] of PART.times) T[m] = at;
+  if (has('shut')) T.note = T.shut;                          // the key has melted, and the note under it is selected
+  CAM = cameraWay(); HAND = handWay();
+  PRESS = ['json', 'tf', 'choose', 'ask', 'repl', 'sets', 'docs', 'click', 'menuOut', 'watch', 'play', 'hear', 'key', 'edit'].filter(has).map(m => T[m]);
+  if (has('pick')) PRESS.push(T.pick - .18, T.pick);
+}
 
 /* ---- camera keys: time, x, y, scale, rotateY, rotateX, easing into the key. The plane is counted in the pixels
    of the pictures. The scale never passes 1: a picture of the app is never shown larger than its own pixels. (The tall cut is drawn at half the size, so 1.3 is .65 there.) ---- */
 const POSE = TALL ? [344, 330, 1.3, 6, 1] : [1130, 430, 0.95, 9, 1.2], REST = TALL ? [344, 330, 1.3, 3, 0] : [1130, 430, 0.95, 4, 0];
 const DESK = TALL ? [676, 690, 1.06, 5, 1] : [1330, 650, 0.78, 7, 1.0];             // one step back: the menu bar and the desktop above the window
-const CAM = [
+const STEP = 1.0;                                    // how long the camera takes for a step back or home
+const cameraWay = () => PART === PARTS.freeze ? [
   [0, ...REST, 'lin'],
   [2.6, ...REST.slice(0, 3), REST[3] + 1, 0.3, 'eio'],
   [3.7, ...POSE, 'eio'],
+  [T.end, ...POSE, 'lin'],
+] : has('out') ? [
+  [0, ...POSE, 'lin'],
   [T.out, ...POSE, 'lin'],
-  [T.out + 1.0, ...DESK, 'eio'],
+  [T.out + STEP, ...DESK, 'eio'],
   [T.back, ...DESK, 'lin'],
-  [T.back + 1.0, ...POSE, 'eio'],
-  [T.thaw, ...POSE, 'lin'],
-  [T.copyA, ...REST, 'eio'],
-  [DUR, ...REST, 'lin'],
-];
+  [T.back + STEP, ...POSE, 'eio'],
+  [T.end, ...POSE, 'lin'],
+] : [[0, ...POSE, 'lin'], [T.end, ...POSE, 'lin']];
 function camera(t) {
   if (FLAT) return [0, 0, 1, 0, 0];
   let i = 0; while (i < CAM.length - 2 && t >= CAM[i + 1][0]) i++;
@@ -197,9 +252,9 @@ const TITLED = { was: 'Studio', now: 'Launch', rest: ' notes' };     // the word
 /* Where the pressed keys stand: the middle of them and their upper edge. Always above the thing they belong to,
    with night around them: over the slot, over the app while the camera is back, over the app while it is near. */
 const CAPS = { copy: [TRAY.x, 40], shot: [800, -236], save: [720, -152] };
-/* The way of the pointer, like HANDS in page/take.js: moments and places, and when it lets go of the button. What it presses
-   changes at that moment, so the press is seen before anything covers it: the pointer is there .28 s earlier.
-   A line is one appearance: the pointer comes at its first moment and goes at its last. */
+/* The way of the pointer in each part that has one, like HANDS in page/take.js: moments and places. It comes at the first
+   moment and goes at the last, so it never travels to another part. What it presses changes at the moment of the press, so
+   the press is seen before anything covers it: the pointer is there .28 s earlier. */
 const mid = ([x, y, w, h], ox = 0, oy = 0) => [ox + x + w / 2, oy + y + h / 2];
 const rowY = (v, list) => 202 + APPWIN.MV0 + v - list + 60;
 const SPOT = {
@@ -208,15 +263,17 @@ const SPOT = {
   list: [470, 700], video: [350, rowY(APPWIN.M.sunset, 0)], play: [1047, 560], sound: [350, rowY(APPWIN.M.tide, APPWIN.M.atMusic - APPWIN.M.atPdf)], key: [350, rowY(APPWIN.M.key, APPWIN.M.atMusic - APPWIN.M.atPdf)],
   near: [1010, 640], pencil: [1198, 264], word: [745, 464], aside: [880, 640],
 };
-const HAND = [
-  [[T.json - 1.05, 'far'], [T.json - .28, 'json'], [T.json + .5, 'json'], [T.tf - .28, 'transform'], [T.tf + .3, 'transform'], [T.choose - .28, 'choice'], [T.choose + .75, 'choice'],
-    [T.ask - .28, 'replace'], [T.ask + .4, 'replace'], [T.repl - .28, 'confirm'], [T.repl + .5, 'confirm'], [T.sets - .28, 'set'], [T.sets + .25, 'set'], [T.docs - .28, 'docs'], [T.docs + .8, 'docs']],
-  [[T.click - 1, 'low'], [T.click - .28, 'fox'], [T.menuOut + .5, 'fox']],
-  [[T.down + .1, 'list'], [T.watch - .28, 'video'], [T.watch + .4, 'video'], [T.play - .28, 'play'], [T.play + .5, 'play'], [T.snd - .1, 'list'], [T.snd + .35, 'list'], [T.hear - .28, 'sound'], [T.hear + .4, 'sound'], [T.key - .28, 'key'], [T.key + .9, 'key']],
-  [[T.edit - 1, 'near'], [T.edit - .28, 'pencil'], [T.edit + .2, 'pencil'], [T.pick - .3, 'word'], [T.pick + .05, 'word'], [T.write, 'aside'], [T.write + .5, 'aside']],
-];
-const PRESS = [T.json, T.tf, T.choose, T.ask, T.repl, T.sets, T.docs, T.click, T.menuOut, T.watch, T.play, T.hear, T.key, T.edit, T.pick - .18, T.pick];
-const EYE = { hold: 2.2, back: 0.7 };               // the eye is green from the landing of the screenshot: 0.3 s in, held, softly back
+const HANDS = {
+  transform: () => [[T.json - .9, 'far'], [T.json - .28, 'json'], [T.json + .5, 'json'], [T.tf - .28, 'transform'], [T.tf + .3, 'transform'], [T.choose - .28, 'choice'], [T.choose + .75, 'choice'],
+    [T.ask - .28, 'replace'], [T.ask + .4, 'replace'], [T.repl - .28, 'confirm'], [T.repl + .5, 'confirm']],
+  filter: () => [[T.sets - .85, 'far'], [T.sets - .28, 'set'], [T.sets + .25, 'set'], [T.docs - .28, 'docs'], [T.docs + .8, 'docs']],
+  menu: () => [[T.click - 1, 'low'], [T.click - .28, 'fox'], [T.menuOut + .45, 'fox']],
+  media: () => [[T.down + .1, 'list'], [T.watch - .28, 'video'], [T.watch + .4, 'video'], [T.play - .28, 'play'], [T.play + .5, 'play'], [T.snd - .1, 'list'], [T.snd + .35, 'list'], [T.hear - .28, 'sound'], [T.hear + .7, 'sound']],
+  secret: () => [[T.key - .8, 'list'], [T.key - .28, 'key'], [T.key + .9, 'key']],
+  edit: () => [[T.edit - .85, 'near'], [T.edit - .28, 'pencil'], [T.edit + .2, 'pencil'], [T.pick - .3, 'word'], [T.pick + .05, 'word'], [T.write, 'aside'], [T.write + .5, 'aside']],
+};
+const handWay = () => { const way = HANDS[Object.keys(PARTS).find(name => PARTS[name] === PART)]; return way ? way() : null; };
+const EYE = { up: 0.3, hold: 1.9, back: 0.6 };               // the eye is green from the landing of the screenshot: up, held, softly back
 const CLIP = [682, 354, 726, 408];                  // the picture of the video in its preview
 const PLAYER = { ground: 'rgb(24,25,34)', played: '#0a84ff', knob: [761, 779, 34, 34], from: 778, to: 1254, y: 792, h: 8, glyph: [712, 786, 26, 20], secs: 6 };
 
@@ -278,15 +335,15 @@ function card(o) {
   const e = el('div', '', plane); e.className = 'card'; e.style.width = '648px'; e.style.height = o.h + 'px';
   if (o.item) { o.rowEl = drawnRow(Object.assign({ n: o.n }, o.item)); e.appendChild(o.rowEl); o.fade = o.rowEl.querySelectorAll('.num, .pin'); }
   else { const im = el('div', '', e); im.className = 'pic'; im.style.backgroundPosition = `0 -${o.top}px`; }
-  const c = Object.assign({ e, dir: 1, tin: -1, tk: 1e9, order: 0, row: o.top + o.h / 2 }, o);
+  const c = Object.assign({ e, dir: 1, order: 0, row: o.top + o.h / 2 }, o);
   for (const k of ['ed', 'ice', 'fr']) { c[k] = el('div', '', e); c[k].className = k; }
   return c;
 }
 const cards = {
-  A: card({ item: ITEMS.prompt, n: 4, top: 586, h: 148, tin: T.copyA - DUR, tk: T.copyB + T.knock, dir: -0.55, lost: true, order: 3 }),
-  B: card({ item: ITEMS.json, n: 3, top: 468, h: 118, tin: T.copyB, tk: T.copyC + T.knock, dir: 1, order: 2 }),
-  C: card({ item: ITEMS.sail, n: 2, top: 350, h: 118, tin: T.copyC, tk: T.copyD + T.knock, dir: -0.3, order: 1 }),
-  D: card({ item: ITEMS.team, n: 1, top: 202, h: 148, tin: T.copyD, order: 0 }),
+  A: card({ item: ITEMS.prompt, n: 4, top: 586, h: 148, tin: 'copyA', tk: 'copyB', dir: -0.55, order: 3 }),
+  B: card({ item: ITEMS.json, n: 3, top: 468, h: 118, tin: 'copyB', tk: 'copyC', dir: 1, order: 2 }),
+  C: card({ item: ITEMS.sail, n: 2, top: 350, h: 118, tin: 'copyC', tk: 'copyD', dir: -0.3, order: 1 }),
+  D: card({ item: ITEMS.team, n: 1, top: 202, h: 148, tin: 'copyD', order: 0 }),
   P: card({ top: 734, h: 122, ghost: { x: 800, y: 1380, z: -1500, rz: 24, rx: -34, ry: -22 }, order: 4 }),
   K: card({ top: 856, h: 118, ghost: { x: 1500, y: 1180, z: -1900, rz: -13, rx: 26, ry: 24 }, order: 5 }),
   R: card({ top: 974, h: 76, ghost: { x: 340, y: 1040, z: -1700, rz: 15, rx: 22, ry: -28 }, order: 6 }),
@@ -302,29 +359,29 @@ function fallPose(c, u) {
   };
 }
 function cardPose(c, t) {
-  const again = c.lost && t >= T.copyA, tin = again ? T.copyA : c.tin;
-  if (t >= T.swap + 0.2 && !again) return null;
+  if (t >= T.swap + 0.2) return null;
+  const tin = c.tin ? T[c.tin] : BEFORE, tk = c.tk ? T[c.tk] + T.knock : NEVER;   // when it comes into the slot, and when the next one pushes it out
   const frostAt = T.frost + 0.1 + (c.ghost ? 0.26 : 0.1);
-  let p, lit = 1, frost = again ? 0 : ss(frostAt, frostAt + 0.25, t), op = 1;
+  let p, lit = 1, frost = ss(frostAt, frostAt + 0.25, t), op = 1;
   if (c.ghost) {
     p = Object.assign({ s: TRAY.s }, c.ghost); op = ss(frostAt - 0.05, frostAt + 0.3, t);
   } else if (t < tin) {
     return null;
-  } else if (t < c.tk || again) {
+  } else if (t < tk) {
     const e = eout((t - tin) / T.arrive);
     // it comes from the right, below the keys
     p = { x: TRAY.x + 430 * (1 - e), y: TRAY.y - 130 * (1 - e), z: TRAY.z + 300 * (1 - e), rz: 7 * (1 - e), rx: -30 * (1 - e), ry: -16 * (1 - e), s: TRAY.s };
     op = ss(0, 0.45, (t - tin) / T.arrive);
   } else {
-    const uf = T.freeze - c.tk;
-    const u = t < T.freeze ? t - c.tk : uf + 0.05 * (1 - Math.exp(-(t - T.freeze) * 10));
+    const uf = T.freeze - tk;
+    const u = t < T.freeze ? t - tk : uf + 0.05 * (1 - Math.exp(-(t - T.freeze) * 10));
     p = fallPose(c, u);
     lit = lerp(1 - 0.62 * ss(0.05, 1.5, u), 1, frost);
     p.blur = lerp(3.2 * ss(0.5, 1.8, u), 0.5 * ss(0.5, 1.8, u), frost);
   }
   let free = 1, inList = 0;
   const ts = T.fold + c.order * 0.05;
-  if (t > ts && !again) {
+  if (t > ts) {
     const lin = clamp((t - ts) / T.foldDur), e = eio(lin);
     p = {
       x: lerp(p.x, 324, e), y: lerp(p.y, c.row, e), z: lerp(p.z, 0.4, eout(lin * 2.3)) + 150 * Math.sin(Math.PI * e),
@@ -355,14 +412,16 @@ function applyCard(c, t) {
 
 /* ---- the night ---- */
 let night;
-const changes = [T.rev, T.docs, T.menu, T.snd, T.save];
+/* The sky swings a little out and back in each part, as fast as it goes round once in SKY.round seconds. So every part
+   begins and ends under the same sky, and a dissolve from any part to any other changes nothing in the night. */
+const SKY = { round: 53.4, at: 4.6 };
+const skyAt = t => SKY.at + PART.seconds / Math.PI * Math.sin(Math.PI * t / PART.seconds) ** 2;
 function nightState(t, cam) {
-  const stay = 1 - ss(T.thaw, T.thawEnd + 0.15, t);
-  let fdim = 1 - 0.42 * ss(T.winIn + 0.2, T.winFull + 0.5, t) * (1 - ss(T.thaw, T.thawEnd, t));
+  let fdim = 1 - 0.42 * ss(T.winIn + 0.2, T.winFull + 0.5, t);
   // the ferns catch a little light each time the window changes
-  for (const c of changes) fdim += 0.16 * ss(c - 0.05, c + 0.2, t) * (1 - ss(c + 0.25, c + 0.75, t));
+  for (const c of [T.rev, T.docs, T.menu, T.snd, T.save]) fdim += 0.16 * ss(c - 0.05, c + 0.2, t) * (1 - ss(c + 0.25, c + 0.75, t));
   return {
-    t, frost: eout((t - T.frost) / 0.8) * stay, cold: ss(T.frost, T.frost + 0.5, t) * stay,
+    t: skyAt(t), frost: eout((t - T.frost) / 0.8), cold: ss(T.frost, T.frost + 0.5, t),
     wavex: lerp(1.15, 0.36, clamp((t - T.frost) / 0.5)),
     waves: ss(T.frost, T.frost + 0.1, t) * (1 - ss(T.frost + 0.3, T.frost + 0.55, t)),
     fdim, fox: 0.58,
@@ -421,13 +480,15 @@ function drawList(t) {
   const s = scrollAt(t), x = lg;
   x.globalAlpha = 1; x.fillStyle = GROUND; x.fillRect(0, 0, 648, 848);
   if (s < 848) {
-    // The list of history-dark. The rows from row 3 on move down and make room for the row of the screenshot,
+    // The list at the top. The rows from row 3 on move down and make room for the row of the screenshot,
     // which lies over the canvas as text (#ov). Their numbers become 4 to 8.
     const push = SHOT_H * eio((t - (T.fly + 0.22)) / 0.36), y3 = 266 - s;
-    x.drawImage(S.histT, 0, 202, 648, 266, 0, -s, 648, 266);
-    x.drawImage(S.histT, 0, 468, 648, 582, 0, y3 + push, 648, 582);
+    x.drawImage(S.base, 0, 202, 648, 266, 0, -s, 648, 266);
+    x.drawImage(S.base, 0, 468, 648, 582, 0, y3 + push, 648, 582);
+    // The gap that opens has its line from the beginning: it's the one under the new row, which only fades in later.
+    if (push > 0) { x.globalAlpha = clamp(push / 20); x.drawImage(S.base, 0, 584, 648, 2, 0, y3 + push - 2, 648, 2); x.globalAlpha = 1; }
     const nn = ss(T.fly + 0.3, T.fly + 0.5, t);
-    if (nn > 0.001) { x.globalAlpha = nn; x.drawImage(S.rowsNewT, 0, y3 + push); x.globalAlpha = 1; }
+    if (nn > 0.001) { x.globalAlpha = nn; x.drawImage(S.rowsNew, 0, y3 + push); x.globalAlpha = 1; }
   }
   if (s <= 0) return;
   // The long list comes after it. A row keeps the line under it wherever it goes, so no line can be missing.
@@ -436,8 +497,9 @@ function drawList(t) {
   // The selected row, cut with the 2 px above it: the video, the sound, then the key.
   const sel = (img, v, a) => { if (a > 0.001) { x.globalAlpha = a; x.drawImage(img, 0, yv(v - 2)); x.globalAlpha = 1; } };
   sel(S.selSunset, M.sunset, ss(T.watch, T.watch + 0.2, t) * (1 - ss(T.hear, T.hear + 0.2, t)));
-  sel(S.selTide, M.tide, ss(T.hear, T.hear + 0.2, t) * (1 - ss(T.key, T.key + 0.2, t)));
-  if (t < T.key) return;
+  sel(S.selTide, M.tide, ss(T.hear, T.hear + 0.2, t) * (1 - ss(Math.min(T.key, T.note), Math.min(T.key, T.note) + 0.2, t)));
+  const note = () => { sel(S.selNotes, M.notes, ss(T.note, T.note + 0.25, t)); sel(S.selNotesNew, M.notes, ss(T.save + 0.05, T.save + 0.3, t)); };
+  if (t < T.key) return note();
   // The key is the selected row. Its label changes from one frame to the next, like a real label.
   const yk = yv(M.key), row = S.selKey[keyStep(t)];
   if (t < T.melt) { sel(row, M.key, ss(T.key + 0.03, T.key + 0.25, t)); return; }
@@ -451,8 +513,7 @@ function drawList(t) {
     drawKey(row, m); x.save(); x.beginPath(); x.rect(0, yk, 648, 116); x.clip();
     x.filter = `blur(${(2.2 * ss(0, 0.8, m)).toFixed(2)}px)`; x.drawImage(meltC, 0, yk); x.restore();
   }
-  sel(S.selNotes, M.notes, ss(T.shut, T.shut + 0.25, t));
-  sel(S.selNotesNew, M.notes, ss(T.save + 0.05, T.save + 0.3, t));
+  note();
 }
 /** The list of one frame. While it scrolls, eight instants of the frame lie over each other: the blur of the move. */
 function drawListFrame(t) {
@@ -488,7 +549,7 @@ function drawPlaying(sec) {
 }
 function drawWin(t) {
   g.globalAlpha = 1; g.clearRect(0, 0, W, H);
-  if (t < T.fly - 0.05) {
+  if (!PART.list && t < T.fly - 0.05) {
     // whole states of the window that change into each other
     g.drawImage(S.base, 0, 0);
     over(S.search, ss(T.type + 0.06, T.type + 0.3, t) * (1 - ss(T.clear, T.clear + 0.25, t)));
@@ -502,14 +563,13 @@ function drawWin(t) {
     // Light and Dark again, while the window is at rest: each comes from the left behind a line of light
     APPWIN.sweep(g, S.baseLight, eio((t - T.light) / 0.5)); APPWIN.sweep(g, S.base, eio((t - T.dark) / 0.5));
     over(S.json, ss(T.json, T.json + 0.25, t));
-    // The item is replaced: from here on every view of the list has the tidy JSON in it.
+    // The item is replaced: the row and the preview show the tidy JSON.
     over(S.jsonT, ss(T.repl + 0.02, T.repl + 0.27, t));
     over(S.docs, ss(T.docs, T.docs + 0.45, t), 34 * (1 - eout((t - T.docs) / 0.45)));
-    over(S.histT, ss(T.out + 0.1, T.out + 0.6, t));
     return 0;
   }
-  // From the screenshot on the list is drawn as a part of its own, under the filters of history-dark.
-  g.drawImage(S.histT, 0, 0);
+  // The list is drawn as a part of its own.
+  g.drawImage(S.base, 0, 0);
   const moving = drawListFrame(t);
   g.drawImage(la, 0, 202);
   // the preview and the footer of the item the list has reached
@@ -519,7 +579,7 @@ function drawWin(t) {
     if (t >= T.play && ps < 1) drawPlaying(t - T.play);
     if (ps > 0.001) { g.globalAlpha = ps; g.drawImage(S.paneSound, 648, 202); g.globalAlpha = 1; }
     // the key: the preview of a protected item, with the label of the moment. Then the note, the next row
-    const pk = ss(T.key, T.key + 0.2, t), pn = ss(T.shut, T.shut + 0.25, t);
+    const pk = ss(T.key, T.key + 0.2, t), pn = ss(T.note, T.note + 0.25, t);
     if (pk > 0.001 && pn < 1) { g.globalAlpha = pk; g.drawImage(S.paneKey[keyStep(t)], 648, 202); g.globalAlpha = 1; }
     if (pn > 0.001) { g.globalAlpha = pn; g.drawImage(S.paneNote, 648, 202); g.globalAlpha = 1; }
     // the note is edited: the editor comes over its preview, then the preview with the new title over the editor
@@ -527,11 +587,11 @@ function drawWin(t) {
     if (pe > 0.001 && pz < 1) { drawEditor(t); g.globalAlpha = pe; g.drawImage(ec, 648, 202); g.globalAlpha = 1; }
     if (pz > 0.001) { g.globalAlpha = pz; g.drawImage(S.paneNoteNew, 648, 202); g.globalAlpha = 1; }
   }
-  // One item more, and it is a linked picture: "All 18", "Proxies 2", "Images 2", "18 items". When the key
-  // has gone it is 17 again, and "Secrets" leaves the filters, because a filter with nothing to show is hidden.
-  const cnt = ss(T.land, T.land + 0.15, t), gone = ss(T.shut, T.shut + 0.3, t);
-  APPWIN.count(g, S.histT, 'all', cnt * (1 - gone)); APPWIN.count(g, S.histT, 'proxies', cnt); APPWIN.count(g, S.histT, 'images', cnt);
-  APPWIN.count(g, S.histT, 'items', cnt * (1 - gone));
+  // One item more, and it is a linked picture: "All 18", "Proxies 2", "Images 2", "18 items". When the key has
+  // gone there are 16, and "Secrets" leaves the filters, because a filter with nothing to show is hidden.
+  const more = ss(T.land, T.land + 0.15, t), gone = ss(T.shut, T.shut + 0.3, t);
+  for (const name of ['all', 'items', 'proxies', 'images']) APPWIN.count(g, S.base, name, more);
+  for (const name of ['all', 'items']) APPWIN.count(g, S.base, name, gone, '16');
   if (gone > 0.001) { g.globalAlpha = gone; g.drawImage(S.chipsAfter, 1050, 120); g.globalAlpha = 1; }
   // While a note is edited the filters are pale, and the end of the search field and the footer are those of edit-markdown-dark.
   const editing = ss(T.edit + 0.03, T.edit + 0.28, t) * (1 - ss(T.save + 0.03, T.save + 0.28, t));
@@ -543,7 +603,7 @@ function drawWin(t) {
 }
 /* ---- the pointer: where it is, how much of it is there, and how far it is pressed ---- */
 function handAt(t) {
-  const way = HAND.find(w => t >= w[0][0] && t < w.at(-1)[0]); if (!way) return null;
+  const way = HAND; if (!way || t < way[0][0] || t >= way.at(-1)[0]) return null;
   const i = way.findIndex(([at]) => at > t), [t0, a] = way[i - 1], [t1, b] = way[i], e = ss(t0, t1, t), from = SPOT[a], to = SPOT[b];
   return { x: lerp(from[0], to[0], e), y: lerp(from[1], to[1], e), op: ss(way[0][0], way[0][0] + 0.25, t) * (1 - ss(way.at(-1)[0] - 0.3, way.at(-1)[0], t)),
     down: Math.max(...PRESS.map((at, i) => { const long = PRESS[i + 1] - at < 0.3 || at - PRESS[i - 1] < 0.3 ? 0.07 : 0.2; return ss(at - long - 0.04, at - long, t) * (1 - ss(at + 0.01, at + 0.1, t)); })) };
@@ -556,7 +616,7 @@ const looks = (kind, down) => { const [over, small] = LOOKS[kind]; return [over,
 const bitC = APPWIN.cv(300, 120), bitG = bitC.getContext('2d');
 function touch(t, p) {
   if (!p) return;
-  const live = { transform: t < T.rev && t > T.json, set: t < T.docs + 0.2 && t > T.repl + 0.3, play: t > T.watch + 0.2 && t < T.play + 0.03, pencil: t > T.shut + 0.3 && t < T.edit + 0.1 };
+  const live = { transform: t < T.rev && t > T.json, set: has('sets') && t < T.docs + 0.2, play: t > T.watch + 0.2 && t < T.play + 0.03, pencil: has('edit') && t < T.edit + 0.1 };
   for (const name in CONTROLS) {
     const [x, y, w, h, round, kind] = CONTROLS[name]; if (!live[name] || !within(p, CONTROLS[name])) continue;
     const [light, size] = looks(kind, p.down);
@@ -570,9 +630,12 @@ function touch(t, p) {
     if (p.down) { g.fillStyle = ICE(p.down); g.fillRect(0, 0, w, h); }
     g.restore();
   }
-  // A row that isn't chosen yet gets a little lighter.
-  const list = scrollAt(t) - 848, row = { json: [468, t < T.json], video: [rowY(M.sunset, 0) - 60, t > T.down + T.scrollDur - 0.1 && t < T.watch], sound: [rowY(M.tide, list) - 60, t > T.snd + 0.45 && t < T.hear], key: [rowY(M.key, list) - 60, t > T.hear && t < T.key] };
-  for (const name in row) { const [y, on] = row[name]; if (on && within(p, [0, y, 648, 118])) { g.fillStyle = `rgba(190,220,255,${.05 + .15 * p.down})`; g.fillRect(0, y, 648, 116); } }
+  // A row that isn't chosen yet gets a little lighter. When it's chosen, that light goes while the row turns blue.
+  const list = scrollAt(t) - 848, rows = { json: [468, 0], watch: [rowY(M.sunset, 0) - 60, T.down + T.scrollDur - 0.1], hear: [rowY(M.tide, list) - 60, T.snd + 0.45], key: [rowY(M.key, list) - 60, 0] };
+  for (const name in rows) {
+    const [y, from] = rows[name], light = has(name) && t > from ? 1 - ss(T[name], T[name] + 0.2, t) : 0;
+    if (light > 0.001 && within(p, [0, y, 648, 118])) { g.fillStyle = `rgba(190,220,255,${(light * (t < T[name] ? .05 + .15 * p.down : .2)).toFixed(3)})`; g.fillRect(0, y, 648, 116); }
+  }
 }
 /* An open menu: it opens at `from`, its item is clicked at `until`. */
 function showPop(e, from, until, t, p) {
@@ -588,36 +651,33 @@ function showPatch(e, on, down) {
 
 function render(t) {
   t = ((t % DUR) + DUR) % DUR;
+  const now = ONLY || Object.keys(PARTS).findLast(name => t >= PARTS[name].from - 1e-6);
+  if (!ONLY) t = Math.max(0, t - PARTS[now].from);
+  enter(now);
   const p = handAt(t), cam = camera(t), [px, py, s, ry, rx] = cam, ns = nightState(t, cam);
   night.draw(ns);
   plane.style.transform = `translate3d(${px}px,${py}px,0) rotateX(${rx}deg) rotateY(${ry}deg) scale(${s})`;
   for (const k in cards) applyCard(cards[k], t);
 
   // slot and its key caps
-  const early = t < T.swap;
-  const trayOp = early ? 1 - ss(T.freeze + 0.15, T.freeze + 0.6, t) : ss(T.thaw + 0.25, T.thawEnd, t);
+  const trayOp = 1 - ss(T.freeze + 0.15, T.freeze + 0.6, t);
   if (show(tray, trayOp > 0.001)) {
     tray.style.opacity = trayOp; tray.style.transform = `translate3d(${TRAY.x - 530}px,${TRAY.y - 150}px,0)`;
-    trayfrost.style.opacity = early ? ss(T.frost + 0.14, T.frost + 0.36, t) : 0;
+    trayfrost.style.opacity = ss(T.frost + 0.14, T.frost + 0.36, t);
   }
-  const k = Math.max(press(t, T.copyB), press(t, T.copyC), press(t, T.copyD), press(t, T.copyA));
+  const k = Math.max(press(t, T.copyA), press(t, T.copyB), press(t, T.copyC), press(t, T.copyD));
   showKeys(copyKeys, trayOp, k);
   showKeys(saveKeys, ss(T.save - 0.65, T.save - 0.4, t) * (1 - ss(T.save + 0.4, T.save + 0.65, t)), press(t, T.save));
 
-  // the window: it comes out of the frost and leaves at the thaw
-  const wIn = early ? ss(T.winIn, T.winFull, t) : 1 - ss(T.thaw, T.thawEnd, t);
+  // the window comes out of the frost
+  const wIn = ss(T.winIn, T.winFull, t);
   const winOn = wIn > 0.001;
   show(win, winOn); show(wshadow, winOn);
   const forming = t < T.winFull + 0.8;
   show(wfx, winOn && forming); wfx.style.transform = 'translateZ(1px)';
   if (winOn) {
-    let mask = 'none', op = 1, blur = 0, z = 0;
-    if (early && wIn < 1) mask = wipe(wIn * 150);
-    else if (t >= T.thaw) { const out = 1 - wIn; op = wIn; blur = 7 * out; z = -1500 * out * out; }
-    win.style.webkitMaskImage = wfx.style.webkitMaskImage = mask;
-    win.style.opacity = op; win.style.filter = blur > 0.01 ? `blur(${blur}px)` : 'none';
-    win.style.transform = z ? `translate3d(0,0,${z}px)` : 'none';
-    wshadow.style.opacity = wIn * wIn; wshadow.style.transform = `translateZ(${z - 3}px)`;
+    win.style.webkitMaskImage = wfx.style.webkitMaskImage = wIn < 1 ? wipe(wIn * 150) : 'none';
+    wshadow.style.opacity = wIn * wIn; wshadow.style.transform = 'translateZ(-3px)';
     wrim.style.opacity = forming ? ss(T.winIn, T.winIn + 0.35, t) * (1 - ss(T.winFull - 0.1, T.winFull + 0.7, t)) : 0;
     const shn = clamp((t - (T.winIn + 0.2)) / 1.0);
     sheen.style.opacity = forming ? Math.sin(Math.PI * shn) * 0.5 : 0;
@@ -669,8 +729,8 @@ function render(t) {
     menu.style.opacity = 1 - mOut; menush.style.opacity = mIn * mIn * (1 - mOut);
   }
 
-  // the made-up window freezes in on the desktop and thaws away when the camera goes back
-  const cIn = clamp((t - (T.out + 0.3)) / 0.6), cOut = ss(T.back, T.back + 0.5, t), deskOn = t >= T.out + 0.3 && cOut < 0.999;
+  // the made-up window of which the screenshot is taken freezes in on the desktop and thaws away when the camera goes back
+  const cIn = clamp((t - (T.out + 0.3)) / 0.6), cOut = ss(T.back, T.back + 0.5, t), deskOn = has('keys') && t >= T.out + 0.3 && cOut < 0.999;
   show(chart, deskOn); show(chartsh, deskOn);
   if (deskOn) {
     chart.style.transform = `translate3d(${CHART.x}px,${CHART.y}px,-6px)`; chartsh.style.transform = `translate3d(${CHART.x}px,${CHART.y}px,-8px)`;
@@ -719,7 +779,7 @@ function render(t) {
 
   // The eye of the fox turns green once: when the screenshot stands in History as a row, saved. Then softly back.
   eyeG.setAttribute('transform', `translate(${ns.foxAt.x} ${ns.foxAt.y}) scale(${ns.foxAt.scale})`);
-  eyeG.style.opacity = ss(T.land, T.land + 0.3, t) * (1 - ss(T.land + 0.3 + EYE.hold, T.land + 0.3 + EYE.hold + EYE.back, t));
+  eyeG.style.opacity = ss(T.land, T.land + EYE.up, t) * (1 - ss(T.land + EYE.up + EYE.hold, T.land + EYE.up + EYE.hold + EYE.back, t));
 }
 
 window.sceneReady = (async () => {
@@ -735,7 +795,7 @@ window.sceneReady = (async () => {
   await Promise.all(['transform-menu-dark', 'set-menu-dark'].map(name => load(APP + name + '.webp')));
   if (S.missing.length) console.warn('NOT FINAL, pictures missing: ' + S.missing.join(', '));
   window.sceneMissing = S.missing;
-  night = createNight({ canvas: document.getElementById('gl'), ice, period: DUR, fox: Object.assign({ image: fox }, FOX) });
+  night = createNight({ canvas: document.getElementById('gl'), ice, period: SKY.round, fox: Object.assign({ image: fox }, FOX) });
   const base = `url(${S.base.toDataURL('image/png')})`;
   for (const e of plane.querySelectorAll('.card .pic')) e.style.backgroundImage = base;
   // The file of the screenshot: what the frame takes from the made-up window, at two pixels a point.
@@ -747,5 +807,8 @@ window.sceneReady = (async () => {
   render(0);
 })();
 window.renderAt = t => new Promise(res => { render(t); requestAnimationFrame(() => requestAnimationFrame(res)); });
-window.sceneTimes = { T, DUR, STEPS };
+/* The seconds in which the whole picture or the whole list moves: the copies until the window stands, the camera, the list.
+   tools/part.sh gives them fewer bits, because nobody can see sharp edges there. */
+const movesOf = ({ times }) => { const at = Object.fromEntries(times); return [['copyA', at.winFull], ['out', at.out + STEP], ['down', at.down + T.scrollDur], ['snd', at.snd + 0.5], ['back', at.back + STEP]].filter(([from]) => at[from] !== undefined).map(([from, to]) => [at[from], Math.round(to * 1000) / 1000]); };
+window.sceneTimes = { DUR, parts: Object.fromEntries(Object.entries(PARTS).filter(([name]) => !ONLY || name === ONLY).map(([name, part]) => [name, { from: ONLY ? 0 : part.from, seconds: part.seconds, at: part.at, times: part.times, moves: movesOf(part) }])), EYE, STEP };
 </script>

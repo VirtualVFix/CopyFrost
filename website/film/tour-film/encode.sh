@@ -3,7 +3,7 @@
 # Encodes a film that capture.mjs wrote (lossless) into the files for the page and a master.
 #   bash tour-film/encode.sh <film.mkv> <outBase> [h264 kbit/s=1900] [av1 crf=30] [master.mp4] [master crf=12]
 # Writes <outBase>.mp4, and with AV1=1 <outBase>.webm. POSTER=<second> writes <outBase>-poster.webp from that second.
-# THREADS: how many cores an encoder may take (3). The settings are those of tools/encode-loop.sh.
+# THREADS: how many cores an encoder may take (3). The settings are those of tools/part.sh.
 set -euo pipefail
 IN=$1; OUT=$2; RATE=${3:-1900}; CRF=${4:-30}; MASTER=${5:-}; MCRF=${6:-12}; T=${THREADS:-3}; FPS=30
 RGB2YUV='scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int'

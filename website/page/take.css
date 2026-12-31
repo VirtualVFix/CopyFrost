@@ -112,7 +112,7 @@ h1:focus,.more h2:focus,main>section:focus,#support:focus{outline:none}
 .loop :is(video,img){position:absolute;inset:0;width:100%;height:100%;max-width:none;object-fit:cover;object-position:100% 100%}
 /* The parts of the motion, as stills and as films (opening.js). The one that's seen lies on top and comes softly over the last one,
    which stays until it's covered. A few hundred bytes of a still stand in the style, so there's never an empty place. */
-.slides{position:absolute;inset:0;background:url(data:image/webp;base64,UklGRsAAAABXRUJQVlA4ILQAAABwBQCdASowAB4APuliqU2pJaQiKq35IB0JYwDE2dwClBKjfK5oNmuLYoklWWsn6ZZYbhAAAP72dumP6MirAWnT0POonLprXXYw9nSGqEpdTGsxUDbN3xJtZjy0GgYYX5BxkQhPnJFOU0DUk+wJvrolcQvhihrjghGoRf1W/gbYmRIV93JV66AFbqBLAMPkCl9cUmpQ04icnEEHRMjJJ4EhIutxja0c10eYiqRSj5Vy+lV84AA=) 100% 100%/cover}
+.slides{position:absolute;inset:0;background:url(data:image/webp;base64,UklGRrgAAABXRUJQVlA4IKwAAACwBACdASowAB4APuliqU2pJaQiKq35IB0JYwDE2Fr2nHE+OA+whW8tsRz93dgAAP72dumP6MirAWnUAXeYhAJpPKpavNrvRWdH6huMxyzwb22w/Zl6qelcpmXhJIqLHAqIPCCI59HyLuPwpNJp4QciIosiCG8TLBRR571O5ZYzpmfFQw6k3F19UUB8GkMw9hFEXd0NvI6dVTszpoU1IamDtb1L3vvhJXaFiAAA) 100% 100%/cover}
 .loop :is(video,img){opacity:0;transition:opacity 0s .6s}
 .loop :is(video.on,.on img){opacity:1;z-index:1;transition:opacity .6s}
 .loop::after{content:"";position:absolute;inset:0;z-index:2;background:linear-gradient(0deg,var(--night),transparent 20%)}
@@ -366,7 +366,7 @@ html:not(.touring) .pointer{visibility:hidden}
   /* The motion has a cut of its own for this format, 4:3, with the window in the middle. --words is what the words need. */
   .stage .loop{inset:46px 0 auto;margin:auto;translate:none;width:min(100%,var(--loop)*1.6);height:var(--loop);aspect-ratio:auto;--fade:max(0px,(100cqw - var(--loop)*1.6)*.7);--cut:linear-gradient(90deg,transparent,#000 var(--fade),#000 calc(100% - var(--fade)),transparent);-webkit-mask-composite:source-over;mask-composite:add}
   .stage .loop :is(video,img){object-position:50% 30%}
-  .slides{background:url(data:image/webp;base64,UklGRjYBAABXRUJQVlA4ICoBAACQCACdASowACQAPu1sqFAppiOiqrqsATAdiUAX3oh067dLd/ITHhd7UFNCQPCLOm5zfamp8DvdnzS/OA835d6/CZfvJYzBuYPbka+SgAD++l24a07XuYhvtTqxKPJydaChUQqNTdo9rZZEZlINlmtC2Qo8uTgfjKhmxbsAVN0ejfXKIc+9w5hesWNsz1pTQ37a/1gX5Rwj3BcYoM3z7PPa+9rPyB1FecCFqLt6PNyGxX9k7e+XGodhxXseRZ/pZDXIErzqxPcCPCgdvf7VfUHbA1cGBRqsICGGDpJkkG5ohKhWcb4f3dj2XazIxQfTWsxJS3+cvMYG87BHqr9z7n20gWHn3jC+hQ8XUhiLFdO3pIwZg87lKx8HgMgubHS8QeGJS7Ml+0K0AAAA) 50% 30%/cover}
+  .slides{background:url(data:image/webp;base64,UklGRiQBAABXRUJQVlA4IBgBAADwBwCdASowACQAPu1sp1AppiMiqrqsATAdiUAXIwVw2vMsc5NWv3KLQTgo86oG05b8mAvtGG6DLy7gYRGaRJYgKae/pBioQAAA/vpbiUPZdOFzi67/vBFOt9ye3RmqKuXLN2/fngr/ufEqZmcGqJk68MlW0Stvn8VdLXCTKTK9ltUOT74FlAxFGJ/K/zvHSu8QZOiCvw3aIxfoMiXfk+NrIvTvROhj22Jr3v3/I42Fiem/jwQl5/EDlJHaNHKppkWA15zBzedA7k0mhBR7ww88+buFTpmKd7VZDzkVfNdTgzWnQTkJm5BgqpvA5TBDbvnVWBIROvQZtBwGhqC0ms9Smoc6NVvLaykx4511bPUF5/JrLyJLluAA) 50% 30%/cover}
   .loop::after{background:linear-gradient(0deg,var(--night),transparent 14%,transparent 90%,#02071a)}
   .hero .say,.moves .hero>.say{align-content:start;height:auto;min-height:100svh;max-height:none;padding:calc(var(--loop) + 66px) var(--side) 24px}
   h1{font-size:clamp(36px,10.6vw,74px)}

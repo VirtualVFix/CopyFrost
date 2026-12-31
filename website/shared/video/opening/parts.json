@@ -1,0 +1,22 @@
+{
+ "parts": {
+  "freeze": { "seconds": 5.5, "at": 4.6 },
+  "find": { "seconds": 4.7, "at": 2.4 },
+  "themes": { "seconds": 4.4, "at": 0.76 },
+  "transform": { "seconds": 9.2, "at": 4.9 },
+  "filter": { "seconds": 4.5, "at": 4 },
+  "menu": { "seconds": 7, "at": 3.6, "back": [0.4, 5.6] },
+  "screenshot": { "seconds": 8, "at": 5.45, "back": [0.4, 6.6], "green": [4.65, 4.95, 6.85, 7.45] },
+  "media": { "seconds": 7.05, "at": 3.9 },
+  "secret": { "seconds": 6.4, "at": 3.7 },
+  "edit": { "seconds": 6.2, "at": 4.2 }
+ },
+ "home": {
+  "window": "1129,430,2413,1499",
+  "eye": "2231,302,2344,349"
+ },
+ "away": {
+  "window": "1330,650,2402,1527",
+  "eye": "2261,434,2374,481"
+ }
+}
