@@ -8,10 +8,11 @@
 //        swipe (one scroll with a wheel), turn (a phone is turned in a section and in the tour), reload (in the tour and below it), broken (each script is missing once, and the pictures of the melting ice),
 //        frost (the ferns on the buttons come in two halves, and the button of the first screen freezes when it can be seen),
 //        film (the film of the opening is here for whoever comes back up), line (nothing takes the line from it when they come back early),
+//        stuck (a film that stops on the way doesn't hold back the rest of the page), away (whoever opens Privacy doesn't load the film),
 //        calm (reduced motion: the scenes stay below each other, with frost, fox and ice), simple (what ?simple in the address does). OUT gets a picture before and after, but not from Firefox.
 // In top, middle, play and press every frame of the change is looked at: no words of another scene, no opening behind a later scene, no empty stage.
 const playwright = require('playwright-core'), { exe, gpu } = require('./browser.cjs'), { mkdirSync } = require('node:fs'), http = require('node:http');
-const ALL = 'top,middle,below,play,later,early,moved,soon,steps,up,press,swipe,turn,reload,broken,frost,film,line,calm,simple';
+const ALL = 'top,middle,below,play,later,early,moved,soon,steps,up,press,swipe,turn,reload,broken,frost,film,line,stuck,away,calm,simple';
 const [engine = 'chromium', sizes = '1440x900,390x664t,844x390t', cases = ALL, out = ''] = process.argv.slice(2);
 const address = process.env.ADDRESS || 'http://127.0.0.1:8791/page/', wait = ms => new Promise(done => setTimeout(done, ms)), faults = [], left_out = [];
 if (out) mkdirSync(out, { recursive: true });
@@ -266,6 +267,14 @@ async function run(browser, size, what) {
         await hold('runs'); await gate('fox', /pup\.js/); await gate('film', /opening[a-z-]*\.mp4/); await open(); await comes('posing'); await click('.line a[href="#find"]'); await wait(600); await come('runs'); if (!await comes('frosted')) bad('it never is frosted');
         await page.waitForFunction(() => document.querySelector('script[src="pup.js"]')); await up(); await wait(500); asked.length = 0; gates.fox(); await wait(2500); if (asked.includes('night.js')) bad('the night takes the line from the film'); gates.film(); if (!await rolls(4000)) bad('the film never comes'); if (!await comes('loaded')) bad('the rest never comes');
       }
+    }
+    if (what === 'stuck') {
+      const line = await halves('.mp4'); try { await page.goto(line.address, commit); if (!await page.waitForFunction(() => document.documentElement.classList.contains('loaded'), null, { timeout: 20000 }).then(() => true, () => false)) bad('the rest of the page waits for a film that has stopped'); } finally { line.close(); }
+    }
+    if (what === 'away') {
+      const asked = []; page.on('request', ask => { if (/opening[a-z-]*\.mp4/.test(ask.url())) asked.push(ask.url()); });
+      await open('#privacy'); if (!await comes('loaded')) bad('it never is loaded'); await wait(1500); if (asked.length) bad('the film loads for a visitor below the tour');
+      await click('.to-top'); if (!await page.waitForSelector('.loop.rolls', { timeout: 8000 }).then(() => true, () => false)) bad('the film never comes for whoever goes up');
     }
     if (what === 'simple') {
       await open('?simple'); await wait(2500); const { is } = await view(page); if (is !== 'posing') bad(`with ?simple the page is ${is}`);

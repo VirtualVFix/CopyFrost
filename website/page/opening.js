@@ -12,9 +12,10 @@ window.CFOpening = () => {
   const WIDE = 2600, LEAST = 220;
   // The large file has TRIAL seconds to reach this PACE, in seconds of film per second. Otherwise the smaller one comes.
   const TRIAL = 1.5, PACE = 1.2;
+  const SILENCE = 10, WHILE = 60;
   // quiet: no motion is wanted. near: the first screen is seen. turns: the slides may change. may: the page is ready for the film.
   // last: all the rest is here. waiting: parts of the page that come when the film doesn't need the line.
-  let quiet = calm.matches, near = true, turns = false, may = false, last = false, waiting = [], loading = false, shown = false, begun = 0, known = Infinity, came = 0, mark = null, hangs = 0, stopped = false, slow = false, chosen = null, at = 0, waited = 0, frost = null;
+  let quiet = calm.matches, near = true, turns = false, may = false, last = false, waiting = [], loading = false, shown = false, begun = 0, known = Infinity, came = 0, mark = null, hangs = 0, stopped = false, slow = false, rich = false, most = 0, fed = 0, chosen = null, at = 0, waited = 0, frost = null;
 
   // How fast the line was for what the page has loaded already. A file from the cache says nothing, but some browsers know the line.
   function speed() {
@@ -50,8 +51,14 @@ window.CFOpening = () => {
     return !stopped && CFOpening.lasts(chosen.dataset.weight.split(' ').map(Number), duration, now, end, pace());
   }
 
-  // Does the film need the line for itself?
-  const busy = () => loading && near && !quiet && !(shown && (whole() || film.networkState === 1 || pace() > 4));
+  // Does the film need the line for itself? Not once it had more than enough (rich), and not when nothing of it comes for SILENCE
+  // seconds or it isn't here after WHILE: the rest of the page doesn't wait for a film that never arrives.
+  function busy() {
+    const now = performance.now(), end = here();
+    if (end > most) { most = end; fed = now; }
+    rich ||= shown && (whole() || film.networkState === 1 || pace() > 4);
+    return loading && near && !quiet && !rich && now - Math.max(fed, begun) < SILENCE * 1000 && now - begun < WHILE * 1000;
+  }
   function first() { if (last || speed() >= LEAST) load(); }
   function load() {
     if (loading || !may || quiet || !near && !last) return;
@@ -59,7 +66,7 @@ window.CFOpening = () => {
     chosen = sources.find(source => (!source.media || matchMedia(source.media).matches) && !('slow' in source.dataset)) || sources.at(-1);
     const small = sources.find(source => 'slow' in source.dataset);
     if (!upright.matches && (slow || matchMedia(small.media).matches)) chosen = small;
-    loading = true; begun = performance.now(); came = 0; mark = null; film.preload = 'auto'; film.src = chosen.dataset.src;
+    loading = true; rich = false; most = 0; begun = performance.now(); came = 0; mark = null; film.preload = 'auto'; film.src = chosen.dataset.src;
     start();
   }
   // The large file is too slow for this line.
@@ -92,7 +99,7 @@ window.CFOpening = () => {
     if (quiet) return;
     if (loading && !shown) {
       if (near && enough()) return show();
-      if (large() && !whole() && now - begun > TRIAL * 1000 && pace() < PACE) return less();
+      if (near && large() && !whole() && now - begun > TRIAL * 1000 && pace() < PACE) return less();
     }
     if (!near) return;
     if (!shown) { if ((waited += LOOK) > (at || slides[1]?.dataset.here ? SLIDE : PATIENCE)) next(); return; }
