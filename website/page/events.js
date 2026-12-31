@@ -10,10 +10,13 @@ window.CFEvents = (() => {
     { name: 'Christmas', from: '12-20', to: '01-07', style: 'snow' },
   ];
   // line: what the small fox walks on, in the tour and on the rows of "How long a copy stays on ice", one of LINES.
-  // A script for one style or line alone has its name as data-only in index.html.
+  // over: what lies on the ice: a little snow (dust.js) or water (water.js). A script that only some of them need has their names as
+  // data-only in index.html.
   const STYLES = {
     ice: { line: 'ice' },
     snow: { line: 'snow' },
+    'light-snow': { line: 'ice', over: 'snow' },
+    wet: { line: 'ice', over: 'water' },
   };
   const USUAL = 'ice';
   // ice is clear ice with fine cracks (ice-looks.js). fire has steps of light. plain is the line of frost from before the fox came,
@@ -31,7 +34,7 @@ window.CFEvents = (() => {
     const own = LINES.includes(line), event = EVENTS.find(event => sound(event) && fits(event, day.length < 10 ? `${date.getFullYear()}-${day}` : day));
     // Whoever asks for a line wants to see that one, so no event dresses it up.
     const style = Object.hasOwn(STYLES, asked.get('style')) ? asked.get('style') : own ? USUAL : event?.style || USUAL;
-    return { style, ...STYLES[style], ...own && { line } };
+    return { style, ...STYLES[style], ...own && { line, over: undefined } };
   }
   return { EVENTS, STYLES, LINES, USUAL, look };
 })();

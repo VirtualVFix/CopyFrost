@@ -57,11 +57,11 @@ const CFLooks = (() => {
     for (let x = x0 + 22 + r(41) * 30, i = 0; x < e - 20; x += 54 + r(++i + 42) * 100) { const wide = 7 + r(i + 43) * 14, a = free(x + wide / 2, wide / 2 + 9) ? .17 : .04; for (const [from, to, k] of [[0, wide, 1], [wide + 3, wide + 4.4, 1.4]]) area(c, [[x + from + 9, edge], [x + to + 9, edge], [x + to - 9, low], [x + from - 9, low]], across(c, edge, low, [light(a * k), light(a * k * .1)])); }
   };
 
-  // Water: beads on the front, some of them run down, and puddles where she walks
-  function water(c, { r, x0, e, y, edge, low, free, big }, much) {
+  // Water: beads on the front, some of them run down, and puddles where she walks. Real water has puddles of its own (water.js).
+  function water(c, { r, x0, e, y, edge, low, free, big }, much, pools) {
     const bead = (x, y, s) => { c.fillStyle = 'rgb(2 12 40/.45)'; dot(c, x + s * .1, y + s * .32, s, s * 1.06); c.fillStyle = across(c, y - s, y + s, ['#24467c', '#4d79b4', '#c4dcf6']); dot(c, x, y, s * .92, s); c.fillStyle = '#fff'; dot(c, x - s * .32, y - s * .42, s * .22, s * .18); };
     for (let i = 0; i < (e - x0) / (big ? 5 : 11) * much; i++) { const s = (big ? .7 : .5) + r(i + .23) ** 3 * (big ? 2.5 : 1), x = x0 + 7 + r(i + .13) * (e - x0 - 14), at = edge + 2.6 + s + r(i + .47) * (low - edge - 5 - 2 * s); if (free(x, 3 + s)) bead(x, at, s); }
-    for (let x = x0 + 20 + r(96) * 30, i = 0; x < e - 24; x += (34 + r(++i + 97) * 62) / clamp(much, .4)) { const wide = 7 + r(i + 98) * 11, at = y - 1.6 + (r(i + 99) - .5) * 3; c.fillStyle = 'rgb(4 20 58/.5)'; dot(c, x, at, wide, 1.9); c.strokeStyle = light(.6); c.lineWidth = .6; c.beginPath(); c.ellipse(x, at, wide, 1.9, 0, .2, 2.7); c.stroke(); }
+    for (let x = x0 + 20 + r(96) * 30, i = 0; x < e - 24; x += (34 + r(++i + 97) * 62) / clamp(much, .4)) { const wide = 7 + r(i + 98) * 11, at = y - 1.6 + (r(i + 99) - .5) * 3; if (pools) { pools.push([x, wide]); continue; } c.fillStyle = 'rgb(4 20 58/.5)'; dot(c, x, at, wide, 1.9); c.strokeStyle = light(.6); c.lineWidth = .6; c.beginPath(); c.ellipse(x, at, wide, 1.9, 0, .2, 2.7); c.stroke(); }
     if (big) for (let x = x0 + 18 + r(91) * 30, i = 0; x < e - 10; x += (26 + r(++i + 92) * 52) / much) if (free(x, 7)) { const to = edge + (low - edge) * (.45 + r(i + 93) * .5); line(c, [[x, edge + 1], [x + (r(i + 94) - .5) * 1.4, (edge + to) / 2], [x, to]], across(c, edge, to, [light(.06), light(.4)]), 1.8); bead(x, to, 2 + r(i + 95) * .9); }
   }
 
@@ -73,8 +73,9 @@ const CFLooks = (() => {
     levels.forEach((points, k) => { for (let i = 0; i < points.length - 1;) { const long = 14 + Math.round(r(i + k * 31 + 131) * 30), part = points.slice(i, i + long + 1), [from] = part[0], [to] = part.at(-1), g = c.createLinearGradient(from, 0, to, 0), a = (.12 + r(i + k * 17 + 133) * .26) * (free((from + to) / 2, (to - from) / 2) ? 1 : .3); g.addColorStop(0, light(0)); g.addColorStop(.5, light(a)); g.addColorStop(1, light(0)); line(c, part, g, .5 + r(i + k + 134) * .7); i += Math.ceil(long * .6); } });
   };
 
+  // Returns its upper edges, behind her and in front of her, and the ends of its icicles.
   function draw(c, block) {
-    const { x0, x1, y, down, open, wet, age = .5, words = [] } = block, at = x0 * 1.7 + y * 3.1, r = i => rnd(i + at), big = down > 20, melted = clamp(1 - age * 2), old = clamp(age * 2 - 1);
+    const { x0, x1, y, down, open, wet, age = .5, words = [], pools } = block, tips = [], at = x0 * 1.7 + y * 3.1, r = i => rnd(i + at), big = down > 20, melted = clamp(1 - age * 2), old = clamp(age * 2 - 1);
     const sway = 1 + melted * 1.1 - old * .75, round = 1 + melted * .9 - old * .5, long = big ? 5 + melted * 10 - old * 5 : down < 10 ? 1.6 : 4, gap = big ? 58 - melted * 38 + old * 40 : 46;
     const low = y + down - (big ? 1.5 : 2.6), e = open ? x1 + 12 : x1, edge = y + NEAR, free = (x, room = 5) => words.every(([a, b]) => x < a - room || x > b + room);
     const soft = (x, a, b) => { const from = clamp((x - x0) / a), to = clamp((e - x) / b); return 2 - Math.sqrt(1 - (1 - from) ** 2) - Math.sqrt(1 - (1 - to) ** 2); }, p = (7 + r(1) * 7) * round, q = (6 + r(2) * 9) * round;
@@ -86,13 +87,14 @@ const CFLooks = (() => {
     area(c, [...ledge, ...bottom.slice().reverse()], across(c, edge, low + 5, tones(FACE))); area(c, [...back, ...ledge.slice().reverse()], across(c, y - FAR, edge, tones(TOP)));
     if (old && big) layers(c, it, old);
     mirror(c, it); cracks(c, it, melted, old);
-    if (melted) water(c, it, melted);
+    if (melted) water(c, it, melted, pools);
     // One thin edge of light, like the border of the buttons, and a soft one around it
     for (const [wide, a] of [[3, .12], [1, .62]]) line(c, ledge, light(a), wide); line(c, ledge.map(([x, at]) => [x, at + 1.8]), 'rgb(2 12 40/.3)', 1.6);
     for (const [wide, a] of [[5, .12], [1.8, .6]]) line(c, whole.concat([whole[0]]), light(a), wide);
     c.restore();
     // The drop at the end of a long icicle
-    c.fillStyle = light(.85); if (long > 2) bottom.forEach(([x, at], i) => { if (i > 2 && at > low + (big ? 5.4 : 3.4) && at >= bottom[i - 1][1] && at > (bottom[i + 1]?.[1] ?? 0)) { dot(c, x, at - 1.2, 1); if (wet) dot(c, x, at + 4.6, 1.05, 1.5); } });
+    c.fillStyle = light(.85); if (long > 2) bottom.forEach(([x, at], i) => { if (i > 2 && at > low + (big ? 5.4 : 3.4) && at >= bottom[i - 1][1] && at > (bottom[i + 1]?.[1] ?? 0)) { tips.push([x, at]); dot(c, x, at - 1.2, 1); if (wet && !pools) dot(c, x, at + 4.6, 1.05, 1.5); } });
+    return { up, lip, tips, e };
   }
   return { draw };
 })();

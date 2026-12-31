@@ -5,7 +5,9 @@
 // and sleep. Her looks are drawings with the same joints (pup-looks.js).
 // trail: the ground she leaves her steps on (trail.js, stairs.js). guide: leads her instead of the tour, asked in each frame in which
 // she's free. temper: with the pointer she plays as with a mouse (hunt), or she runs to it wherever it goes (chase).
-// ice: she slides. feel: is told in each frame where she touches the ground, and says if there's snow that flies by itself (snow-caps.js).
+// ice: she slides. feel: is told in each frame where she touches the ground and what she does there, and says if there's snow or water that flies
+// by itself (snow-caps.js, dust.js, water.js). Those also say what else she likes to do on it (likes), and what she wants to do now (wants).
+// CFPup.more: poses and acts that come with a style.
 // stamina: so many seconds she goes after the pointer. Then she sleeps where she is (rests is called), until it has left and comes again.
 const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, stamina = Infinity, rests, feel } = {}) => {
   const LOOK = CFPup.look, calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -110,6 +112,7 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
       caught: [['splat', .55], ['stand', .5, { shake: 1 }], ['watch', .5, { prick: 1 }], ['sit', 2.6, { face: 1, wag: 2 }]],
     });
   }
+  Object.assign(ACTS, CFPup.more?.(POSES));
   const now = Object.fromEntries(joints.map(j => [j.id, STAND[j.id] || 0])), GAIT = { trot: [30, 26], run: [44, 46], skate: [52, 38] };
   let x = 0, goal = 0, dir = 1, turned = 1, up = 0, phase = 0, speed = 0, leap = null, act = null, face = 0, asleep = false, drowsy = 0, rested = 0, wink = 2, shown = false;
   let playing = false, frame = 0, last = 0, clock = 0, size = 1, wide = 1, mouse = null, moved = 0, wag = 0;
@@ -119,8 +122,8 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
   let ground = 0, zone = null;
   // weary: when she got tired. away: the pointer has been somewhere else since then.
   let spent = 0, weary = 0, away = false;
-  // grasp: how much she hangs by her front paws. rolled: 1 on her feet, -1 on her back. snowy: she stands in snow that flies by itself.
-  let grasp = 0, rolled = 1, snowy = false;
+  // grasp: how much she hangs by her front paws. rolled: 1 on her feet, -1 on her back. snowy: she stands in snow that flies by itself. stood: the paws that were on the ground in the last picture, was: where she was then.
+  let grasp = 0, rolled = 1, snowy = false, stood = new Set(), was = 0;
   // On ice. mode: how she slides just now (skate), since: for how long, grip: how much her paws hold, whirl: for how long she has been turning around
   // while she slides, round: how far. rim: where the ice begins and ends. bored: how long she has had nothing to do.
   let mode = '', since = 0, grip = 0, mark = 0, other = false, slips = false, whirl = 0, round = 0, after = null, rim = null, bored = 0;
@@ -164,8 +167,9 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
   // Where she touches the ground: [place, half of its width] in px. In the air it's nowhere, and lying down it's all of her.
   function touches() {
     if (up > .6 || leap && leap.t > .15) return [];
-    const paws = grasp > .5 ? PAWS.slice(0, 2) : PAWS, low = sole(paws); if (asleep || rolled < .5 || grasp < .5 && low < 56 * Math.cos(now.root * Math.PI / 180) + 4) return [[x, 130 * size]];
-    return paws.filter(id => spots[id][1] > low - 24).map(id => [x + turned * spots[id][0] * size, 28 * size]);
+    // The third part says which paw it is.
+    const paws = grasp > .5 ? PAWS.slice(0, 2) : PAWS, low = sole(paws); if (asleep || rolled < .5 || grasp < .5 && low < 56 * Math.cos(now.root * Math.PI / 180) + 4) return [[x, 130 * size, 'all']];
+    return paws.filter(id => spots[id][1] > low - 24).map(id => [x + turned * spots[id][0] * size, 28 * size, id]);
   }
   const puff = () => snowy || flakes.forEach((flake, i) => {
     const to = (i - 2) * 6;
@@ -326,7 +330,8 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
       if (act.t >= seconds) { if (hop) ice ? trail.land(x) : puff(); act.t = 0; if (++act.i >= act.list.length) { const { then } = act; dir = act.dir; act = null; then?.(); } }
     } else {
       speed = 0; rested += dt;
-      if (ice && !weary && (bored += dt) > 4 && (playing ? !close : drowsy > 2 && drowsy < 4)) { bored = -6 * Math.random(); start(['mirror', 'loose', 'lick'][Math.floor(Math.random() * 3)]); }
+      const wish = !weary && trail?.wants?.(rested), idle = [...trail?.likes || [], 'mirror', 'loose', 'lick'];
+      if (wish) start(wish); else if (ice && !weary && (bored += dt) > 4 && (playing ? !close : drowsy > 2 && drowsy < 4)) { bored = -6 * Math.random(); start(idle[Math.floor(Math.random() * idle.length)]); }
       if (playing && !found) { pose = rested > 2.6 ? POSES.gaze : POSES.watch; if (close) look = 1; }
       else {
         // At rest: she sits and looks at the visitor, then she looks for the visitor, and then she sleeps.
@@ -354,7 +359,8 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
     face += ((look && dir * turned > 0 ? 1 : 0) - face) * (hold ? 1 - Math.exp(-dt * 26) : k2); turned = round || turned + (dir - turned) * (1 - Math.exp(-dt * (slides() ? 13 : 20))); round = 0;
     grasp += ((hold ? 1 : 0) - grasp) * (1 - Math.exp(-dt * 16)); rolled += ((roll ? -1 : 1) - rolled) * k2;
     wink = wink < 0 ? 2.5 + (clock * 7919 % 3) : wink - dt;
-    draw(shut || (wink < .13 && wink > 0), close, asleep); snowy = !!feel?.(touches(), dt);
+    draw(shut || (wink < .13 && wink > 0), close, asleep);
+    const at = touches(); snowy = !!(feel || trail?.feel)?.(at, dt, { fresh: at.filter(([, , id]) => !stood.has(id)), speed: dt ? (x - was) / dt : 0, shake, tongue, wag, dir }); stood = new Set(at.map(([, , id]) => id)); was = x;
     // What has begun in this picture may have asked for the next one already. A second one would run beside it for good.
     if (!asleep && shown && !held) frame ||= requestAnimationFrame(step); else halt();
   }

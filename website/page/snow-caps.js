@@ -1,6 +1,6 @@
 // Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Snow on the buttons, for the style snow (events.js). It settles when a button comes into view. The pointer, a finger or the focus shakes it off,
+// Snow on the buttons, for the styles snow and light-snow (events.js). It settles when a button comes into view. The pointer, a finger or the focus shakes it off,
 // and some time after it has snowed again. The chosen tab stays clear, as with the frost (rime.js).
 // On the button Top the small fox walks in it (perch.js), and there it gives way: CFCaps has the snow of that button.
 const CFCaps = new Map();
@@ -9,7 +9,7 @@ const CFCaps = new Map();
   const FALL = 30, HANG = 14; // the canvas reaches so far below a button, and the snow so far below its upper edge
   const SETTLE = 1.5, AGAIN = 2400;
   // Under her paws so much of its height is left. After FILL seconds new snow has filled a print.
-  const FLOOR = .3, FILL = 26;
+  const THIN = document.documentElement.dataset.style === 'light-snow', FLOOR = THIN ? .06 : .3, FILL = 26;
   function cap(button, n) {
     // soft: the fox walks here. Then there's room for what she throws up, it slides off in finer slices, and top and hang say for each px of its length how much of the snow
     // is left, above the edge and hanging over it. high and low: how far it reached there.
@@ -22,7 +22,7 @@ const CFCaps = new Map();
       w = wide; h = tall; sharp = fine;
       Object.assign(canvas.style, { left: -SIDE + 'px', top: -OVER + 'px', width: w + 2 * SIDE + 'px', height: h + OVER + FALL + 'px' }); canvas.width = (w + 2 * SIDE) * sharp; canvas.height = (h + OVER + FALL) * sharp;
       // A small button carries less.
-      const size = clamp(h / 50, .6, 1); snow = sheet(w + 2 * SIDE, OVER + HANG, sharp, s => cover(s, { x0: SIDE, x1: SIDE + w, y: OVER, high: soft ? 1.1 : size, hang: size * .8, over: 1.5, turn: 10, at: n * 37 }, sharp));
+      const size = clamp(h / 50, .6, 1); snow = sheet(w + 2 * SIDE, OVER + HANG, sharp, s => cover(s, { x0: SIDE, x1: SIDE + w, y: OVER, high: (soft ? 1.1 : size) * (THIN ? .62 : 1), hang: size * (THIN ? .3 : .8), over: 1.5, turn: 10, at: n * 37, thin: THIN }, sharp));
       if (soft) {
         const { data, width, height } = snow.getContext('2d').getImageData(0, 0, snow.width, snow.height), filled = (x, y) => data[(y * width + Math.floor((x + .5) * sharp)) * 4 + 3] > 200, edge = Math.round(OVER * sharp);
         const reach = way => Array.from({ length: w + 2 * SIDE }, (_, x) => { let y = edge; while (y >= 0 && y < height && filled(x, y)) y += way; return Math.abs(y - edge) / sharp; }); [high, low] = [reach(-1), reach(1)]; level();

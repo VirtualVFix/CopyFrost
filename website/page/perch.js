@@ -16,18 +16,19 @@ const CFPerch = (() => {
   // came: how often she has climbed up. climbs: she's on her way up, and does next when she's there. path: where she still wants to go.
   // high: how high she stands on the snow. at: where she was in the last frame.
   let here = false, going = false, busy = false, hot = false, climbs = false, next = '', left = 0, pause = 0, came = 0, bag = [], path = [], high = 0, at = 0, slept = 0, told = 0;
-  const alone = () => snow() ? ['pace', 'romp', 'bounce', 'roll', ...ALONE.filter(name => name !== 'bounce')] : [...ALONE];
+  // A little snow and water have things of their own to do (dust.js, water.js).
+  const own = window.CFOver?.().likes || [], alone = () => snow() ? [...new Set(['pace', own[0], 'romp', own[1], 'bounce', ...own, 'roll', ...ALONE])].filter(Boolean) : [...ALONE];
   const pup = CFPup(way, { guide(dt) {
     if (here && !climbs && path.length) { if (!pup.moving) pup.go(middle() + path.shift() * Math.max(5, button.offsetWidth / 2 - 15)); return; }
     if (!pup.moving) pup.hurry(false);
     if (!here || climbs || !left || (pause -= dt) > 0 || pup.moving) return;
     // First in this order, then in a new one each time. Warmth is enjoyed without a pause.
     if (!bag.length) bag = hot ? [...WARM].reverse() : left > MANY - 1 ? alone().reverse() : alone().sort(() => Math.random() - .5);
-    pause = hot ? 0 : 2.4 + Math.random() * 2.6; if (!--left) slept = scrollY; act(bag.pop());
-  }, feel(touches, dt) {
-    const to = here && snow()?.(touches, dt, dt && (pup.x - at) / dt, pup.hangs) || 0; at = pup.x;
+    pause = hot ? 0 : 2.4 + Math.random() * 2.6; if (!--left) slept = scrollY; act(snow()?.wants?.() || bag.pop());
+  }, feel(touches, dt, how) {
+    const to = here && snow()?.(touches, dt, dt && (pup.x - at) / dt, pup.hangs, how) || 0; at = pup.x;
     if (touches.length && Math.abs(high - to) > .02) way.style.translate = `0 ${-(high += (to - high) * (1 - Math.exp(-dt * 16))).toFixed(2)}px`;
-    return high > .5;
+    return high > .5 || root.classList.contains('damp');
   } });
   const middle = () => way.clientWidth / 2;
   function come() {
