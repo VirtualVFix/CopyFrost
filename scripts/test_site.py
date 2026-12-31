@@ -202,6 +202,13 @@ class SiteTests(unittest.TestCase):
         self.assertEqual(len(fonts), 2)
         self.assertTrue(all(font.read_bytes().startswith(b"wOF2") for font in fonts))
 
+    def test_a_file_name_is_no_name_for_a_page(self):
+        self.assertEqual(site_tool.inline("see [SUPPORT.md](SUPPORT.md)"), 'see <a href="index.html#help">Support</a>')
+
+    def test_a_wide_table_says_what_a_cell_is(self):
+        self.assertIn('<td>A</td><td>B</td><td data-head="Required">No</td>', site_tool.table(["| What | Why | Required |", "|---|---|---|", "| A | B | No |"]))
+        self.assertNotIn("data-head", site_tool.table(["| What | Why |", "|---|---|", "| A | B |"]))
+
     def test_an_unknown_link_stops(self):
         with self.assertRaises(SystemExit):
             site_tool.convert("# A\n\nText\n\n## B\n\n[plan](plan.md)")

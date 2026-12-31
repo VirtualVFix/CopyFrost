@@ -64,6 +64,11 @@ def link(target):
     return LINKS[name]
 
 
+def label(text):
+    # A visitor doesn't know the files behind the pages.
+    return text[:-3].capitalize() if text in LINKS else text
+
+
 def inline(text):
     parts = re.split(r"(`[^`]+`)", text)
     for number, part in enumerate(parts):
@@ -72,7 +77,7 @@ def inline(text):
             continue
         part = escape(part, quote=False)
         part = KEYS.sub(lambda match: "<kbd>%s</kbd>" % match.group(), part)
-        part = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", lambda match: '<a href="%s">%s</a>' % (link(match[2]), match[1]), part)
+        part = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", lambda match: '<a href="%s">%s</a>' % (link(match[2]), label(match[1])), part)
         parts[number] = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", part)
     return "".join(parts)
 
@@ -80,7 +85,9 @@ def inline(text):
 def table(lines):
     cells = [[cell.strip() for cell in line.strip().strip("|").split("|")] for line in lines]
     head = "".join('<th scope="col">%s</th>' % inline(cell) for cell in cells[0])
-    body = "".join("<tr>%s</tr>" % "".join("<td>%s</td>" % inline(cell) for cell in row) for row in cells[2:])
+    # A phone shows the cells of a wide table one below the other, so the short ones say what they are.
+    tell = ["" if i < 2 else ' data-head="%s"' % escape(cell) for i, cell in enumerate(cells[0])]
+    body = "".join("<tr>%s</tr>" % "".join("<td%s>%s</td>" % (tell[i], inline(cell)) for i, cell in enumerate(row)) for row in cells[2:])
     return '<div class="table"><table><thead><tr>%s</tr></thead><tbody>%s</tbody></table></div>' % (head, body)
 
 
