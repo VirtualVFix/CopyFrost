@@ -49,6 +49,8 @@ flowchart TD
 6. **Merge and push.** The manager merges accepted work into `dev`, repeats the checks it can affect and pushes `dev`. A full check closes each batch.
 7. **Release.** `main`, version tags, signing and uploads happen only when the owner asks.
 
+The [website](site.md) goes the same way with roles of its own. Its checks run in browsers on this Mac, and the owner accepts every new look.
+
 ## Agents
 Each file in [.claude/agents](../../.claude/agents) is one role. Codex has the same roles in [.codex/agents](../../.codex/agents). The [delivery guide](copyfrost-delivery.md) lists the model and effort of each.
 
@@ -65,7 +67,8 @@ Each file in [.claude/agents](../../.claude/agents) is one role. Codex has the s
 | `copyfrost-spec-author`, `copyfrost-spec-reviewer` | Write and check the specifications |
 | `copyfrost-docs-writer` | Writes the pages for users and for developers, and looks up every fact in the code |
 | `copyfrost-translator`, `copyfrost-language-reviewer` | Translate and check wording |
-| `copyfrost-site-curator`, `copyfrost-site-reviewer` | Build and check the pages of the [website](site.md) |
+| `copyfrost-site-curator`, `copyfrost-site-reviewer` | Build and review the pages of the [website](site.md) |
+| `copyfrost-site-tests` | Writes the failing tests for a change of the website |
 | `copyfrost-site-film` | Makes the opening, the [films](site-film.md) or their songs |
 
 ## Skills
@@ -78,6 +81,7 @@ A skill is a short guide that an AI tool loads for one kind of task. The text of
 | `copyfrost-ui-spec`, `copyfrost-app-spec` | Changing the design or the specification of a behavior | Yes |
 | `copyfrost-spec-review`, `copyfrost-native-review` | Checking the specifications, or the app against the design | Yes |
 | `copyfrost-localize` | New or changed texts and translations | Yes |
+| `copyfrost-site-step` | Delivering one change of the website | Yes |
 | `copyfrost-site` | The public website, its texts and pictures | Yes |
 | `copyfrost-site-film` | The opening and the films of the tour | Yes |
 | `copyfrost-site-music` | The songs for the films | Yes |

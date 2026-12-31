@@ -27,7 +27,7 @@ The site is at [virtualvfix.github.io/CopyFrost](https://virtualvfix.github.io/C
 |---|---|
 | [`website/`](../../website/README.md) on `dev` | The source: the webpage, its app pictures, its opening, the films of its tour and their songs. Every change is made here. |
 | Branch `site` | The website as visitors see it, nothing else. It shares no history with `dev` and is never merged. GitHub Pages shows it. The tool writes it, nobody edits it by hand. |
-| Branch `claude/site-variants` | The drafts and turned-down variants of December 2026. It stays on the owner's Mac, and nothing is changed there any more. |
+| Branch `claude/site-variants` | The drafts page: the newest version and all variants that the owner can choose from, at one address on the owner's Mac. It's never pushed. |
 | `docs/`, `scripts/`, `.agents/`, `.claude/` and `.codex/` on `dev` | The guides and prompts, the tools, the skills and agents |
 
 `SITE` in the commands below is `website/page`, the folder with `index.html`. Work in a worktree of your own, like every change on `dev`. The owner sees every version on this Mac first. A push of `site` puts it online at once, so it needs the owner's word each time.
@@ -155,14 +155,76 @@ The tutorial has pictures of its own in `docs/release/docs/images/tutorial/`, be
 | Without scripts | All text and links are there |
 
 ## The way of a change
-A word, a picture or a wrong fact: the session changes it itself, checks and shows it. The table "Change something" in [website/README.md](../../website/README.md) says which file it is and what else moves with it. Anything larger goes this way:
+The website is built like the app: a brief, tests first, building, a review by somebody else, then the merge. Two things differ. The page runs in the browsers of this Mac, so no test Mac is needed. And half of the result is a look, which no test can judge, so the owner accepts it. The skill `copyfrost-site-step` leads through the steps, and the forms are in the [prompts](../prompts/site.md).
 
-1. **Brief.** The site manager writes down the owner's words, what stays, the facts and who owns which file.
-2. **Build.** A curator owns its files. It writes the text first, then the page, then looks at its own pictures and fixes them. Two curators can work at once when one has the tour and the other the part below it.
-3. **Check.** `site.py check` is clean.
-4. **Review.** One pass by `copyfrost-site-reviewer`, who didn't build it: first impression, truth, style, access. A HOLD is fixed and looked at once more.
-5. **Show.** The owner gets an address on this Mac. Only the owner accepts a page.
-6. **Publish.** After the owner's word, as described below. Then open the live page.
+```mermaid
+flowchart TD
+    Owner["Owner<br/>words, choice, yes to publish"]
+    Site["Site manager<br/>the session that talks to the owner"]
+    Tests["Test writer<br/>a failing test for each rule"]
+    Curator["Curator<br/>builds, looks, simplifies"]
+    Checks["check.cjs full<br/>one receipt for one tree"]
+    Review["Reviewer<br/>visitor first, then the code"]
+    Manager["Manager session<br/>merges into dev, pushes dev"]
+    Public["Branch site<br/>the public website"]
+    Owner --> Site
+    Site -- brief --> Tests
+    Tests --> Curator
+    Curator --> Checks
+    Checks --> Review
+    Review -- HOLD --> Curator
+    Review -- ACCEPT --> Site
+    Site -- drafts page --> Owner
+    Site -- handoff --> Manager
+    Manager -. "after the owner's yes" .-> Public
+```
+
+### How large is it
+| Size | For example | The way |
+|---|---|---|
+| Correction | A word, a picture, a wrong fact | The site manager changes it, runs `check.cjs`, looks at both sizes and commits. No review. "Change something" in [website/README.md](../../website/README.md) says which file it is and what moves with it. |
+| Change | A new behavior, a scene, a section, an event, another order of loading, a fault | All steps |
+| New look | Another kind of ice, another animation, another layout | First three to five variants on the drafts page. The owner picks one. Then all steps for that one, and the others leave the page. |
+
+### Who does what
+| Role | Owns | Never |
+|---|---|---|
+| Site manager | The brief, the variants for the owner, the decision after a review, the handoff | Pushes `dev`, or `site` without the owner's word |
+| Test writer, `copyfrost-site-tests` | The tests, each seen red once | Changes the page |
+| Curator, `copyfrost-site-curator` | One part of the page with its slow side, its documents and its commits. A small change needs no curator, then the site manager builds it. | Touches the files of another curator |
+| Film and music, `copyfrost-site-film` | The opening, the films, their sound | Changes the page |
+| Reviewer, `copyfrost-site-reviewer` | One verdict for each point, on one commit | Edits, or reviews what it built |
+| Manager session | The merge into `dev`, the checks on the merged tree, the push of `dev` | |
+
+Up to three curators work at once, each in a worktree and on a branch `claude/<package>` of its own. The tour (`take.js`, `take.css`, the scenes in `index.html`) has one owner at a time, and so does the part below it. The models are in the [delivery guide](copyfrost-delivery.md).
+
+### Rule or look
+The brief numbers what has to be true and marks each point. A **rule** is something a program can find out, so it gets a test that fails first. A **look** gets pictures before and after. Many points are both: the snow on a button is a look, but that it's gone from the word when somebody presses the button is a rule.
+
+| Change | The test that fails first | Checks before the review | Look at |
+|---|---|---|---|
+| Words, facts | None. `site.py check` knows the forbidden ones. | quick | Both sizes, and the same fact elsewhere |
+| What starts, stops or answers a press | A case in `test.cjs`, or in `play.cjs`, `swipe.cjs` or `press.cjs` | full | The same with keys, a finger and a double press |
+| What loads when | A case in `opening.test.cjs` or `swap.cjs` | full | `?style=simplify`, and what `slow` prints |
+| An event or a style (`events.js`) | A case in `events.test.cjs`, and `style` in `swap.cjs` | full | The page with `?style=NAME`, and with `?date=` on the first day, the last day and the day after |
+| A scene of the tour | `test.cjs` for its slides and films, `press.cjs` for its presses | full | Every slide, the last picture, the way back |
+| Size, place, a new section | `fit.cjs` or `swipe.cjs`, when something was cut or out of reach | full | The sizes in the [style guide](site-style.md) |
+| A drawing: ice, snow, frost, the fox | None for the look. A rule for what it must not do, such as cover words. | full | Large pictures in both sizes, reduced motion |
+| The tools and `site.py` | `test_site.py` | quick | |
+
+`quick` is `node website/tools/check.cjs`, under a minute. `full` is `node website/tools/check.cjs full`, about five. Both show the website of this copy on a port of their own, and the last line names the tree they checked.
+
+### The steps
+1. **Brief.** The owner's words, the numbered points, what stays, the facts with their source, who owns which file, and what a slow line sees.
+2. **Red.** The test writer returns tests that fail for the right reason.
+3. **Green.** The curator writes the text, then the page, then looks at its own pictures and fixes them.
+4. **Simplify.** The whole diff is read once more, and what isn't needed goes.
+5. **Match.** The slides, the still pictures, the first look without scripts, the guides and `scripts/branch-files.json` say the same as the page.
+6. **Commit and check.** `check.cjs full` runs on the commit. Its last line goes into the handoff.
+7. **Review.** One pass. The reviewer looks as a visitor first, then compares the facts, then reads the diff. A HOLD comes back with a test that shows the fault, is fixed in a new commit, and only that part is looked at once more.
+8. **Show.** The owner gets one address, the drafts page, with links to the places that changed. Only the owner accepts a look.
+9. **Merge.** The manager session merges what the review accepted into `dev`, repeats the quick checks there and pushes `dev`.
+10. **Publish.** After the owner's word, as described below. Then open the live page.
 
 ## Publish
 GitHub Pages shows the branch `site` from its root folder. The tool writes that branch from `website/`. It takes only the webpages and the files they name, moves the shared files to `media/`, and adds the license, the page for a wrong address (from `404.template.html`), what a chat shows for a link (with `img/preview.jpg`) and `sitemap.xml`, the list of the pages for search engines. A page that didn't change keeps its date there. It removes what the new version doesn't need, and it stops when `check` finds a fault.

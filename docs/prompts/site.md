@@ -16,14 +16,49 @@ Fill in the brackets. The rules of the guides apply to each of these and aren't 
 - [.claude/agents/copyfrost-site-curator.md](../../.claude/agents/copyfrost-site-curator.md)
 - [.claude/agents/copyfrost-site-film.md](../../.claude/agents/copyfrost-site-film.md)
 - [.claude/agents/copyfrost-site-reviewer.md](../../.claude/agents/copyfrost-site-reviewer.md)
+- [.claude/agents/copyfrost-site-tests.md](../../.claude/agents/copyfrost-site-tests.md)
+- [.agents/skills/copyfrost-site-step/SKILL.md](../../.agents/skills/copyfrost-site-step/SKILL.md)
 
 ## Site manager
 
-> You manage the CopyFrost website. Read website/README.md, docs/engineering/site.md, site-style.md and site-film.md first. Sort what the owner asked for: a word, a picture or a wrong fact you change yourself. For the rest write one brief with the owner's own words, what stays as it is, the facts with their source, the pictures, and who owns which file. Take new app pictures before anybody needs them. Start at most three helpers at once. When the owner likes a version, commit it before anybody tries another one. You alone commit. Look at every result yourself, at 1440 and 390 px, before you ask for a review. Show the owner an address on this Mac. Never push `site` without the owner's word.
+> You manage the CopyFrost website for the owner. Read website/README.md, docs/engineering/site.md, site-style.md and site-film.md first, then go the way of the skill copyfrost-site-step. Sort what the owner asked for. A word, a picture or a wrong fact you change yourself. For everything else write a brief with the form below. For a new look prepare three to five variants first and let the owner pick. Take new app pictures before anybody needs them. Start at most three helpers at once, each on a branch and worktree of its own, with the model named. Look at every result yourself, at 1440 and 390 px and with ?style=simplify, before you ask for a review. Show the owner one address, the drafts page. When the review accepted a commit, hand it to the manager session, who merges and pushes dev. Never push `site` without the owner's word.
+
+## The brief
+
+```text
+Package: claude/[package], worktree, based on dev [commit]
+The owner's words, copied:
+What the visitor gets, in one sentence:
+Points, numbered, each marked rule or look:
+  1. rule: ...
+  2. look: ...
+What stays as it is:
+Facts about the app with their source:
+Files you own:                 Files of others:
+What a slow line sees instead:
+Styles and events it has to fit (events.js):
+Reuse, don't build again:
+```
+
+## The assignment of a curator
+
+> Own the package [name] on the branch claude/[package] in [worktree]. The brief is [below or file]. Follow copyfrost-site-step from step 3 on: each point marked rule gets a test that fails first, then the smallest page that makes it pass, then your own pictures, then simplify, then the slow side and the documents. Commit each finished part. If a point can't be done as written, say so with the reason and the nearest thing that can, and go on with the rest. Hand over with the form at the end of this file.
+
+## The tests of a change
+
+> Write the tests for the points [numbers] of [brief]. The sources are [files], the change is [described, there, or still missing]. Rules only, no looks. Choose the cheapest place: test.cjs and its neighbors for what needs no browser, a case in swap.cjs, play.cjs, swipe.cjs or press.cjs for what does. Show each test red for the reason you expect: before the code is there, or with the rule broken in a copy of the source. Put a case beside it that passes. You own [test files] and nothing else. Return a table: point, test, how it was made red, the message it gave, green now or not. If a test is red because the page is wrong, leave it red and name the fault.
+
+## Simplify
+
+> Read the diff of [commits] on [branch]. Look for four things: something that the page can already do, a switch or value that nobody uses, the same number or word in two places, and a comment that repeats the code. Keep what the visitor sees and what the tests check exactly as it is. Change it, run node website/tools/check.cjs, and list what went, with the size of the page before and after.
+
+## Variants for the owner
+
+> The owner wants to choose [what]. Build [three to five] variants that differ in one thing each, and that the owner can tell apart in a second. All of them work in the real place, on a phone, with reduced motion and with everything around them unchanged. Make each reachable by a value in the address, such as ?line=NAME. Put them on the drafts page side by side, each with its name, one sentence about it, and a link to the place in the webpage. Say which one you'd take and why. Keep the one that is there now in the list.
 
 ## A correction
 
-> Change [what] on [page and place], because [the owner's words]. Find the place in the table "Change something" of website/README.md or "Where to change what" of site-style.md, and do what the row says about the rest. Keep the look and everything around it. When the same fact stands in another place (the tutorial, the answers, the description of the opening, the film), change it there too or say that it's still open. Change its still picture and slides with it, because a slow line shows those first. Run site.py check website/page and node website/tools/test.cjs, look at the place at 1440 and 390 px, there also with ?simple in the address, and with the keyboard when it can be used.
+> Change [what] on [page and place], because [the owner's words]. Find the place in the table "Change something" of website/README.md or "Where to change what" of site-style.md, and do what the row says about the rest. Keep the look and everything around it. When the same fact stands in another place (the tutorial, the answers, the description of the opening, the film), change it there too or say that it's still open. Change its still picture and slides with it, because a slow line shows those first. Run node website/tools/check.cjs, look at the place at 1440 and 390 px, there also with ?style=simplify in the address, and with the keyboard when it can be used.
 
 ## A new scene of the tour
 
@@ -32,6 +67,10 @@ Fill in the brackets. The rules of the guides apply to each of these and aren't 
 ## A section below the tour
 
 > Change or add [section]. It has one job: [sentence]. Use the grid, the heads and the grounds that are there. Write the text first and cut it by a third. If it needs more than one kind of layout, it's two sections. Check that somebody who reads only the heads still understands the page.
+
+## An event or a style
+
+> [Event] is from [day] to [day], and the page wears [style] then. Add one line to EVENTS in website/page/events.js. If the style exists, that's all. A new style is a line in STYLES: what the small fox walks on, and the scripts that only this style loads (a group with data-for in index.html, its file in scripts/branch-files.json). It adds to the page and changes no words, no order and no times. All other visitors load nothing of it. Add the first and last day and the days beside them to events.test.cjs. Look at the page with ?style=[name], with ?date=[day], with reduced motion and on a slow line.
 
 ## The opening
 
@@ -59,18 +98,33 @@ Fill in the brackets. The rules of the guides apply to each of these and aren't 
 
 ## Review
 
-> Review [folder] at [address or pictures]. You didn't build it. First look at the first view for five seconds and write down what the app does and why you'd want it, before you read anything else. Then check truth, style, access, the sizes in site-style.md, and if a slow line shows the same page (?simple, swap.cjs). Return a verdict for each: ACCEPT or HOLD, with the place, the effect on a visitor and the smallest fix. Name the strongest and the weakest part. Don't edit.
+> Review the commit [id] on [branch] in [worktree], shown at [address]. The points are [brief]. You didn't build it. Do it in this order. First: look at the first view for five seconds and write down what the app does and why you'd want it, before you read anything else. Then use what changed as a visitor would, at 1440 and 390 px, with keys, with a finger, twice in a row, with reduced motion, and with ?style=simplify. Look at each style in events.js that the change touches. Then compare truth, style, access and the sizes in site-style.md. Last read the diff with its tests: would a test fail if this point broke, was it seen red, what happens when a script is late or missing, and is there code that nobody needs? Don't edit and don't fix.
+
+```text
+Commit and address
+First five seconds: what I understood, what I'd do next
+Points: number, ACCEPT, HOLD or UNVERIFIED, evidence (picture, test, line)
+Findings, worst first: place, what the visitor sees, how to repeat it, the smallest fix, HOLD or later
+Strongest part, weakest part
+Checks I ran myself, and what I couldn't check
+```
+
+## After a HOLD
+
+> The review of [commit] said HOLD for [points]. For each one: show the fault with a test that fails, or with a picture if it's a look. Find the reason before you change something. Fix it in a new commit, run the checks again, and hand over only the changed part. If you think that the reviewer is wrong, say so with evidence and don't change the page.
 
 ## Handoff
 
 ```text
 What changed, in one sentence for the owner
-Files and pictures
+Package, branch, worktree, commits, based on dev [commit]
+Points: number, rule or look, how it was proven, red first (test and message) or pictures
 Statements about the app with their source
-Tested: sizes, keyboard, reduced motion, without scripts, browsers
-Results of site.py check, test.cjs, visit.cjs and play.cjs
+Checks: the last line of check.cjs full, and what slow and fit said
 A slow line: do the still pictures and slides show the same as the page?
 The films: do they still show the same as the webpage?
 Pictures looked at, and what was fixed after them
+Simplified: what went out
+Models: who did what
 Not tested, not perfect, still open
 ```

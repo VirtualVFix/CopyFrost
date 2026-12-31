@@ -8,6 +8,6 @@ Read [the shared skill](../../../.agents/skills/copyfrost-site/SKILL.md) and fol
 
 Claude differences:
 
-- Make a correction yourself. A new scene, a section or a larger part belongs to a `copyfrost-site-curator` agent, the review to `copyfrost-site-reviewer`. The session that talks to the owner is the site manager and commits.
+- Make a correction yourself. Everything larger goes through `copyfrost-site-step`, with `copyfrost-site-tests`, `copyfrost-site-curator` and `copyfrost-site-reviewer`. The session that talks to the owner is the site manager.
 - Load `frontend-design:frontend-design` before you design a new part. Where it and the style guide differ, the style guide wins.
 - Ask the owner before a push of `site` and before any change of the GitHub settings.
