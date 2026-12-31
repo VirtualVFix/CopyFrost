@@ -12,7 +12,7 @@
   const mix = (a, b, t) => a + (b - a) * t;
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), root = document.documentElement;
   // ?style=simplify in the address: the page stays as a slow line shows it, with slides, and loads no more. ?simple=10 holds it for ten seconds.
-  const asked = new URLSearchParams(location.search), held = asked.get('style') === 'simplify' ? '' : asked.get('simple');
+  const asked = new URLSearchParams(location.search), held = asked.get('style') === 'simplify' ? '' : /^\d*$/.test(asked.get('simple') ?? 'no') ? asked.get('simple') : null;
   // What the page wears today, or what the address asks for (events.js). The line is what the small fox walks on, here and on the rows
   // (stairs.js). On snow she hunts the pointer. Everywhere else, and with ?cursor=chase, she runs to it.
   const { style, line: ground, extra } = CFEvents.look(location.search);

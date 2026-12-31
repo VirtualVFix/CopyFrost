@@ -91,7 +91,8 @@ const CFFrost = (() => {
       it.wait = setTimeout(() => { it.rime.set(true); button.classList.remove('thaws'); }, after);
     } };
     known.set(button, it);
-    const heat = warm => () => { it.warm = warm; it.look(AGAIN); };
+    // The same as in snow-caps.js: only when the pointer and the focus of the keyboard are both gone, it freezes again.
+    let over = false; const heat = on => event => { if (event.type.startsWith('pointer')) over = on; it.warm = over || button.matches(':focus-visible'); it.look(AGAIN); };
     for (const name of ['pointerenter', 'pointerdown', 'focus']) button.addEventListener(name, heat(true));
     for (const name of ['pointerleave', 'pointercancel', 'blur']) button.addEventListener(name, heat(false));
     new MutationObserver(() => it.look(AGAIN)).observe(button, { attributeFilter: ['aria-selected'] });

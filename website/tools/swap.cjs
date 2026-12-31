@@ -11,10 +11,11 @@
 //        line (nothing takes the line from it when they come back early),
 //        stuck (a film that stops on the way doesn't hold back the rest of the page), away (whoever opens Privacy doesn't load the film),
 //        calm (reduced motion: the scenes stay below each other, with frost, fox and ice), simple (what ?simple and ?style=simplify in the address do),
-//        style (the snow on the buttons comes by the address or by the date, and nothing else is changed by it). OUT gets a picture before and after, but not from Firefox.
+//        style (the snow on the buttons comes by the address or by the date, and nothing else is changed by it),
+//        caps (snow and frost leave a button under the pointer, the focus or a finger, come back after it, and never lie on a word or on the chosen one). OUT gets a picture before and after, but not from Firefox.
 // In top, middle, play and press every frame of the change is looked at: no words of another scene, no opening behind a later scene, no empty stage.
 const playwright = require('playwright-core'), { exe, gpu } = require('./browser.cjs'), { mkdirSync } = require('node:fs'), http = require('node:http');
-const ALL = 'top,middle,below,play,later,early,moved,soon,steps,up,press,swipe,turn,reload,broken,frost,motion,film,line,stuck,away,calm,simple,style';
+const ALL = 'top,middle,below,play,later,early,moved,soon,steps,up,press,swipe,turn,reload,broken,frost,motion,film,line,stuck,away,calm,simple,style,caps';
 const [engine = 'chromium', sizes = '1440x900,390x664t,844x390t', cases = ALL, out = ''] = process.argv.slice(2);
 const FILM = /video\/opening\/[a-z-]+\.mp4/, address = process.env.ADDRESS || 'http://127.0.0.1:8791/page/', wait = ms => new Promise(done => setTimeout(done, ms)), faults = [], left_out = [];
 if (out) mkdirSync(out, { recursive: true });
@@ -70,6 +71,21 @@ const snowed = () => [...document.querySelectorAll('canvas.cap')].some(canvas =>
   const box = canvas.parentElement.getBoundingClientRect(); if (!canvas.width || !box.width || box.top < 0 || box.bottom > innerHeight) return false;
   return canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.some((alpha, i) => i % 4 === 3 && alpha > 0);
 });
+// Runs in the page: what lies on a button. Of each its part of what lies there at rest, or would lie there.
+const lies = spot => {
+  const button = document.querySelector(spot), ink = canvas => { if (!canvas?.width) return 0; const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height); let n = 0; for (let i = 3; i < data.length; i += 4) n += data[i] > 40; return n / data.length * 4; };
+  return { snow: ink(button.querySelector('.cap')) > .06, frost: !button.classList.contains('thaws') && ink(button.querySelector('canvas:not(.cap)')) > .06 };
+};
+// Runs in the page: the words that have snow in front of them, on all buttons in view.
+const buried = () => [...document.querySelectorAll('canvas.cap')].filter(canvas => {
+  const button = canvas.parentElement, box = button.getBoundingClientRect(), at = canvas.getBoundingClientRect(), one = canvas.width / at.width; if (!canvas.width || !box.width || box.top < 0 || box.bottom > innerHeight) return false;
+  const texts = document.createTreeWalker(button, NodeFilter.SHOW_TEXT), range = document.createRange(), c = canvas.getContext('2d');
+  while (texts.nextNode()) if (texts.currentNode.textContent.trim()) { range.selectNodeContents(texts.currentNode); for (const line of range.getClientRects()) {
+    // A line is higher than its letters.
+    const y = line.top + line.height * .2; if (line.width < 2) continue;
+    if (c.getImageData((line.left - at.left) * one, (y - at.top) * one, Math.max(1, line.width * one), Math.max(1, line.height * .6 * one)).data.some((alpha, i) => i % 4 === 3 && alpha > 40)) return true;
+  } } return false;
+}).map(canvas => canvas.parentElement.textContent.trim().slice(0, 24));
 // Runs in the page: how the words look that stand on no button, on no ice and aren't the fox. Each has its place in the page as its key.
 const looks = () => [...document.querySelectorAll('html,.bar :is(a,span),.hero :is(p,span,kbd,b),.scene>.say :is(p,span,kbd,b),#more :is(p,span,kbd,b),#privacy :is(p,span,b),footer :is(p,span,a)')]
   .filter(el => !el.closest('.store,.go,.to-top,.onward,.pause,.show [role=tab],.stairs')).map(el => {
@@ -328,6 +344,7 @@ async function run(browser, size, what) {
       await open('?simple'); await wait(2500); const { is } = await view(page); if (is !== 'posing') bad(`with ?simple the page is ${is}`);
       const slides = new Set(); await click('.tour'); for (let i = 0; i < 11; i++) { await wait(450); slides.add(await page.evaluate(() => document.querySelector('.live:not(.gone) .face').innerHTML)); } if (slides.size < 3) bad(`the first scene has ${slides.size} slides in 5 seconds`); await shot('1');
       await page.goto(address + '?simple=2'); await wait(900); if ((await view(page)).is !== 'posing') bad('with ?simple=2 the tour moves at once'); if (!await comes('runs')) bad('with ?simple=2 the tour never moves');
+      await page.goto(address + '?simple=abc'); if (!await comes('runs')) bad('nonsense in ?simple= holds the slides');
       // ?style=simplify stays with its slides for good, and asks for no film and for nothing that comes later. On a usual day and on one with snow.
       await page.goto('about:blank'); const asked = []; page.on('request', ask => asked.push(ask.url().split('?')[0]));
       const still = () => page.evaluate(() => [...document.querySelectorAll('.loop .slides picture')].findIndex(picture => picture.classList.contains('on')));
@@ -373,6 +390,32 @@ async function run(browser, size, what) {
       if (changed.length) bad(`the snow changes more than the buttons, ${changed.length} places, such as ${changed.slice(0, 2).join(' and ')}`);
       // The date of the visitor decides when the address says nothing.
       for (const [date, style, when] of [[new Date(2026, 11, 25, 12), 'snow', 'on 25 December'], [new Date(2027, 6, 1, 12), 'ice', 'on 1 July']]) { await page.clock.setFixedTime(date); await show('', when); await wanted(style, when); }
+    }
+    if (what === 'caps') {
+      await page.goto(address + '?style=snow'); if (!await comes('loaded')) bad('it never is loaded');
+      const both = ['snow', 'frost'], spot = '.store', next = engine === 'webkit' ? 'Alt+Tab' : 'Tab', away = () => page.mouse.move(width / 2, 4);
+      const wanted = async (there, when, spot = '.store', things = both) => { for (const thing of things) if (!await page.waitForFunction(([lies, spot, thing, there]) => eval(`(${lies})`)(spot)[thing] === there, [String(lies), spot, thing, there], { timeout: 9000 }).then(() => true, () => false)) bad(`${when}: ${there ? 'no ' + thing + ' on' : thing + ' on'} ${spot}`); };
+      // Longer than both need to come back.
+      const stays = async when => { await wait(5500); const now = await page.evaluate(lies, spot); for (const thing of both) if (now[thing]) bad(`${when}: ${thing} comes back on ${spot}`); };
+      const free = async when => { const words = await page.evaluate(buried); if (words.length) bad(`${when}: snow lies on the words ${words}`); };
+      await wanted(true, 'at rest'); await wait(2500); await free('on the first screen');
+      if (phone) { await page.tap(spot); await wanted(false, 'under a finger'); await wanted(true, 'after the finger'); }
+      else {
+        await page.hover(spot); await wanted(false, 'under the pointer'); await stays('under the resting pointer'); await away(); await wanted(true, 'after the pointer');
+        // With the keyboard: the focus keeps the button clear, also when the pointer comes by, and the pointer does so when the focus goes.
+        for (let i = 0; i < 20 && !await page.evaluate(spot => document.activeElement.matches(spot), spot); i++) await page.keyboard.press(next);
+        await wanted(false, 'with the focus'); await page.hover(spot); await wait(300); await away(); await stays('with the focus, after the pointer came by');
+        await page.hover(spot); await page.keyboard.press(next); await stays('under the pointer, after the focus went'); await away(); await wanted(true, 'after both');
+      }
+      const tab = '.show [role=tab]', chosen = tab + '[aria-selected=true]'; await page.evaluate(spot => document.querySelector(spot).scrollIntoView({ block: 'center', behavior: 'instant' }), chosen); await wait(5000); await free('at the choices');
+      const [first, second] = await page.evaluate(tab => { const all = [...document.querySelectorAll(tab)].filter(el => el.offsetWidth), at = all.findIndex(el => el.getAttribute('aria-selected') === 'true'); all[at].id ||= 'was-chosen'; all[at + 1].id ||= 'is-next'; return ['#' + all[at].id, '#' + all[at + 1].id]; }, tab);
+      await wanted(false, 'chosen', first); await wanted(true, 'not chosen', second); await click(second); await wanted(false, 'now chosen', second);
+      if (!phone) await away(); await page.evaluate(spot => document.querySelector(spot).scrollIntoView({ block: 'center', behavior: 'instant' }), first); await wanted(true, 'no longer chosen', first);
+      // A browser that zooms gets narrower and has more points for each one of the page.
+      if (engine === 'chromium' && !phone) {
+        const zoom = await context.newCDPSession(page); await zoom.send('Emulation.setDeviceMetricsOverride', { width: Math.round(width / 1.2), height: Math.round(height / 1.2), deviceScaleFactor: 1.2, mobile: false }); await wait(900);
+        const blurred = await page.evaluate(() => [...document.querySelectorAll('canvas.cap')].filter(canvas => canvas.style.width && canvas.offsetWidth && canvas.width / canvas.offsetWidth < 1.18).map(canvas => `${canvas.parentElement.textContent.trim()} (${canvas.width} for ${canvas.offsetWidth})`)); if (blurred.length) bad(`after a zoom the snow is blurred on ${blurred}`);
+      }
     }
     if (errors.length) bad('error ' + errors[0]);
   } catch (error) { bad('stopped: ' + error.message.split('\n')[0]); } finally { free(); await context.close(); }

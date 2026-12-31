@@ -8,11 +8,11 @@
   const SETTLE = 1.5, AGAIN = 2400, SLICE = 2;
   function cap(button, n) {
     const canvas = Object.assign(document.createElement('canvas'), { className: 'cap' }), c = canvas.getContext('2d');
-    let w = 0, h = 0, sharp = 1, snow = null, lies = 0, comes = false, slices = [], flakes = [], last = 0, frame = 0, wait = 0, warm = false, seen = false;
+    let w = 0, h = 0, sharp = 1, snow = null, lies = 0, comes = false, slices = [], flakes = [], last = 0, frame = 0, wait = 0, over = false, warm = false, seen = false;
     canvas.setAttribute('aria-hidden', 'true'); button.append(canvas);
     function measure() {
-      const wide = button.offsetWidth, high = button.offsetHeight; if (!wide || wide === w && high === h) return;
-      w = wide; h = high; sharp = Math.min(3, devicePixelRatio || 1);
+      const wide = button.offsetWidth, high = button.offsetHeight, fine = Math.min(3, devicePixelRatio || 1); if (!wide || wide === w && high === h && fine === sharp) return;
+      w = wide; h = high; sharp = fine;
       Object.assign(canvas.style, { left: -SIDE + 'px', top: -OVER + 'px', width: w + 2 * SIDE + 'px', height: h + OVER + FALL + 'px' }); canvas.width = (w + 2 * SIDE) * sharp; canvas.height = (h + OVER + FALL) * sharp;
       // A small button carries less.
       const size = clamp(h / 50, .6, 1); snow = sheet(w + 2 * SIDE, OVER + 14, sharp, s => cover(s, { x0: SIDE, x1: SIDE + w, y: OVER, high: size, hang: size * .8, over: 1.5, turn: 10, at: n * 37 }, sharp));
@@ -45,11 +45,12 @@
       clearTimeout(wait); if (warm || !seen || lies || button.getAttribute('aria-selected') === 'true') return;
       wait = setTimeout(() => { /* Its group may be closed by now. */ if (!button.offsetWidth) return; measure(); if (calm.matches) { lies = 1; return draw(); } comes = true; last = performance.now(); go(); }, after);
     }
-    const heat = on => event => { if (calm.matches) return; warm = on; if (on) shake(event.offsetX); else settle(AGAIN); };
+    // The pointer may go while the button still has the focus of the keyboard, and the other way round. A tap leaves no such focus.
+    const heat = on => event => { if (calm.matches) return; if (event.type.startsWith('pointer')) over = on; warm = over || button.matches(':focus-visible'); if (warm) shake(event.offsetX); else settle(AGAIN); };
     for (const name of ['pointerenter', 'pointerdown', 'focus']) button.addEventListener(name, heat(true));
     for (const name of ['pointerleave', 'pointercancel', 'blur']) button.addEventListener(name, heat(false));
     new MutationObserver(() => { if (button.getAttribute('aria-selected') === 'true') shake(); else settle(AGAIN); }).observe(button, { attributeFilter: ['aria-selected'] });
-    new ResizeObserver(() => { if (w) measure(); }).observe(button);
+    const again = () => { if (w) measure(); }; new ResizeObserver(again).observe(button); addEventListener('resize', again); // a zoom may keep the size
     new IntersectionObserver(news => { seen = news.at(-1).isIntersecting; if (seen) settle(300 + 70 * (n % 8)); }, { threshold: .7 }).observe(button);
   }
   document.documentElement.classList.add('snowed');
