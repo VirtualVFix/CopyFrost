@@ -9,7 +9,8 @@ window.CFLater = (() => {
   const script = src => new Promise((done, failed) => document.body.append(Object.assign(document.createElement('script'), { src, async: false, onload: done, onerror: failed })));
   return {
     // The scripts of a group (data-for) load together and run in the order of the page, without those for other styles or lines (data-only).
-    scripts: group => known[group] ||= Promise.all([...document.querySelectorAll(`script[data-for=${group}]`)].filter(({ dataset: { only } }) => !only || only.split(' ').some(name => name === worn.style || name === worn.line)).map(({ dataset }) => script(dataset.src))),
+    // What the buttons wear, the group style, belongs to the style alone.
+    scripts: group => known[group] ||= Promise.all([...document.querySelectorAll(`script[data-for=${group}]`)].filter(({ dataset: { only } }) => !only || only.split(' ').some(name => name === worn.style || group !== 'style' && name === worn.line)).map(({ dataset }) => script(dataset.src))),
     // Ends when the picture can be shown, or when it's sure that it never comes.
     picture(image, priority = 'auto') {
       if (!image.getAttribute('src')) { image.fetchPriority = priority; image.src = image.dataset.src; }

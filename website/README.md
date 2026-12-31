@@ -104,7 +104,7 @@ This table repeats the headlines of `index.html`. No check compares them, so cha
 | A style, or what the page wears on all other days | `STYLES` and `USUAL` in `page/events.js`. A script for one style alone gets `data-only="NAME"` in `page/index.html`. | A look with `?style=NAME` |
 | What the small fox does, and where | `ACTS` in `page/pup.js`, `TRICKS` in `page/take.js` for the tour, `page/stairs.js` for the time rows, `page/perch.js` for the button **Top** | `node tools/fox.cjs`, and large pictures of it. All she can do is under "What moves" in the [style guide](../docs/engineering/site-style.md). |
 | The ice, or the snow on the buttons | `page/ice-looks.js`, `page/snow-caps.js` | `node tools/swap.cjs chromium 1440x900 ice,caps,tread`, and a look with `?style=ice` and `?style=snow` |
-| Snow or water on the ice, or water on the buttons | `page/dust.js`, `page/water.js`, `page/dew.js` | The same, and a look with `?style=light-snow` and `?style=wet` |
+| Snow or water on the ice, or water on the buttons | `page/dust.js`, `page/water.js`, `page/dew.js` | The same with `over,calm` added, and a look with `?style=light-snow` and `?style=wet` |
 | What a slow line sees first (`?style=simplify` in the address holds it) | `page/index.html`, the `<figure class="still">` of a scene, and `SLIDES` in `page/take.js` | `bash tools/stills.sh` for the small pictures, then `node tools/swap.cjs` |
 | What loads when | `page/opening.js`, `page/later.js` and the end of `page/take.js` | `node tools/slow.cjs`. The order is under "Loading" in the [style guide](../docs/engineering/site-style.md). |
 | The films | `FILMS` in `film/tour-film/timeline.cjs` | The songs again |

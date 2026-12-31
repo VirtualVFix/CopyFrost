@@ -93,11 +93,11 @@ const CFIce = (() => {
     };
   };
 
-  // What lies on the ice may move while the small fox sleeps, as long as somebody can see it. step gets the seconds since the last picture.
+  // What lies on the ice may move while the small fox sleeps, as long as somebody can see it and hasn't asked for less motion. step gets the seconds since the last picture.
   const alone = (el, step) => {
-    let on = false, seen = false, frame = 0, last = 0;
+    let on = false, seen = false, frame = 0, last = 0; const calm = matchMedia('(prefers-reduced-motion: reduce)');
     const run = time => { step(Math.min(.05, (time - last) / 1000)); last = time; frame = requestAnimationFrame(run); };
-    const go = () => { cancelAnimationFrame(frame); frame = 0; if (on && seen) { last = performance.now(); frame = requestAnimationFrame(run); } };
+    const go = () => { cancelAnimationFrame(frame); frame = 0; if (on && seen && !calm.matches) { last = performance.now(); frame = requestAnimationFrame(run); } };
     new IntersectionObserver(news => { seen = news.at(-1).isIntersecting; go(); }).observe(el);
     return is => { if (is !== on) { on = is; go(); } };
   };

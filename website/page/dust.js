@@ -16,14 +16,14 @@ window.CFOver = () => {
     const at = x0 * 2.3 + y * 1.9, ends = x => Math.sqrt(clamp(Math.min(x - x0 - 2, e - 2 - x) / 12)), thick = x => clamp(wave((x + at) / 27) * 1.9 - .55), back = [], front = [];
     for (let x = x0 + 2; x <= e - 2; x++) {
       const t = thick(x), high = (.2 + t * 1.9 + wave((x + at) / 4.3) * .5 * t) * ends(x);
-      back.push([x, up(x) - high]); front.push([x, up(x) + (lip(x) + 1.4 - up(x)) * clamp(.06 + t ** .7 * .9 + (wave((x + at) / 6) - .5) * .24) * ends(x) + .7]);
+      back.push([x, up(x) - high]); front.push([x, up(x) + (lip(x) + .8 - up(x)) * clamp(.06 + t ** .7 * .9 + (wave((x + at) / 6) - .5) * .24) * ends(x) + .4]);
     }
     const shape = new Path2D(); [...back, ...front.slice().reverse()].forEach(([x, y], i) => shape[i ? 'lineTo' : 'moveTo'](x, y)); shape.closePath();
     const g = c.createLinearGradient(0, y - 8, 0, y + 9); g.addColorStop(0, '#fff'); g.addColorStop(.5, '#e6f0fd'); g.addColorStop(1, '#b9d1f0');
     c.save(); c.shadowColor = 'rgb(4 20 62/.7)'; c.shadowBlur = 2.5 * sharp; c.shadowOffsetY = 1.2 * sharp; c.fillStyle = g; c.globalAlpha = .95; c.fill(shape); c.restore();
-    // Single flakes lie on the clear places, and some have fallen on the front.
+    // Single flakes lie on the clear places. None on the front, because the words stand there.
     for (let i = 0; i < (e - x0) * 1.9; i++) {
-      const x = x0 + 4 + rnd(i + at) * (e - x0 - 8), over = rnd(i + at + .3), spot = i % 7 ? up(x) + over * (lip(x) - up(x)) : lip(x) + over * 5;
+      const x = x0 + 4 + rnd(i + at) * (e - x0 - 8), over = rnd(i + at + .3), spot = up(x) + over * (lip(x) - up(x));
       c.fillStyle = rnd(i + .7) > .3 ? light(.5 + over * .4) : 'rgb(120 160 218/.55)'; c.beginPath(); c.arc(x, spot, .35 + rnd(i + at + .6) * .5, 0, 7); c.fill();
     }
   }
@@ -41,7 +41,7 @@ window.CFOver = () => {
     lay(list, w, h, fine, left, top) {
       [blocks, W, H, sharp, ox, oy] = [list, w, h, fine, left, top]; hollow = null; heaps = []; flakes = [];
       snow = sheet(W, H, sharp, c => { c.translate(ox, oy); for (const block of blocks) lay(c, block); }); work = sheet(W, H, sharp, () => {});
-      pit = stamp([[0, 1], [.66, .97], [1, 0]]); bank = stamp([[0, .95], [.8, .9], [1, 0]]);
+      pit = stamp([[0, 1], [.74, .98], [1, 0]]); bank = stamp([[0, .95], [.8, .9], [1, 0]]);
     },
     // steps(put): calls put(x, y, a) for each of her steps. lines: where she has slid, dx and dy to the right and down from their own zero.
     below(c, steps, lines, dx, dy) {
@@ -85,7 +85,7 @@ window.CFOver = () => {
 CFPup.more = poses => {
   Object.assign(poses, { snap: { ...poses.leap, root: -30, neck: -22, head: -20, jaw: 22 }, gasp: { ...poses.stand, neck: -34, head: -26, jaw: 10, earn: 16, earf: 18 }, achoo: { ...poses.crouch, neck: 52, head: 4, jaw: 14, earn: 18, earf: 20 } });
   return {
-    catch: [['watch', .5, { prick: 1 }], ['gaze', .5, { prick: 1 }], ['crouch', .16], ['snap', .34, { hop: 17 }], ['land', .1], ['licked', .16, { tongue: 1 }], ['mirror', .14], ['licked', .16, { tongue: 1 }], ['sit', 1, { face: 1, wag: 1 }]],
+    catch: [['watch', .5, { prick: 1 }], ['gaze', .5, { prick: 1 }], ['crouch', .16], ['snap', .34, { hop: 8 }], ['land', .1], ['licked', .16, { tongue: 1 }], ['mirror', .14], ['licked', .16, { tongue: 1 }], ['sit', 1, { face: 1, wag: 1 }]],
     sneeze: [['sniff', .8], ['gasp', .32, { shut: 1 }], ['stand', .12, { shut: 1 }], ['gasp', .36, { shut: 1 }], ['achoo', .16, { shut: 1, shake: .6 }], ['stand', .4, { shake: .7 }], ['sit', .9, { face: 1 }]],
     sweep: [['sit', .4, { face: 1 }], ['sit', 1.9, { face: 1, wag: 2.4 }], ['watch', .3, { prick: 1 }]],
     dust: [['crouch', .14], ['stand', .85, { shake: 1 }], ['stand', .15], ['sit', .7, { face: 1 }]],

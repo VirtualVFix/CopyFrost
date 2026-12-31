@@ -61,13 +61,15 @@ const CFWater = (() => {
       },
     };
   };
-  return { pool, spray, coat, light };
+  // The paws that slide over the ground, each with how far. One that is farther away than that was lifted.
+  const slips = () => { let last = {}; return (touches, dt) => { const all = touches.map(([at, , id]) => [at, id in last ? at - last[id] : 0]).filter(([, by]) => Math.abs(by) > 45 * dt && Math.abs(by) < 30); last = Object.fromEntries(touches.map(([at, , id]) => [id, at])); return all; }; };
+  return { pool, spray, coat, slips, light };
 })();
 
 window.CFOver = () => {
-  const { clamp } = CFSnow, { pool, spray, coat, light } = CFWater, FALL = 26, DEEP = 4.3;
+  const { clamp } = CFSnow, { pool, spray, coat, slips, light } = CFWater, FALL = 26, DEEP = 4.3;
   // tips: the ends of the icicles, each with the drop that grows on it. runs: the water on its way down there. next: until the next one starts.
-  let blocks = [], pools = [], tips = [], runs = [], next = 1, last = {}, licked = 0, at = 0, turn = 1; // at, turn: her row, and where she looks
+  let blocks = [], pools = [], tips = [], runs = [], next = 1, slid = slips(), licked = 0, at = 0, turn = 1; // at, turn: her row, and where she looks
   const drops = spray(), fur = coat(drops);
   const under = (row, x) => pools[row]?.find(one => one.holds(x));
   const splash = (row, x, v, force, high) => {
@@ -79,6 +81,7 @@ window.CFOver = () => {
     const row = blocks.findIndex(({ x0, e, y }) => Math.abs(d.y - y) < 14 && d.x > x0 && d.x < e); if (row < 0) { d.floor = Infinity; d.t = Math.min(d.t, .35); return false; }
     const it = under(row, d.x); if (it) it.hit(d.x, d.falls ? .5 : .1); if (d.falls) drops.burst(d.x, blocks[row].y - 1, 0, 3, 46, blocks[row].y); return true;
   }
+  const drop = (c, x, y, wide, high) => { c.fillStyle = '#8fc0f2'; c.beginPath(); c.ellipse(x, y, wide, high, 0, 0, 7); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(x - .38, y - high * .28, .3 + wide * .13, 0, 7); c.fill(); };
   return {
     // The water moves on when she sleeps. likes: what she may do where she stands (the acts are below): she plays only in a puddle, and next to one
     // she drinks. wants: what she does before anything else
@@ -86,7 +89,7 @@ window.CFOver = () => {
     // All ice is wet now. The youngest has nearly gone, and the oldest only begins to melt.
     ice: age => ({ age: .06 + age * .38, wet: true, pools: [] }),
     lay(list) {
-      blocks = list; pools = blocks.map(({ pools, y }) => pools.map(([x, wide]) => pool(x, y + .6, wide * 1.55, DEEP))); last = {}; runs = [];
+      blocks = list; pools = blocks.map(({ pools, y }) => pools.map(([x, wide]) => pool(x, y + .6, wide * 1.55, DEEP))); slid = slips(); runs = [];
       tips = blocks.flatMap(({ tips }, row) => tips.map(([x, y]) => ({ x, y, row, size: 0 })));
     },
     below(c) { for (const row of pools) for (const one of row) one.draw(c); },
@@ -94,9 +97,9 @@ window.CFOver = () => {
       for (const row of pools) for (const one of row) one.shine(c);
       for (const { x, y, from } of runs) {
         const at = x + Math.sin(y / 5) * .9, long = Math.min(15, y - from), g = c.createLinearGradient(0, y - long, 0, y); g.addColorStop(0, light(0)); g.addColorStop(1, light(.5));
-        c.fillStyle = g; c.fillRect(at - .5, y - long, 1, long); c.fillStyle = '#8fc0f2'; c.beginPath(); c.ellipse(at, y, 1.15, 1.7, 0, 0, 7); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(at - .35, y - .5, .45, 0, 7); c.fill();
+        c.fillStyle = g; c.fillRect(at - .5, y - long, 1, long); drop(c, at, y, 1.15, 1.7);
       }
-      for (const { x, y, size } of tips) if (size) { c.fillStyle = '#8fc0f2'; c.beginPath(); c.ellipse(x, y + size * 1.4, .5 + size * .95, .6 + size * 1.35, 0, 0, 7); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(x - .4, y + size * 1.1, .3 + size * .2, 0, 7); c.fill(); }
+      for (const { x, y, size } of tips) if (size) drop(c, x, y + size * 1.4, .5 + size * .95, .6 + size * 1.35);
       drops.draw(c);
     },
     tick(dt) {
@@ -115,7 +118,7 @@ window.CFOver = () => {
       const block = blocks[row]; at = row; turn = how.dir; if (!block || !dt) return; const { fresh, speed, tongue, dir, lands } = how, fast = Math.abs(speed);
       for (const [paw] of fresh) splash(row, paw, -speed * .25, clamp(.16 + fast / 420 + lands * .6, 0, 1.3), 34 + fast * .22 + lands * 105);
       // Where she slides through a puddle, she pushes a wave along.
-      for (const [paw, , id] of touches) { const slip = id in last ? paw - last[id] : 0, it = under(row, paw); if (it && Math.abs(slip) > 45 * dt && Math.abs(slip) < 30) { it.hit(paw + Math.sign(slip) * 4, .1 + fast * dt * .02, Math.random() < dt * 9); drops.burst(paw + Math.sign(slip) * 6, block.y - 1, speed * .7, fast * dt * .13, 26 + fast * .2, block.y); fur.soak(dt * .12); } } last = Object.fromEntries(touches.map(([paw, , id]) => [id, paw]));
+      for (const [paw, slip] of slid(touches, dt)) if (under(row, paw)) { under(row, paw).hit(paw + Math.sign(slip) * 4, .1 + fast * dt * .02, Math.random() < dt * 9); drops.burst(paw + Math.sign(slip) * 6, block.y - 1, speed * .7, fast * dt * .13, 26 + fast * .2, block.y); fur.soak(dt * .12); }
       if (touches[0]?.[2] === 'all' && under(row, x)) fur.soak(dt * .2);
       // She drinks.
       if (tongue && touches[0] && (licked -= dt) < 0) { licked = .28; under(row, x + dir * 21)?.hit(x + dir * 21, .22); }

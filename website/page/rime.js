@@ -30,7 +30,7 @@ const CFRime = (button, source) => {
       const u = x / w, v = y / h, fern = soft(48, 205, pixels[i * 4 + 1]), some = grain(x, y);
       const edge = Math.min(x, y, w - x, h - y) / h, middle = Math.hypot((u - .5) * 2, (v - .5) * .9);
       // The word stays easy to read: the frost behind it is thin.
-      thick[i] = (fern * .95 + (1 - fern) * (.1 + .34 * soft(.34, 0, edge)) * (.75 + some * .5)) * (.3 + .7 * soft(.45, .95, middle));
+      thick[i] = (fern * .95 + (1 - fern) * (.1 + .34 * soft(.34, 0, edge)) * (.75 + some * .5)) * (.3 + .7 * soft(.45, .95, middle)) * (1 - .2 * soft(.44, .24, Math.abs(v - .5)));
       grows[i] = Math.min(Math.hypot(u, v * .3), Math.hypot(1 - u, (1 - v) * .3)) * 1.3 + (1 - fern) * .2 + some * .05;
       melts[i] = middle * .62 + fern * .16 + some * .07;
     }

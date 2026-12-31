@@ -22,7 +22,7 @@ const CFCaps = new Map();
       w = wide; h = tall; sharp = fine;
       Object.assign(canvas.style, { left: -SIDE + 'px', top: -OVER + 'px', width: w + 2 * SIDE + 'px', height: h + OVER + FALL + 'px' }); canvas.width = (w + 2 * SIDE) * sharp; canvas.height = (h + OVER + FALL) * sharp;
       // A small button carries less.
-      const size = clamp(h / 50, .6, 1); snow = sheet(w + 2 * SIDE, OVER + HANG, sharp, s => cover(s, { x0: SIDE, x1: SIDE + w, y: OVER, high: (soft ? 1.1 : size) * (THIN ? .62 : 1), hang: size * (THIN ? .3 : .8), over: 1.5, turn: 10, at: n * 37, thin: THIN }, sharp));
+      const size = clamp(h / 50, .6, 1); snow = sheet(w + 2 * SIDE, OVER + HANG, sharp, s => cover(s, { x0: SIDE, x1: SIDE + w, y: OVER, high: (soft ? 1.1 : size) * (THIN ? .62 : 1), hang: size * (THIN ? .3 : .8), over: 1.5, turn: 10, at: soft && THIN ? 185 : n * 37, thin: THIN }, sharp)); // 185: a place where some lies, also on the narrow button of a phone
       if (soft) {
         const { data, width, height } = snow.getContext('2d').getImageData(0, 0, snow.width, snow.height), filled = (x, y) => data[(y * width + Math.floor((x + .5) * sharp)) * 4 + 3] > 200, edge = Math.round(OVER * sharp);
         const reach = way => Array.from({ length: w + 2 * SIDE }, (_, x) => { let y = edge; while (y >= 0 && y < height && filled(x, y)) y += way; return Math.abs(y - edge) / sharp; }); [high, low] = [reach(-1), reach(1)]; level();
