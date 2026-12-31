@@ -1,20 +1,28 @@
 // Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The opening behind the first words. It begins as slides. The film loads behind them and takes their place once it plays to its
-// end without a stop. If the line gets too slow on the way, the slides come back. It never freezes.
+// The motion behind the first words. It has ten short parts that begin and end with the same picture, so any of them may follow any
+// other. A film plays only when all of it is here. Until then its part is a still picture, so a slow line never freezes the motion.
 window.CFOpening = () => {
   'use strict';
   const one = selector => document.querySelector(selector), calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const box = one('.loop'), film = one('#loop'), pause = one('.pause'), sources = [...film.querySelectorAll('source')], slides = [...box.querySelectorAll('.slides picture')];
-  // Seconds. PATIENCE: how long the film may take before the second slide is fetched. STALL: how long it may hang.
-  const SLIDE = 3.6, PATIENCE = 3, STALL = .5, LOOK = .25;
-  // Kilobits per second. Below WIDE a large screen gets the smaller file. Below LEAST the film comes after all the rest.
+  // A phone that is held upright has a cut of its own. A small screen doesn't need the large one.
+  const upright = matchMedia('(max-aspect-ratio: 1079/1000)'), compact = matchMedia('(max-width: 759px), (max-height: 500px)');
+  const box = one('.loop'), pause = one('.pause'), videos = [...box.querySelectorAll('video')];
+  // films: the address of each cut that is here. played, posed: how often the part was seen as a film and as a still.
+  const parts = [...box.querySelectorAll('.slides picture')].map(still => ({ still, image: still.querySelector('img'), films: {}, played: 0, posed: 0, lost: 0, rest: 0 }));
+  // Seconds. PATIENCE: how long the first still waits for its film. SOON: so long before a part ends the next still is fetched.
+  // FADE: the time in take.css, and a little more. LATE: a large film that takes longer is too large for this line. SILENCE: when
+  // nothing comes for so long, nobody waits for the film any more, and after LOST it's given up.
+  const STILL = 3.6, PATIENCE = 3, SOON = 2.5, FADE = .75, LATE = 3.5, SILENCE = 10, LOST = 30, LOOK = .25;
+  // Kilobits per second. Below WIDE a large screen gets the small films. Below LEAST the films come after all the rest.
   const WIDE = 2600, LEAST = 220;
-  // The large file has TRIAL seconds to reach this PACE, in seconds of film per second. Otherwise the smaller one comes.
-  const TRIAL = 1.5, PACE = 1.2;
-  // quiet: no motion is wanted. near: the first screen is seen. turns: the slides may change. may: the page is ready for the film.
-  // last: all the rest is here. waiting: parts of the page that come when the film doesn't need the line.
-  let quiet = calm.matches, near = true, turns = false, may = false, last = false, waiting = [], loading = false, shown = false, begun = 0, known = Infinity, came = 0, mark = null, hangs = 0, stopped = false, slow = false, chosen = null, at = 0, waited = 0, frost = null;
+  // quiet: no motion is wanted. near: the first screen is seen. turns: the stills may change. goes: films may load. last: all the
+  // rest is here. waiting: parts of the page that come when the films don't need the line.
+  let quiet = calm.matches, near = true, turns = false, may = false, goes = false, last = false, waiting = [], frost = null;
+  // at: the part that is seen, for `stood` seconds. video: its film, or null for the still. next: the part that follows, once it's chosen.
+  let at = 0, stood = 0, video = null, next = -1, past = [0], starts = 0;
+  // plain: this browser doesn't play a film from memory, so it gets the address of the file.
+  let loading = null, slow = false, plain = location.protocol === 'file:', fails = 0, rest = 0;
 
   // How fast the line was for what the page has loaded already. A file from the cache says nothing, but some browsers know the line.
   function speed() {
@@ -25,146 +33,149 @@ window.CFOpening = () => {
     const large = files.filter(file => file.transferSize > 30000 && file.responseStart).map(file => file.transferSize * 8 / Math.max(1, file.responseEnd - file.responseStart));
     return Math.max(files.reduce((sum, file) => sum + file.transferSize * 8, 0) / Math.max(1, to - from), ...large);
   }
-  // The second up to which the film is here
-  function here() {
-    const { buffered, currentTime: now } = film;
-    for (let i = 0; i < buffered.length; i++) if (buffered.start(i) <= now + .1 && buffered.end(i) > now) return buffered.end(i);
-    return now;
-  }
-  const whole = () => here() > film.duration - .5, large = () => chosen === sources.at(-1);
-  // Seconds of film that come in a second. mark: a second after the first of it. From there on neither the wait for the server nor
-  // the cache counts. known: the speed before the film was dropped, until there's a mark.
-  function pace() {
-    if (!film.duration) return 0;
-    const now = performance.now(), weights = chosen.dataset.weight.split(' ').map(Number);
-    return now - mark?.at > 1000 ? CFOpening.pace(weights, film.duration, mark.here, here(), (now - mark.at) / 1000) : Math.min(known, CFOpening.pace(weights, film.duration, 0, here(), (now - begun) / 1000));
-  }
-  // Can it play to the end? What still has to come arrives as fast as what came until now.
-  function enough() {
-    const { duration, currentTime: now } = film, end = here();
-    if (!duration || film.readyState < 3) return false;
-    if (whole()) return true;
-    // The browser stops by itself when it holds as much as it wants to.
-    if (film.networkState === 1 && end - now > (film.readyState > 3 ? 4 : 8)) return true;
-    // It stopped once on this line, so next time it waits for the last second.
-    return !stopped && CFOpening.lasts(chosen.dataset.weight.split(' ').map(Number), duration, now, end, pace());
-  }
 
-  // Does the film need the line for itself?
-  const busy = () => loading && near && !quiet && !(shown && (whole() || film.networkState === 1 || pace() > 4));
-  function first() { if (last || speed() >= LEAST) load(); }
-  function load() {
-    if (loading || !may || quiet || !near && !last) return;
+  const film = ({ films }) => upright.matches ? films.tall : films.large || films.small;
+  const state = () => parts.map(part => ({ here: !!film(part), rests: performance.now() < part.rest, played: part.played, posed: part.posed }));
+  const ago = time => (performance.now() - time) / 1000;
+  // The motion needs the line while the film that comes next isn't here. Then the rest of the page has its turn, one part of it.
+  const busy = () => goes && near && !quiet && !fails && !(loading && ago(loading.fed) > SILENCE) && (!parts.some(film) || CFOpening.wants(state(), next, 1) >= 0);
+  function first() { if (!may) return; goes = last || speed() >= LEAST; again(); load(); }
+  // What was lost on the way is asked for again.
+  function again() { fails = rest = 0; for (const part of parts) part.lost = part.rest = 0; }
+  async function load() {
+    if (loading || !goes || quiet || !near && !last || performance.now() < rest) return;
+    const part = parts[CFOpening.wants(state(), next)]; if (!part) return;
     slow ||= speed() < WIDE;
-    chosen = sources.find(source => (!source.media || matchMedia(source.media).matches) && !('slow' in source.dataset)) || sources.at(-1);
-    const small = sources.find(source => 'slow' in source.dataset);
-    if (!upright.matches && (slow || matchMedia(small.media).matches)) chosen = small;
-    loading = true; begun = performance.now(); came = 0; mark = null; film.preload = 'auto'; film.src = chosen.dataset.src;
-    start();
+    const cut = upright.matches ? 'tall' : slow || compact.matches ? 'small' : 'large', address = part.still.dataset[cut], stop = new AbortController();
+    // from: when the first of it came. fed: when the last of it came. got and whole: bytes.
+    const mine = loading = { cut, stop, from: 0, fed: performance.now(), got: 0, whole: 0 };
+    try {
+      if (location.protocol !== 'file:') {
+        const answer = await fetch(address, { signal: stop.signal }); if (!answer.ok) throw answer.status;
+        const all = [], pieces = answer.body.getReader(); mine.from = performance.now(); mine.whole = +answer.headers.get('content-length');
+        for (let piece; !(piece = await pieces.read()).done;) { all.push(piece.value); mine.got += piece.value.length; mine.fed = performance.now(); }
+        part.films[cut] = plain ? address : URL.createObjectURL(new Blob(all, { type: 'video/mp4' }));
+      } else part.films[cut] = address;
+      fails = 0;
+      // With one more film the choice may be a better one.
+      if (next >= 0 && !film(parts[next])) next = -1;
+    } catch {
+      // Each time the line, and this part, rest twice as long.
+      if (!stop.signal.aborted || stop.signal.reason === 'lost') { const now = performance.now(); rest = now + 1000 * 2 ** fails++; part.rest = now + 5000 * 2 ** part.lost++; }
+    }
+    loading = null; load();
   }
-  // The large file is too slow for this line.
-  function less() { slow = true; known = Infinity; loading = false; load(); }
-  // Some phones load nothing before they are asked to play. Until the film is shown it rests again at once.
-  function start() { film.play()?.then(() => { if (!shown) film.pause(); }, refused); }
-  // Nothing more is loaded, so the line is free for what the visitor looks at.
-  function drop() {
-    hide();
-    if (!loading) return;
-    if (performance.now() - mark?.at > 1000) known = pace();
-    loading = stopped = false; film.removeAttribute('src'); film.load();
+  const drop = why => loading?.stop.abort(why);
+
+  // Every part stands in the same place, and the one that is seen lies on top of the one before.
+  function show(i, now = null) {
+    // The first still is seen from the start, but it only counts when it goes without its film.
+    if (i !== at && !parts[at].played && !parts[at].posed) parts[at].posed++;
+    // A still that gives way to its own film was no turn of its own.
+    if (i === at && now && !video && parts[i].posed) parts[i].posed--;
+    parts[i][now ? 'played' : 'posed']++;
+    if (i !== at) past = [...past, i].slice(-4);
+    video?.pause(); video = now; at = i; next = -1; stood = 0;
+    for (const film of videos) film.classList.toggle('on', film === now);
+    parts.forEach(({ still }, k) => still.classList.toggle('on', !now && k === i));
+    box.classList.toggle('rolls', !!now); box.dataset.part = parts[i].still.dataset.small.match(/(\w+)-small/)[1];
+  }
+  const spare = () => videos.find(film => film !== video);
+  function ready(i) {
+    const free = spare(), address = film(parts[i]);
+    if (free.dataset.of !== address) { free.dataset.of = free.src = address; free.preload = 'auto'; } else if (free.currentTime) free.currentTime = 0;
+    return free;
+  }
+  // The film comes when its first picture is there.
+  function play(i) {
+    if (starts) { if (performance.now() - starts > 4000) spoilt(); return; }
+    const free = ready(i), mine = starts = performance.now();
+    free.play().then(() => { if (starts !== mine) return; starts = 0; if (quiet || !near) free.pause(); else show(i, free); }, error => { if (starts === mine) starts = 0; refused(error); });
   }
   // Low Power Mode refuses even a silent film. The still picture stays, and the button starts it.
-  function refused(error) { if (error.name === 'NotAllowedError') { quiet = true; label(); } }
-  function show() {
-    shown = true; hangs = 0;
-    const go = () => { if (shown) { box.classList.add('rolls'); if (!quiet && near) film.play()?.catch(refused); } };
-    // What played unseen while it loaded is shown again.
-    if (!box.dataset.seen && film.currentTime > .05) { film.addEventListener('seeked', go, { once: true }); film.currentTime = 0; } else go();
-    box.dataset.seen = 'yes';
-  }
-  function hide() { shown = false; box.classList.remove('rolls'); film.pause(); }
-  function back() { slide(nearest(film.currentTime)); hide(); }
+  function refused(error) { if (error.name === 'NotAllowedError') { quiet = true; drop(); label(); } }
+  // A film that is here doesn't play. The first time it may be because it comes from memory.
+  function spoilt() { starts = 0; if (video) show(parts[at].still.dataset.here ? at : 0); if (plain) goes = false; plain = true; for (const part of parts) part.films = {}; for (const film of videos) film.dataset.of = ''; }
+  for (const film of videos) { film.addEventListener('ended', () => step()); film.addEventListener('error', () => { if (film.dataset.of) spoilt(); }); }
 
+  function step() {
+    if (quiet || !near || !turns || document.hidden) return;
+    // The browser has stopped it, as when the visitor was in another window.
+    if (video?.paused && !video.ended) video.play().catch(refused);
+    if (!video && film(parts[at]) && (stood > FADE || !past[1])) return play(at);
+    if (stood < FADE) return;
+    if (next < 0) next = CFOpening.next(state(), past, !video);
+    const part = parts[next], left = video ? video.ended ? 0 : video.duration - video.currentTime : (past[1] || goes ? STILL : PATIENCE) - stood;
+    if (film(part)) { if (left > 0) ready(next); else play(next); return; }
+    if (left < (video ? SOON : SOON / 2)) picture(part);
+    if (left <= 0 && part.still.dataset.here) show(next);
+  }
+  function picture(part) {
+    const { still, image } = part; if (part.asked) return;
+    part.asked = true;
+    for (const source of still.querySelectorAll('source')) source.srcset = source.dataset.srcset;
+    image.src = image.dataset.src;
+    // Without a film and without a picture the part is left out.
+    image.decode().then(() => { still.dataset.here = 'yes'; }, () => { part.asked = false; part.posed++; image.removeAttribute('src'); next = -1; });
+  }
   setInterval(() => {
-    const now = performance.now();
     if (waiting.length && !busy()) for (const go of waiting.splice(0)) go();
-    if (loading && !mark && here() > .1 && now - (came ||= now) > 1000) mark = { at: now, here: here() };
-    if (quiet) return;
-    if (loading && !shown) {
-      if (near && enough()) return show();
-      if (large() && !whole() && now - begun > TRIAL * 1000 && pace() < PACE) return less();
-    }
-    if (!near) return;
-    if (!shown) { if ((waited += LOOK) > (at || slides[1]?.dataset.here ? SLIDE : PATIENCE)) next(); return; }
-    hangs = film.readyState < 3 ? hangs + LOOK : 0;
-    if (hangs > STALL) { stopped = true; back(); if (large()) less(); }
+    if (loading?.cut === 'large' && loading.from && ago(loading.from) > 1 && ago(loading.from) * loading.whole / loading.got > LATE) { slow = true; drop(); }
+    if (loading && ago(loading.fed) > LOST) drop('lost');
+    load();
+    if (!quiet && near) stood += LOOK;
+    step();
   }, LOOK * 1000);
 
-  const second = i => +slides[i].dataset.at || 0;
-  const nearest = time => slides.reduce((best, slide, i) => (!i || slide.dataset.here) && Math.abs(second(i) - time) < Math.abs(second(best) - time) ? i : best, 0);
-  function slide(i) { at = i; waited = 0; slides.forEach((slide, k) => slide.classList.toggle('on', k === i)); }
-  // The next slide is fetched when its turn has come, and it's shown when it's here.
-  function next() {
-    const i = (at + 1) % slides.length, picture = slides[i], image = picture.querySelector('img');
-    if (!i || picture.dataset.here) return slide(i);
-    waited = 0;
-    if (!turns || image.src) return;
-    for (const source of picture.querySelectorAll('source')) source.srcset = source.dataset.srcset;
-    image.src = image.dataset.src;
-    image.decode().then(() => { picture.dataset.here = 'yes'; if (!shown && !quiet && at === i - 1) slide(i); }, () => {});
-  }
+  // When the phone is turned, the films have to come again in the other shape.
+  upright.addEventListener('change', () => { drop(); if (video) show(parts[at].still.dataset.here ? at : 0); next = -1; });
 
-  // A phone that is held upright has a cut of its own. When it's turned, the browser has to choose again.
-  const upright = matchMedia(sources[0].media);
-  upright.addEventListener('change', () => { if (loading) { drop(); load(); } });
-  // The film is lost. It's asked for again when the visitor comes back.
-  film.addEventListener('error', () => { if (!loading) return; if (shown) back(); loading = false; });
-
-  // The button freezes while the film rests, like the button Play of the tour.
+  // The button freezes while the motion rests, like the button Play of the tour.
   function label() { one('.pause span').textContent = quiet ? 'Play motion' : 'Pause motion'; pause.dataset.is = quiet ? 'play' : 'pause'; frost?.set(quiet); }
   pause.hidden = false; label();
   pause.addEventListener('click', () => {
     quiet = !quiet; label(); pause.classList.toggle('thaws', !quiet);
-    may ||= !quiet;
-    if (!quiet) return loading ? start() : load();
-    // Whoever stops the motion before the film is here doesn't want it now, so the line is free for the rest of the page.
-    if (shown) film.pause(); else drop();
+    // Whoever stops the motion doesn't want more of it now, so the line is free for the rest of the page.
+    if (quiet) { video?.pause(); return drop(); }
+    turns = may = goes = true; again(); load(); step();
   });
 
   return {
-    // The first screen is here, so the slides may begin to change. Whoever saves data gets one picture.
+    // The first screen is here, so the stills may begin to change. Whoever saves data gets one picture.
     turn() { if (navigator.connection?.saveData) { quiet = true; label(); } turns = true; },
-    // The film may come, too.
+    // The films may come, too.
     load() { may = true; first(); },
-    // Ends when the film doesn't need the line. Each part of the page asks before it loads.
+    // Ends when the films don't need the line. Each part of the page asks before it loads.
     free: () => new Promise(go => { if (busy()) waiting.push(go); else go(); }),
-    // Everything else is here, so the film may load while nobody sees it.
-    last() { last = true; load(); },
+    // Everything else is here, so the next films may load while nobody sees them.
+    last() { last = true; may = true; first(); },
     near(is) {
       if (is === near) return;
       near = is;
-      if (is) { if (shown && !quiet) film.play()?.catch(refused); else first(); return; }
-      if (last || shown && (whole() || film.networkState === 1)) film.pause(); else drop();
+      if (is) { first(); step(); } else { video?.pause(); if (!last) drop(); }
     },
-    // The second of the film that is seen now, of the film itself or of a slide
-    get time() { return shown ? film.currentTime : second(at); },
+    // If the camera stands one step back in what is seen now. data-back says from when to when.
+    get far() { const { back = '', at: second } = parts[at].still.dataset, [from, until] = back.split(',').map(Number), now = video ? video.currentTime : +second; return now > from && now < until; },
     rime(it) { frost = it; frost.set(quiet); },
   };
 };
-// weights: data-weight, the thousandths of the file that are needed up to the end of each second.
-window.CFOpening.need = (weights, second) => {
-  const i = Math.min(Math.floor(second), weights.length - 1), from = weights[i - 1] || 0;
-  return (from + (weights[i] - from) * Math.min(1, second - i)) / 1000;
+// Which part comes next: a number in `parts` ({ here: its film has loaded, played, posed }). past: the last ones, the newest at the
+// end. still: the one that is seen is a still picture.
+// The first round has the order of the page. After it chance decides, and a part that was seen less often has more of it. No part
+// comes back before three others were seen, unless only its still was. Two stills never follow each other when there's a film to show.
+window.CFOpening.next = (parts, past, still, random = Math.random) => {
+  const seen = i => parts[i].played + parts[i].posed / 2, last = past.at(-1), rested = [...parts.keys()].filter(i => i !== last && (!past.slice(-3).includes(i) || parts[i].here && !parts[i].played));
+  const draw = from => {
+    const least = Math.min(...from.map(seen)), chances = from.map(i => seen(i) - least > 1 ? 0 : 4 ** (least - seen(i)));
+    let left = random() * chances.reduce((sum, chance) => sum + chance);
+    return from.find((_, k) => (left -= chances[k]) < 0) ?? from[0];
+  };
+  const fresh = parts.findIndex((_, i) => i !== last && !seen(i)), next = fresh < 0 ? draw(rested) : fresh, films = rested.filter(i => parts[i].here);
+  return still && !parts[next].here && films.length ? draw(films) : next;
 };
-// How much of the file lies between two seconds. Chrome counts bytes, as if every second weighed the same, the others tell the real
-// second. The smaller part is safe for both.
-window.CFOpening.part = (weights, duration, from, to) => Math.min((to - from) / duration, CFOpening.need(weights, to) - CFOpening.need(weights, from));
-window.CFOpening.pace = (weights, duration, from, to, seconds) => CFOpening.part(weights, duration, from, to) * duration / seconds;
-// Does a film play to its end when it starts now? now: the second it starts at. end: the second up to which it's here, as the browser says.
-window.CFOpening.lasts = (weights, duration, now, end, pace) => {
-  // AHEAD: so many seconds are here before they are seen. TRUST: the line may get a little slower.
-  const AHEAD = 1.5, TRUST = .8, share = CFOpening.part(weights, duration, 0, end), more = pace / duration * TRUST;
-  if (!(end > now)) return false;
-  for (let second = now; second < duration; second += .25) if (share + more * (second - now) < CFOpening.need(weights, second + AHEAD)) return false;
-  return true;
+// Which film is fetched now, or -1. rests: it was lost a moment ago. coming: the part that is next. A visitor may leave soon, so in the first round only the films of
+// the next `ahead` parts are fetched.
+window.CFOpening.wants = (parts, coming, ahead = 3) => {
+  const all = [...parts.keys()], fresh = all.filter(i => !parts[i].played && !parts[i].posed), missing = i => i >= 0 && !parts[i].here && !parts[i].rests;
+  return [coming, ...fresh.slice(0, ahead), ...ahead > 1 ? all.filter(i => !fresh.includes(i)) : []].find(missing) ?? -1;
 };
