@@ -11,14 +11,21 @@
   const smooth = (a, b, value) => { const t = clamp((value - a) / (b - a)); return t * t * (3 - 2 * t); };
   const mix = (a, b, t) => a + (b - a) * t;
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), root = document.documentElement;
-  // ?simple in the address: the page stays as a slow line shows it, with slides. ?simple=10: for ten seconds.
-  const asked = new URLSearchParams(location.search), held = asked.get('simple');
+  // ?style=simplify in the address: the page stays as a slow line shows it, with slides, and loads no more. ?simple=10 holds it for ten seconds.
+  const asked = new URLSearchParams(location.search), held = asked.get('style') === 'simplify' ? '' : asked.get('simple');
+  // What the page wears today, or what the address asks for (events.js). The line is what the small fox walks on, here and on the rows
+  // (stairs.js). On snow she hunts the pointer. Everywhere else, and with ?cursor=chase, she runs to it.
+  const { style, line: ground, extra } = CFEvents.look(location.search);
+  Object.assign(root.dataset, { style, line: ground });
+  if (!/plain|fox|snow/.test(ground) || asked.get('cursor') === 'chase') root.dataset.chase = 'yes';
+  // The rows are drawn as dark ice from the beginning. Under snow and steps of light they're pale.
+  root.classList.toggle('pale', /plain|fox|snow|fire|^ice/.test(ground));
   // The page is the tour, or the scenes stand one below the other (reduced motion, or a script is missing).
   const touring = () => root.classList.contains('moves');
   // To the scene beside this one, with an arrow key or a swipe. This one is for scenes below each other.
   let step = way => { if (seen() < scenery.length) scenery[seen() + way]?.scrollIntoView({ block: 'start', behavior: 'instant' }); };
   const none = () => {}, FERNS = '../shared/art/ice-bloom-dark.webp', UPRIGHT = matchMedia('(max-aspect-ratio:1079/1000)');
-  const next = one('#more'), scenery = [one('#top'), ...all('.scenes>.scene')], opening = window.CFOpening?.();
+  const next = one('#more'), scenery = [one('#top'), ...all('.scenes>.scene')], opening = window.CFOpening?.(held === '');
   // The film of the opening goes first. This ends when it doesn't need the line.
   const free = () => Promise.resolve(opening?.free());
   calm.addEventListener('change', () => location.reload());
@@ -46,6 +53,7 @@
     if (!window.CFLater) return;
     await part('frost', () => { opening?.rime(CFRime(one('.pause'), FERNS)); tour?.frost(); });
     await part('fox', tour?.fox);
+    for (const group of extra) await part(group);
     if (tour) { await part('night', tour.night); await part('ice', tour.ice); await tour.setup(); }
     root.classList.add('loaded');
     // Now the film loads for whoever is in the tour and may come back up. Below the tour nobody needs it.
@@ -484,14 +492,11 @@
     } });
     // What the small fox on the line does in a scene: she notices what happens in the window.
     const TRICKS = { kept: [2.95, 'sniff'], find: [1.45, 'listen'], filter: [4.3, 'sniff'], paste: [PICK + .2, 'hop'], menu: [3.6, 'nap'], screenshot: [4.4, 'flinch'], transform: [5.7, 'shake'], edit: [3, 'listen'], views: [2.3, 'glance'], key: [1.8, 'shiver'], customize: [2.6, 'stretch'], enjoy: [OPEN, 'joy'] };
-    // The line she walks on. In the address: ?line=plain is the line of frost from before the fox came, ?line=fox the same
-    // with her, ?line=fire has steps of light, and ?line=ice clear ice on which she slides. ?cursor=chase: she runs to the pointer instead of hunting it.
-    const track = ['plain', 'fox', 'fire', 'ice'].includes(asked.get('line')) ? asked.get('line') : 'snow', temper = /fire|ice/.test(track) || asked.get('cursor') === 'chase' ? 'chase' : 'hunt';
     // She comes when everything else is here. Until then the line is a plain one.
     let trail = null, pup = { el: document.createElement('i'), measure: none, show: none, play: none, lead: none, act: none, dive: none };
     function whelp() {
-      if (track === 'plain') return;
-      trail = track === 'fox' ? null : CFTrail(one('.way'), track); pup = CFPup(one('.way'), { trail, temper, ice: track === 'ice' });
+      if (ground === 'plain') return;
+      trail = ground === 'fox' ? null : CFTrail(one('.way'), ground); pup = CFPup(one('.way'), { trail, temper: root.dataset.chase ? 'chase' : 'hunt', ice: CFIce.is(ground) });
       rule(); wake();
     }
     let trick = null, jump;

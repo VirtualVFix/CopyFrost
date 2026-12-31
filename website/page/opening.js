@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The motion behind the first words. It has ten short parts that begin and end with the same picture, so any of them may follow any
 // other. A film plays only when all of it is here. Until then its part is a still picture, so a slow line never freezes the motion.
-window.CFOpening = () => {
+// stills: no film ever loads (?style=simplify), also not after a press on Play motion.
+window.CFOpening = stills => {
   'use strict';
   const one = selector => document.querySelector(selector), calm = matchMedia('(prefers-reduced-motion: reduce)');
   // A phone that is held upright has a cut of its own. A small screen doesn't need the large one.
@@ -44,7 +45,7 @@ window.CFOpening = () => {
   const ago = time => (performance.now() - time) / 1000;
   // The motion needs the line while the film that comes next isn't here. Then the rest of the page has its turn, one part of it.
   const busy = () => goes && near && !quiet && !fails && !(loading && ago(loading.fed) > SILENCE) && (!parts.some(film) || CFOpening.wants(state(), next, 1) >= 0);
-  function first() { if (!may) return; goes = last || speed() >= LEAST; again(); load(); }
+  function first() { if (!may) return; goes = !stills && (last || speed() >= LEAST); again(); load(); }
   // What was lost on the way is asked for again.
   function again() { fails = rest = 0; for (const part of parts) part.lost = part.rest = part.missed = part.gone = 0; }
   addEventListener('online', () => { if (loading && ago(loading.fed) > 1) drop(); again(); load(); });
@@ -154,7 +155,7 @@ window.CFOpening = () => {
     quiet = !quiet; label(); pause.classList.toggle('thaws', !quiet);
     // Whoever stops the motion doesn't want more of it now, so the line is free for the rest of the page.
     if (quiet) { video?.pause(); return drop(); }
-    turns = may = goes = true; again(); load(); step();
+    turns = may = true; goes = !stills; again(); load(); step();
   });
 
   return {

@@ -10,10 +10,11 @@
 //        motion (the parts of the motion follow each other, and no frame of it is empty), film (the motion is here for whoever comes back up),
 //        line (nothing takes the line from it when they come back early),
 //        stuck (a film that stops on the way doesn't hold back the rest of the page), away (whoever opens Privacy doesn't load the film),
-//        calm (reduced motion: the scenes stay below each other, with frost, fox and ice), simple (what ?simple in the address does). OUT gets a picture before and after, but not from Firefox.
+//        calm (reduced motion: the scenes stay below each other, with frost, fox and ice), simple (what ?simple and ?style=simplify in the address do),
+//        style (the snow on the buttons comes by the address or by the date, and nothing else is changed by it). OUT gets a picture before and after, but not from Firefox.
 // In top, middle, play and press every frame of the change is looked at: no words of another scene, no opening behind a later scene, no empty stage.
 const playwright = require('playwright-core'), { exe, gpu } = require('./browser.cjs'), { mkdirSync } = require('node:fs'), http = require('node:http');
-const ALL = 'top,middle,below,play,later,early,moved,soon,steps,up,press,swipe,turn,reload,broken,frost,motion,film,line,stuck,away,calm,simple';
+const ALL = 'top,middle,below,play,later,early,moved,soon,steps,up,press,swipe,turn,reload,broken,frost,motion,film,line,stuck,away,calm,simple,style';
 const [engine = 'chromium', sizes = '1440x900,390x664t,844x390t', cases = ALL, out = ''] = process.argv.slice(2);
 const FILM = /video\/opening\/[a-z-]+\.mp4/, address = process.env.ADDRESS || 'http://127.0.0.1:8791/page/', wait = ms => new Promise(done => setTimeout(done, ms)), faults = [], left_out = [];
 if (out) mkdirSync(out, { recursive: true });
@@ -64,6 +65,34 @@ const rime = spot => {
   if (!window.twin) { twin = Object.assign(document.createElement('button'), { style: `position:fixed;left:-999px;top:0;padding:0;border:0;width:${button.offsetWidth}px;height:${button.offsetHeight}px` }); document.body.append(twin); CFRime(twin, '../shared/art/ice-bloom-dark.webp').set(true); }
   return [much(button), much(twin)];
 };
+// Runs in the page: something is drawn on the snow of a button that is in view.
+const snowed = () => [...document.querySelectorAll('canvas.cap')].some(canvas => {
+  const box = canvas.parentElement.getBoundingClientRect(); if (!canvas.width || !box.width || box.top < 0 || box.bottom > innerHeight) return false;
+  return canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.some((alpha, i) => i % 4 === 3 && alpha > 0);
+});
+// Runs in the page: how the words look that stand on no button, on no ice and aren't the fox. Each has its place in the page as its key.
+const looks = () => [...document.querySelectorAll('html,.bar :is(a,span),.hero :is(p,span,kbd,b),.scene>.say :is(p,span,kbd,b),#more :is(p,span,kbd,b),#privacy :is(p,span,b),footer :is(p,span,a)')]
+  .filter(el => !el.closest('.store,.go,.to-top,.onward,.pause,.show [role=tab],.stairs')).map(el => {
+    const { display, fontSize, color, marginLeft, marginRight } = getComputedStyle(el), place = []; for (let at = el; at.parentElement; at = at.parentElement) place.push([...at.parentElement.children].indexOf(at));
+    const name = el === document.documentElement ? 'the page itself' : `${el.tagName.toLowerCase()} "${el.textContent.trim().slice(0, 24)}"`;
+    return [place.join('.'), name, `${display} ${fontSize} ${color} ${marginLeft} ${marginRight}`];
+  });
+// The rows of "How long a copy stays on ice": the color of their words, and the lightest point of what lies behind them.
+async function rows(page) {
+  const light = ([r, g, b]) => [.2126, .7152, .0722].reduce((sum, part, i) => { const c = [r, g, b][i] / 255; return sum + part * (c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4); }, 0), all = [];
+  for (const words of await page.locator('.ice :is(dt,dd)').all()) {
+    const ink = await words.evaluate(el => { el.scrollIntoView({ block: 'center', behavior: 'instant' }); const color = getComputedStyle(el).color; Object.assign(el.style, { color: 'transparent', textShadow: 'none' }); return color; });
+    const picture = (await words.screenshot()).toString('base64');
+    const behind = await page.evaluate(async picture => {
+      const image = await createImageBitmap(new Blob([Uint8Array.from(atob(picture), c => c.charCodeAt(0))], { type: 'image/png' })), canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height }), c = canvas.getContext('2d');
+      c.drawImage(image, 0, 0); const { data } = c.getImageData(0, 0, canvas.width, canvas.height); return Array.from({ length: data.length / 4 }, (_, i) => [data[4 * i], data[4 * i + 1], data[4 * i + 2]]);
+    }, picture);
+    await words.evaluate(el => el.removeAttribute('style'));
+    const text = light(ink.match(/[\d.]+/g).map(Number)), ice = Math.max(...behind.map(light));
+    all.push({ words: await words.textContent(), text, ice, contrast: (text + .05) / (ice + .05) });
+  }
+  return all;
+}
 async function run(browser, size, what) {
   const touch = size.endsWith('t'), [width, height] = size.replace('t', '').split('x').map(Number), phone = touch && engine !== 'firefox', name = `${engine} ${size} ${what}`;
   const context = await browser.newContext({ viewport: { width, height }, reducedMotion: what === 'calm' ? 'reduce' : 'no-preference', ...phone && { hasTouch: true, isMobile: true } }), page = (context.setDefaultTimeout(8000), await context.newPage()), errors = [], bad = text => faults.push(`${name}: ${text}`);
@@ -234,7 +263,7 @@ async function run(browser, size, what) {
       await click('.bar a[href="#support"]'); await wait(2600); await page.evaluate(() => scrollBy({ top: -300, behavior: 'instant' })); await wait(900); const before = await place();
       await page.reload(); await comes('runs'); await wait(1500); const after = await place(); /* The rows of ice grow by a few pixels when the fox comes. */ if (Math.abs(before - after) > 10) bad(`a reload below the tour moves the page by ${after - before} px`);
     }
-    if (what === 'broken') for (const file of ['window.js', 'menu.js', 'flow.js', 'opening.js', 'later.js', 'take.js', 'top.js']) {
+    if (what === 'broken') for (const file of ['events.js', 'window.js', 'menu.js', 'flow.js', 'opening.js', 'later.js', 'take.js', 'top.js']) {
       await page.unrouteAll(); await page.route('**/' + file, route => route.fulfill({ status: 404, body: '' })); await page.goto('about:blank'); await open(); await wait(700);
       const start = await view(page); if ((start.is === 'below each other') === (file === 'top.js') || !start.words.includes('top')) bad(`without ${file} the first screen shows ${start.words}, the page is ${start.is}`);
       if (file !== 'top.js') { await page.click('.tour'); await wait(900); const next = await view(page); if (!next.words.includes('kept')) bad(`without ${file} See the app leads to ${next.words}`); const seen = await page.evaluate(() => { const image = document.querySelector('#kept .still img'); return image.decode().then(() => image.naturalWidth > 1000, () => false); }); if (!seen) bad(`without ${file} the full picture is missing`); }
@@ -299,6 +328,49 @@ async function run(browser, size, what) {
       await open('?simple'); await wait(2500); const { is } = await view(page); if (is !== 'posing') bad(`with ?simple the page is ${is}`);
       const slides = new Set(); await click('.tour'); for (let i = 0; i < 11; i++) { await wait(450); slides.add(await page.evaluate(() => document.querySelector('.live:not(.gone) .face').innerHTML)); } if (slides.size < 3) bad(`the first scene has ${slides.size} slides in 5 seconds`); await shot('1');
       await page.goto(address + '?simple=2'); await wait(900); if ((await view(page)).is !== 'posing') bad('with ?simple=2 the tour moves at once'); if (!await comes('runs')) bad('with ?simple=2 the tour never moves');
+      // ?style=simplify stays with its slides for good, and asks for no film and for nothing that comes later. On a usual day and on one with snow.
+      await page.goto('about:blank'); const asked = []; page.on('request', ask => asked.push(ask.url().split('?')[0]));
+      const still = () => page.evaluate(() => [...document.querySelectorAll('.loop .slides picture')].findIndex(picture => picture.classList.contains('on')));
+      const changes = async () => { const was = await still(); return page.waitForFunction(was => [...document.querySelectorAll('.loop .slides picture')].findIndex(picture => picture.classList.contains('on')) !== was, was, { timeout: 9000 }).then(() => true, () => false); };
+      for (const date of ['07-01', '12-25']) {
+        asked.length = 0; await page.goto(`${address}?style=simplify&date=${date}`); await wait(2500);
+        const stays = async when => { const { is } = await view(page); if (is !== 'posing') bad(`with ?style=simplify on ${date} the page is ${is} ${when}`); };
+        await stays('after it has loaded'); await press('.tour'); await wait(2500); await stays('after Play the tour');
+        await page.evaluate(() => document.querySelector('.ice').scrollIntoView({ block: 'center', behavior: 'instant' })); await wait(1500); await stays('at the rows');
+        if (date === '07-01') {
+          for (const { words, text, ice, contrast } of await rows(page)) if (text < .7 || ice > .25 || contrast < 4.5) bad(`"${words}" isn't light on dark ice: words ${text.toFixed(2)}, ice ${ice.toFixed(2)}, contrast ${contrast.toFixed(1)} to 1`);
+          if (await page.evaluate(() => document.querySelectorAll('.ice canvas').length)) bad('a script has drawn on the rows');
+        }
+        await click('.to-top'); await page.waitForFunction(() => document.querySelector('#top').classList.contains('here')); await wait(900);
+        await press('.pause'); await wait(1000); await press('.pause'); const label = await page.locator('.pause span').textContent(); if (label !== 'Pause motion') bad(`after two presses the button says ${label}`);
+        if (!await changes() || !await changes()) bad('the pictures of the opening stand still after Pause motion and Play motion'); await stays('at the end');
+        const later = await page.evaluate(() => [...document.querySelectorAll('script[data-for]')].map(script => script.dataset.src)); if (!later.length) bad('the page names no later script');
+        const wrong = asked.filter(file => file.endsWith('.mp4') || later.some(name => file.endsWith('/' + name))); if (wrong.length) bad(`with ?style=simplify on ${date} the page asks for ${wrong.map(file => file.split('/').pop())}`);
+        await shot('simplify-' + date);
+      }
+      // The rows are dark from the first moment on: no script has to run for it.
+      await page.route(/\.js$/, route => route.abort()); await page.goto(address + '?style=simplify&date=07-01');
+      for (const { words, text, ice } of await rows(page)) if (text < .7 || ice > .25) bad(`without scripts "${words}" isn't light on dark ice`);
+    }
+    if (what === 'style') {
+      const asked = []; page.on('request', ask => asked.push(ask.url().split('?')[0]));
+      const show = async (query, when) => { await page.goto('about:blank'); asked.length = 0; await page.goto(address + query); if (!await comes('loaded')) bad(`${when}: it never is loaded`); await wait(1000); };
+      const dressed = () => page.evaluate(() => ({ style: document.documentElement.dataset.style, caps: document.querySelectorAll('canvas.cap').length, script: !!document.querySelector('script[src="snow-caps.js"]') }));
+      const wanted = async (style, when) => {
+        const is = await dressed(), snow = style === 'snow', fetched = asked.some(file => file.endsWith('/snow-caps.js'));
+        if (is.style !== style) bad(`${when}: the style is ${is.style} and not ${style}`);
+        if (snow !== is.caps > 0) bad(`${when}: ${is.caps} buttons carry snow`);
+        if (snow !== is.script || snow !== fetched) bad(`${when}: snow-caps.js is ${fetched ? '' : 'not '}asked for`);
+      };
+      await show('?style=snow', '?style=snow'); await wanted('snow', '?style=snow');
+      if (!await page.waitForFunction(snowed, null, { timeout: 9000 }).then(() => true, () => false)) bad('no snow lies on a button in view'); await shot('snow');
+      const snow = await page.evaluate(looks);
+      await show('?style=ice', '?style=ice'); await wanted('ice', '?style=ice'); await shot('ice');
+      const ice = await page.evaluate(looks), other = new Map(snow.map(([place, , look]) => [place, look])), changed = ice.filter(([place, , look]) => other.get(place) !== look).map(([place, name, look]) => `${name} from ${look} to ${other.get(place) || 'nothing'}`);
+      if (ice.length < 40 || ice.length !== snow.length) bad(`${ice.length} words with ice, ${snow.length} with snow`);
+      if (changed.length) bad(`the snow changes more than the buttons, ${changed.length} places, such as ${changed.slice(0, 2).join(' and ')}`);
+      // The date of the visitor decides when the address says nothing.
+      for (const [date, style, when] of [[new Date(2026, 11, 25, 12), 'snow', 'on 25 December'], [new Date(2027, 6, 1, 12), 'ice', 'on 1 July']]) { await page.clock.setFixedTime(date); await show('', when); await wanted(style, when); }
     }
     if (errors.length) bad('error ' + errors[0]);
   } catch (error) { bad('stopped: ' + error.message.split('\n')[0]); } finally { free(); await context.close(); }

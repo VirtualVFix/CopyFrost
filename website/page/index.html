@@ -492,6 +492,7 @@ if (document.documentElement.classList.contains('early')) {
   <div class="head">
     <h2><span>No account.</span> <span>No analytics.</span> <span>No ads.</span> <span>No sync.</span> <span>No network connections.</span></h2>
     <p>You don’t have to believe it. CopyFrost is open source, so you can <a href="https://github.com/VirtualVFix/CopyFrost">read the code</a>.</p>
+    <p>This page doesn’t collect any data either. It sets no cookies and loads nothing from other servers. GitHub, which hosts it, logs the IP addresses of visitors.</p>
     <p><a class="quiet" href="privacy.html">Read the privacy policy</a></p>
   </div>
   <div>
@@ -509,7 +510,6 @@ if (document.documentElement.classList.contains('early')) {
       <details><summary><b>Never saved</b><span>Copies marked as confidential, or from apps you ignore.</span></summary><p>Also not saved: anything you copied before the setup, or while CopyFrost was paused or locked.</p></details>
       <details><summary><b>What we can’t promise</b><span>That it recognizes a password, or that no recorder sees it.</span></summary><p>Keys, card numbers and most random strings of 20 characters or more are hidden, but a password can also be a plain word. Click the shield to protect one.</p><p>CopyFrost asks macOS to leave its windows out of recordings, but some recorders ignore that.</p></details>
     </div>
-    <p class="fine">This page loads nothing from other servers and sets no cookies. GitHub, which hosts it, logs the IP addresses of visitors.</p>
   </div>
 </section>
 
@@ -586,6 +586,7 @@ if (document.documentElement.classList.contains('early')) {
 </footer>
 <!-- A browser follows the name in the address only when all scripts are here. On a slow line that takes seconds. -->
 <script>dispatchEvent(new Event('whole'));</script>
+<script src="events.js" defer></script>
 <script src="top.js" defer></script>
 <script src="window.js" defer></script>
 <script src="menu.js" defer></script>
@@ -600,8 +601,10 @@ if (document.documentElement.classList.contains('early')) {
 <script type="text/plain" data-for="frost" data-src="rime.js"></script>
 <script type="text/plain" data-for="fox" data-src="pup.js"></script>
 <script type="text/plain" data-for="fox" data-src="trail.js"></script>
+<script type="text/plain" data-for="fox" data-src="ice-looks.js"></script>
 <script type="text/plain" data-for="fox" data-src="pup-looks.js"></script>
 <script type="text/plain" data-for="fox" data-src="stairs.js"></script>
+<script type="text/plain" data-for="caps" data-src="snow-caps.js"></script>
 <script type="text/plain" data-for="night" data-src="night.js"></script>
 <script type="text/plain" data-for="night" data-src="sky.js"></script>
 <script type="text/plain" data-for="ice" data-src="ice-things.js"></script>
