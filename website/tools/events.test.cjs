@@ -65,6 +65,13 @@ test('when two events fit, the first one wins', () => {
   withEvents([snow, ice], () => wears('', on([SNOW, 2026, 5, 7], [USUAL, 2026, 5, 2])));
 });
 
+test('an event with a fault is left out: the page looks as usual, and the other events still come', () => {
+  const faulty = { 'no first day': { name: 'x', to: '07-03', style: 'snow' }, 'no last day': { name: 'x', from: '07-01', style: 'snow' }, 'a day of one digit': event('7-1', '07-03'), 'day and month swapped': event('20-06', '07-15'), 'two forms': event('2026-07-01', '07-03'), 'no such style': event('07-01', '07-03', 'snwo'), 'the name of something else': event('07-01', '07-03', 'constructor') };
+  for (const [fault, one] of Object.entries(faulty)) withEvents([one, event('07-20', '07-21')], () => {
+    assert.deepEqual(look('', july), USUAL, fault); assert.deepEqual(look('', day(2026, 7, 20)), SNOW, `${fault}: the next event`); assert.deepEqual(look('', christmas), SNOW, `${fault}: Christmas`);
+  });
+});
+
 test('?style=snow shows the snow on any day', () => wears('?style=snow', [[july, SNOW], [christmas, SNOW], [day(2027, 1, 8), SNOW]]));
 test('?style=ice shows the usual ice on an event day', () => wears('?style=ice', [[christmas, USUAL]]));
 test('?line= on an event day shows the usual style with that line, and nothing extra', () => wears('?line=melt', [[christmas, { style: 'ice', extra: [], line: 'melt' }]]));
