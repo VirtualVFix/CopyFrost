@@ -6,11 +6,11 @@
 // On the button Top the small fox walks through the puddle (perch.js): CFCaps has the water of that button, as it has the snow (snow-caps.js).
 const CFCaps = new Map();
 {
-  const { clamp } = CFSnow, { pool, spray, coat, slips } = CFWater, calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const SIDE = 16, FALL = 26, AGAIN = 2000, HEAVY = 2.5; // the canvas reaches so far beside a button and below it. A bead of this size runs.
+  const { clamp } = CFSnow, { pool, spray, coat, force, FALL } = CFWater, calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const SIDE = 16, AGAIN = 2000, HEAVY = 2.5; // the canvas reaches so far beside a button. A bead of this size runs.
   function dew(button, n) {
     const canvas = Object.assign(document.createElement('canvas'), { className: 'cap' }), c = canvas.getContext('2d'), top = button.matches('.to-top'), OVER = top ? 34 : 8, drops = spray(), fur = coat(drops);
-    let w = 0, h = 0, sharp = 1, beads = [], pools = [], hang = [], last = 0, frame = 0, wait = 0, over = false, warm = false, seen = false, wet = false, slid = slips(), her = 0, dry = false, full = 1, words = []; // full: how much of the puddle is there. words: where they stand
+    let w = 0, h = 0, sharp = 1, beads = [], pools = [], hang = [], last = 0, frame = 0, wait = 0, over = false, warm = false, seen = false, wet = false, her = 0, dry = false, full = 1, words = []; // full: how much of the puddle is there. words: where they stand
     canvas.setAttribute('aria-hidden', 'true'); button.append(canvas);
     // The words stay easy to read: behind them there are only fine beads, and what runs through is pale.
     const behind = (x, y) => words.some(box => x > box[0] - 1 && x < box[1] + 1 && y > box[2] && y < box[3]);
@@ -40,7 +40,7 @@ const CFCaps = new Map();
           for (const other of beads) if (other !== one && other.r && Math.hypot(other.x - one.x, other.y - one.y) < other.r + one.r) { one.r = Math.min(3.3, Math.cbrt(one.r ** 3 + other.r ** 3)); other.r = 0; }
           if (!dry && one.r > 1.3 && Math.random() < dt * 5) { beads.push({ ...bead(one.x, one.y - one.r * 2), r: .5, full: .6 }); one.r *= .97; }
           if (one.y > h - one.r * .4) { hang.push({ x: one.x, y: h, r: one.r, v: 0, t: .5 + Math.random() * .7 }); one.r = 0; } busy = true;
-        } else if (dry) { if ((one.wait = (one.wait ?? Math.random() * .5) - dt) < 0) one.v = 12; busy = true; } else if (one.r < one.full) { one.r = Math.min(one.full, one.r + dt * 1.5); busy = true; }
+        } else if (dry) { if ((one.wait = (one.wait ?? Math.random() * .5) - dt) < 0) one.v = 12; busy = true; } else if (one.r < one.full) { one.r = Math.min(one.full, one.r + dt * 1.5); busy = true; } else if (one.r > one.full) { one.r -= dt * .6; busy = true; }
       }
       beads = beads.filter(one => one.r > 0);
       for (const one of hang) { one.y = Math.min(h + one.r * .8, one.y + dt * 5); if ((one.t -= dt) < 0) { drops.add({ x: one.x, y: one.y, r: one.r * .6, floor: h + FALL - 4, t: .8 }); one.r = 0; } busy = true; } hang = hang.filter(one => one.r > 0);
@@ -50,26 +50,27 @@ const CFCaps = new Map();
       draw(); if (busy) go(); else if (dry) { wet = false; draw(); settle(AGAIN); }
     }
     const go = () => { if (!frame) { last = performance.now(); frame = requestAnimationFrame(tick); } };
-    // One bead gets too heavy, and then it takes a while until the next one does.
+    const fill = () => { while (beads.length < w * h / 170) beads.push(bead()); };
+    // One bead gets too heavy, and then it takes a while until the next one does. Some of the fine ones dry away, so there's room for new ones that grow.
     function rain() {
       clearTimeout(wait); if (!wet || warm || !seen || calm.matches) return; wait = setTimeout(() => {
         if (!button.offsetWidth) return; measure(); const big = beads.filter(one => !one.v && one.r > .9), one = big[Math.floor(Math.random() * big.length)]; if (one) { one.r = Math.max(one.r, HEAVY * .8); one.v = 6; }
-        while (beads.length < w * h / 170) beads.push(bead()); if (Math.random() < .4) pools[0].hit(pools[0].x + (Math.random() - .5) * pools[0].wide, .16); go(); rain();
+        for (const one of beads) if (!one.v && one.full < .9 && Math.random() < .25) one.full = 0; fill(); if (Math.random() < .4) pools[0].hit(pools[0].x + (Math.random() - .5) * pools[0].wide, .16); go(); rain();
       }, 1500 + Math.random() * 4200);
     }
     function settle(after) {
       clearTimeout(wait); if (warm || !seen || button.getAttribute('aria-selected') === 'true') return;
-      wait = setTimeout(() => { if (!button.offsetWidth) return; measure(); wet = true; dry = false; while (beads.length < w * h / 170) beads.push(bead()); if (calm.matches) { for (const one of beads) one.r = one.full; return draw(); } go(); rain(); }, after);
+      wait = setTimeout(() => { if (!button.offsetWidth) return; measure(); wet = true; dry = false; fill(); if (calm.matches) { for (const one of beads) one.r = one.full; return draw(); } go(); rain(); }, after);
     }
     // She stands at touches (pup.js) and moves with speed. She stands in the water, not on it, so she's never lifted.
     function press(touches, dt, speed, hangs, how) {
       if (!wet || dry || !pools[0] || !dt || !how) return 0; const [water] = pools, fast = Math.abs(speed); let moves = false;
       for (const [at] of how.fresh) if (at > 1 && at < w - 1) {
-        const force = clamp(.16 + fast / 420 + how.lands * .6, 0, 1.3); water.hit(at, force, false); drops.burst(at, -1, -speed * .25, force * 4, 32 + fast * .22 + how.lands * 80, 0); fur.soak(force * .05); moves = true;
+        const hard = force(how); water.hit(at, hard, false); drops.burst(at, -1, -speed * .25, hard * 4, 32 + fast * .22 + how.lands * 80, 0); fur.soak(hard * .05); moves = true;
         // Some of it spills over the edge and runs down the glass.
-        if (Math.random() < force * .5) beads.push({ ...bead(at, 3), r: 1.6, full: 1.6, v: 14 });
+        if (Math.random() < hard * .5) beads.push({ ...bead(at, 3), r: 1.6, full: 1.6, v: 14 });
       }
-      for (const [at] of slid(touches, dt)) { water.hit(at, .06, false); moves = true; }
+      for (const [at] of how.slides) { water.hit(at, .06, false); moves = true; }
       if (touches[0]) her = touches.reduce((sum, [at]) => sum + at, 0) / touches.length; if (touches[0]?.[2] === 'all') fur.soak(dt * .2); if (how.tongue && Math.random() < dt * 4) { water.hit(her + how.dir * 20, .2, false); moves = true; }
       if (fur.wet > .03 && how.shake > .5) { fur.tick(dt, her, 0, how); moves = true; }
       if (moves) go(); return 0;
@@ -78,7 +79,7 @@ const CFCaps = new Map();
     const heat = on => event => { if (calm.matches) return; if (event.type.startsWith('pointer')) over = on; warm = over || button.matches(':focus-visible'); if (warm) { dry = true; clearTimeout(wait); if (wet) go(); } else if (!wet) settle(AGAIN); };
     for (const name of ['pointerenter', 'pointerdown', 'focus']) button.addEventListener(name, heat(true));
     for (const name of ['pointerleave', 'pointercancel', 'blur']) button.addEventListener(name, heat(false));
-    new MutationObserver(() => { if (button.getAttribute('aria-selected') === 'true') { clearTimeout(wait); wet = false; draw(); } else settle(AGAIN); }).observe(button, { attributeFilter: ['aria-selected'] });
+    new MutationObserver(() => { if (button.getAttribute('aria-selected') === 'true') { clearTimeout(wait); if (calm.matches) { wet = false; draw(); } else { dry = true; if (wet) go(); } } else settle(AGAIN); }).observe(button, { attributeFilter: ['aria-selected'] });
     const again = () => { if (!w) return; const is = w + h; measure(); if (w + h !== is && wet) settle(200); }; new ResizeObserver(again).observe(button); addEventListener('resize', again);
     new IntersectionObserver(news => { seen = news.at(-1).isIntersecting; if (!seen) clearTimeout(wait); else if (wet && !dry) { go(); rain(); } else settle(300 + 70 * (n % 8)); }, { threshold: .7 }).observe(button);
   }

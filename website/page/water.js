@@ -5,7 +5,7 @@
 // where she runs and lands, and with a wet coat she shakes herself dry. CFWater is the water itself, for the buttons, too
 // (dew.js). CFOver() is the water of one drawing. trail.js and stairs.js ask it for the same things as the snow (dust.js).
 const CFWater = (() => {
-  const { clamp } = CFSnow, TAU = 7, GAP = 2, SPEED = 74, light = a => `rgb(220 238 255/${a})`;
+  const { clamp } = CFSnow, ROUND = 7 /* a little more than a full circle */, FALL = 26, GAP = 2, SPEED = 74, light = a => `rgb(220 238 255/${a})`;
   /* A puddle: its middle, half of its width, half of its depth as it's seen. flat: it stands on the edge of a button and is seen from the side. Its surface is a row of points on springs, so a wave runs to
      the edge and comes back. rings are what a drop draws on it. */
   const pool = (x, y, wide, deep, flat) => {
@@ -32,8 +32,8 @@ const CFWater = (() => {
         const edge = to => { c.beginPath(); for (let i = 0; i <= many; i++) c.lineTo(...rim(i, to)); };
         if (flat) { edge(-1); c.lineWidth = .9; c.strokeStyle = light(.9); return c.stroke(); }
         c.save(); edge(-1); for (let i = many; i >= 0; i--) c.lineTo(...rim(i, 1)); c.clip(); c.lineWidth = .9;
-        for (const { x, y, r, a } of rings) for (const [far, k] of [[r, 1], [r - 4.5, .55]]) if (far > 0) { c.strokeStyle = light(a * k); c.beginPath(); c.ellipse(x, y, far, far * .3, 0, 0, TAU); c.stroke(); }
-        c.fillStyle = light(.2); c.beginPath(); c.ellipse(x - wide * .3, y - deep * .34 - high[many >> 2] * .6, wide * .42, deep * .24, 0, 0, TAU); c.fill(); c.restore();
+        for (const { x, y, r, a } of rings) for (const [far, k] of [[r, 1], [r - 4.5, .55]]) if (far > 0) { c.strokeStyle = light(a * k); c.beginPath(); c.ellipse(x, y, far, far * .3, 0, 0, ROUND); c.stroke(); }
+        c.fillStyle = light(.2); c.beginPath(); c.ellipse(x - wide * .3, y - deep * .34 - high[many >> 2] * .6, wide * .42, deep * .24, 0, 0, ROUND); c.fill(); c.restore();
         edge(-1); c.lineWidth = .7; c.strokeStyle = light(.42); c.stroke(); edge(1); c.lineWidth = 1; c.strokeStyle = light(.85); c.stroke();
       },
     };
@@ -46,7 +46,7 @@ const CFWater = (() => {
       // many may be less than one: then it's a chance.
       burst(x, y, v, many, high, floor) { for (many += Math.random(); many >= 1; many--) this.add({ x: x + Math.random() * 6 - 3, y, vx: v * (.25 + Math.random() * .75) + (Math.random() - .5) * (30 + high * .7), vy: -high * (.35 + Math.random() * .65), floor: floor + Math.random() * 5 - 1.5 }); },
       tick(dt, ends) { all = all.filter(d => { d.vy += 430 * dt; d.x += d.vx * dt; d.y += d.vy * dt; if (d.y >= d.floor && d.vy > 0 && ends(d)) return false; return (d.t -= dt) > 0; }); },
-      draw(c) { for (const { x, y, vx, vy, r, t } of all) { const long = clamp(Math.hypot(vx, vy) / 170, 0, 1.3); c.globalAlpha = clamp(t * 5); c.fillStyle = '#7fb4ec'; c.beginPath(); c.ellipse(x, y, r * (1 + long), r, Math.atan2(vy, vx), 0, TAU); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(x - r * .3, y - r * .35, r * .42, 0, TAU); c.fill(); } c.globalAlpha = 1; },
+      draw(c) { for (const { x, y, vx, vy, r, t } of all) { const long = clamp(Math.hypot(vx, vy) / 170, 0, 1.3); c.globalAlpha = clamp(t * 5); c.fillStyle = '#7fb4ec'; c.beginPath(); c.ellipse(x, y, r * (1 + long), r, Math.atan2(vy, vx), 0, ROUND); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(x - r * .3, y - r * .35, r * .42, 0, ROUND); c.fill(); } c.globalAlpha = 1; },
     };
   };
   // Her coat gets wet in the water, and she shakes it out. It drips for a while, too.
@@ -61,15 +61,15 @@ const CFWater = (() => {
       },
     };
   };
-  // The paws that slide over the ground, each with how far. One that is farther away than that was lifted.
-  const slips = () => { let last = {}; return (touches, dt) => { const all = touches.map(([at, , id]) => [at, id in last ? at - last[id] : 0]).filter(([, by]) => Math.abs(by) > 45 * dt && Math.abs(by) < 30); last = Object.fromEntries(touches.map(([at, , id]) => [id, at])); return all; }; };
-  return { pool, spray, coat, slips, light };
+  // How hard she steps into it: harder when she runs, and much harder when she lands
+  const force = ({ speed, lands }) => clamp(.16 + Math.abs(speed) / 420 + lands * .6, 0, 1.3);
+  return { pool, spray, coat, force, light, FALL };
 })();
 
 window.CFOver = () => {
-  const { clamp } = CFSnow, { pool, spray, coat, slips, light } = CFWater, FALL = 26, DEEP = 4.3;
+  const { clamp } = CFSnow, { pool, spray, coat, force, light, FALL } = CFWater, DEEP = 4.3;
   // tips: the ends of the icicles, each with the drop that grows on it. runs: the water on its way down there. next: until the next one starts.
-  let blocks = [], pools = [], tips = [], runs = [], next = 1, slid = slips(), licked = 0, at = 0, turn = 1; // at, turn: her row, and where she looks
+  let blocks = [], pools = [], tips = [], runs = [], next = 1, licked = 0, at = 0, turn = 1; // at, turn: her row, and where she looks
   const drops = spray(), fur = coat(drops);
   const under = (row, x) => pools[row]?.find(one => one.holds(x));
   const splash = (row, x, v, force, high) => {
@@ -89,7 +89,7 @@ window.CFOver = () => {
     // All ice is wet now. The youngest has nearly gone, and the oldest only begins to melt.
     ice: age => ({ age: .06 + age * .38, wet: true, pools: [] }),
     lay(list) {
-      blocks = list; pools = blocks.map(({ pools, y }) => pools.map(([x, wide]) => pool(x, y + .6, wide * 1.55, DEEP))); slid = slips(); runs = [];
+      blocks = list; pools = blocks.map(({ pools, y }) => pools.map(([x, wide]) => pool(x, y + .6, wide * 1.55, DEEP))); runs = [];
       tips = blocks.flatMap(({ tips }, row) => tips.map(([x, y]) => ({ x, y, row, size: 0 })));
     },
     below(c) { for (const row of pools) for (const one of row) one.draw(c); },
@@ -115,10 +115,10 @@ window.CFOver = () => {
     kick(row, x, v, many) { splash(row, x, v * .8, Math.min(1.4, many * .5), 40 + Math.abs(v) * .25); },
     // Told in each picture where she touches the ground, and what she does there (pup.js). x: where she is.
     feel(row, touches, dt, how, x) {
-      const block = blocks[row]; at = row; turn = how.dir; if (!block || !dt) return; const { fresh, speed, tongue, dir, lands } = how, fast = Math.abs(speed);
-      for (const [paw] of fresh) splash(row, paw, -speed * .25, clamp(.16 + fast / 420 + lands * .6, 0, 1.3), 34 + fast * .22 + lands * 105);
+      const block = blocks[row]; at = row; turn = how.dir; if (!block || !dt) return; const { fresh, slides, speed, tongue, dir, lands } = how, fast = Math.abs(speed);
+      for (const [paw] of fresh) splash(row, paw, -speed * .25, force(how), 34 + fast * .22 + lands * 105);
       // Where she slides through a puddle, she pushes a wave along.
-      for (const [paw, slip] of slid(touches, dt)) if (under(row, paw)) { under(row, paw).hit(paw + Math.sign(slip) * 4, .1 + fast * dt * .02, Math.random() < dt * 9); drops.burst(paw + Math.sign(slip) * 6, block.y - 1, speed * .7, fast * dt * .13, 26 + fast * .2, block.y); fur.soak(dt * .12); }
+      for (const [paw, slip] of slides) if (under(row, paw)) { under(row, paw).hit(paw + Math.sign(slip) * 4, .1 + fast * dt * .02, Math.random() < dt * 9); drops.burst(paw + Math.sign(slip) * 6, block.y - 1, speed * .7, fast * dt * .13, 26 + fast * .2, block.y); fur.soak(dt * .12); }
       if (touches[0]?.[2] === 'all' && under(row, x)) fur.soak(dt * .2);
       // She drinks.
       if (tongue && touches[0] && (licked -= dt) < 0) { licked = .28; under(row, x + dir * 21)?.hit(x + dir * 21, .22); }

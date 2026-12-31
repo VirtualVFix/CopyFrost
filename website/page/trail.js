@@ -112,7 +112,7 @@ const CFIce = (() => {
 const CFTrail = (way, kind = 'snow') => {
   const { clamp, ease, wave, sheet, print, grain, glow } = CFSnow, fire = kind === 'fire', ice = kind === 'ice' && CFIce;
   // What lies on the ice: a little snow (dust.js) or water (water.js). It moves on when she sleeps, so it asks for pictures of its own then.
-  const over = ice ? window.CFOver?.() : null;
+  const over = ice && document.documentElement.dataset.over ? window.CFOver?.() : null, shift = list => list.map(([x, ...more]) => [x + SIDE, ...more]);
   const UP = 34, DOWN = ice ? 20 : 14, SIDE = 18, LIFE = fire || ice ? 3 : .25; // the canvas reaches so far over the line, under it and past its ends
   const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d'), light = document.createElement('canvas');
   canvas.className = 'trail'; canvas.style.height = UP + DOWN + 'px'; canvas.setAttribute('aria-hidden', 'true'); way.prepend(canvas); way.classList.add('tread');
@@ -195,7 +195,7 @@ const CFTrail = (way, kind = 'snow') => {
   const alone = over?.flows && ice.alone(canvas, dt => { if (over.tick(dt)) draw(); });
   return {
     measure, likes: x => over?.likes(x + SIDE), wants: rested => over?.wants(rested),
-    feel(touches, dt, how) { if (!over) return; over.feel(0, touches.map(([x, ...more]) => [x + SIDE, ...more]), dt, how, fox + SIDE); return true; },
+    feel(touches, dt, how) { if (!over) return; over.feel(0, shift(touches), dt, { ...how, fresh: shift(how.fresh), slides: shift(how.slides) }, fox + SIDE); return true; },
     // reach: how far the steps go. While she plays with the pointer she is somewhere else.
     tick(dt, reach, asleep, x) {
       if (!w) return;

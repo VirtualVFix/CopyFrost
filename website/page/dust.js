@@ -8,15 +8,15 @@ window.CFOver = () => {
   const { clamp, rnd, wave, sheet } = CFSnow, R = 9, light = a => `rgb(238 246 255/${a})`;
   let blocks = [], W = 0, H = 0, sharp = 1, ox = 0, oy = 0, snow, work, pit, bank;
   // flakes fly. heaps lie in front of where she has stopped, and push is what lies before her paws now. hollow: where she lies or has lain.
-  // coat: how much snow is in her fur. way: where she went last, last: where each paw was.
-  let flakes = [], heaps = [], hollow = null, coat = 0, push = 0, way = 1, last = {};
+  // coat: how much snow is in her fur. way: where she went last.
+  let flakes = [], heaps = [], hollow = null, coat = 0, push = 0, way = 1;
 
   // The snow on one block. up and lip are the edges of the ice behind her and in front of her (ice-looks.js).
   function lay(c, { x0, e, y, up, lip }) {
-    const at = x0 * 2.3 + y * 1.9, ends = x => Math.sqrt(clamp(Math.min(x - x0 - 2, e - 2 - x) / 12)), thick = x => clamp(wave((x + at) / 27) * 1.9 - .55), back = [], front = [];
+    const at = x0 * 2.3 + y * 1.9, ends = x => Math.sqrt(clamp(Math.min(x - x0 - 2, e - 2 - x) / 12)), thick = x => clamp(wave((x + at) / 27) * 1.9 - .72), back = [], front = [];
     for (let x = x0 + 2; x <= e - 2; x++) {
-      const t = thick(x), high = (.2 + t * 1.9 + wave((x + at) / 4.3) * .5 * t) * ends(x);
-      back.push([x, up(x) - high]); front.push([x, up(x) + (lip(x) + .8 - up(x)) * clamp(.06 + t ** .7 * .9 + (wave((x + at) / 6) - .5) * .24) * ends(x) + .4]);
+      const t = thick(x), s = t * t * (3 - 2 * t), high = (.2 + t * 1.9 + wave((x + at) / 4.3) * .5 * t) * ends(x);
+      back.push([x, up(x) - high]); front.push([x, up(x) + (lip(x) + .8 - up(x)) * clamp(.06 + s * .9 + (wave((x + at) / 6) - .5) * .24) * ends(x) + .4]);
     }
     const shape = new Path2D(); [...back, ...front.slice().reverse()].forEach(([x, y], i) => shape[i ? 'lineTo' : 'moveTo'](x, y)); shape.closePath();
     const g = c.createLinearGradient(0, y - 8, 0, y + 9); g.addColorStop(0, '#fff'); g.addColorStop(.5, '#e6f0fd'); g.addColorStop(1, '#b9d1f0');
@@ -33,7 +33,7 @@ window.CFOver = () => {
   const fly = (x, y, row, more) => { if (flakes.length < 160) flakes.push({ x, y, floor: blocks[row].y - 3 + Math.random() * 7, ends: [blocks[row].x0 + 2, blocks[row].e - 2], vx: 0, vy: 0, r: .5 + Math.random() * .8, t: .7 + Math.random() * .6, ...more }); };
   // many may be less than one: then it's a chance. v: the snow flies on with her.
   const throws = (row, x, v, many, high = 60, y = blocks[row].y) => { for (many += Math.random(); many >= 1; many--) fly(x + Math.random() * 6 - 3, y - Math.random() * 3, row, { vx: v * (.3 + Math.random() * .7) + Math.random() * 46 - 23, vy: -14 - Math.random() * high }); };
-  const heap = (row, x, size) => { heaps.push({ row, x: clamp(x, blocks[row].x0 + 8, blocks[row].e - 8), size, t: 1 }); if (heaps.length > 8) heaps.shift(); };
+  const heap = (row, x, size) => { const wide = 5 + size * 6; heaps.push({ row, x: clamp(x, blocks[row].x0 + wide + 3, blocks[row].e - wide - 3), size, wide, t: 1 }); if (heaps.length > 8) heaps.shift(); };
 
   return {
     // What she likes to do in it (the acts are below), and what she does before anything else
@@ -52,8 +52,8 @@ window.CFOver = () => {
       if (hollow) put(bank, hollow.x, hollow.y + 1.2, hollow.a, hollow.half * 1.35, 8.2);
       g.globalCompositeOperation = 'destination-out'; for (const [x, y, a] of all) { const r = rnd(Math.round(x)); put(pit, x + r - .5, y, a, R * (.9 + r * .16), R * (.56 + r * .1)); } for (const l of lines) slid(pit, l, 1, R * .8, R * .62); if (hollow) put(pit, hollow.x, hollow.y + .4, hollow.a, hollow.half * 1.1, 6.6);
       c.drawImage(work, -ox, -oy, W, H);
-      for (const { row, x, size, t } of heaps) {
-        const y = blocks[row].y + 4.4, wide = 5 + size * 6, high = 2 + size * 4.6, shade = c.createLinearGradient(0, y - high, 0, y + 1.5); shade.addColorStop(0, '#fff'); shade.addColorStop(1, '#b4cdee');
+      for (const { row, x, size, wide, t } of heaps) {
+        const y = blocks[row].y + 4.4, high = 2 + size * 4.6, shade = c.createLinearGradient(0, y - high, 0, y + 1.5); shade.addColorStop(0, '#fff'); shade.addColorStop(1, '#b4cdee');
         c.globalAlpha = clamp(t * 3); c.fillStyle = shade; c.beginPath(); c.moveTo(x - wide, y); c.bezierCurveTo(x - wide * .5, y - high * .5, x - wide * .4, y - high * 1.2, x, y - high); c.bezierCurveTo(x + wide * .5, y - high * .9, x + wide * .5, y - high * .3, x + wide, y); c.quadraticCurveTo(x, y + 2.6, x - wide, y); c.fill();
       }
       c.globalAlpha = 1;
@@ -67,12 +67,11 @@ window.CFOver = () => {
     },
     kick(row, x, v, many) { throws(row, x, v, many * .8); },
     // Told in each picture where she touches the ground, and what she does there (pup.js). x: where she is.
-    feel(row, touches, dt, { fresh, speed, shake, wag, dir, lands }, x) {
+    feel(row, touches, dt, { fresh, slides, speed, shake, wag, dir, lands }, x) {
       const block = blocks[row]; if (!block || !dt) return; const on = at => at > block.x0 + 2 && at < block.e - 2;
       for (const [at] of fresh) if (on(at)) throws(row, at, -speed * .3, .7 + Math.abs(speed) / 90 + lands * 2.4, 26 + Math.abs(speed) * .12 + lands * 34);
       // Paws that move while they're on the ground push the snow along. Where she stops, it stays as a small heap.
-      let slides = false; for (const [at, , id] of touches) { const slip = id in last ? at - last[id] : 0; if (Math.abs(slip) > 45 * dt && Math.abs(slip) < 30 && on(at)) slides = true; } last = Object.fromEntries(touches.map(([at, , id]) => [id, at]));
-      if (slides) push = Math.min(1, push + Math.abs(speed) * dt / 110); else if (push && Math.abs(speed) < 14) { if (push > .3 && on(x)) heap(row, x + way * 19, push); push = 0; } if (Math.abs(speed) > 14) way = Math.sign(speed);
+      if (slides.some(([at]) => on(at))) push = Math.min(1, push + Math.abs(speed) * dt / 110); else if (push && Math.abs(speed) < 14) { if (push > .3 && on(x)) heap(row, x + way * 19, push); push = 0; } if (Math.abs(speed) > 14) way = Math.sign(speed);
       const lying = touches[0]?.[2] === 'all' && touches[0];
       if (lying && on(x)) { if (!hollow?.lies) hollow = { a: hollow?.a || 0, lies: true }; Object.assign(hollow, { x: lying[0], y: block.y, half: lying[1], a: Math.min(1, hollow.a + dt * 2.5) }); coat = Math.min(1, coat + dt * .4); } else if (hollow) hollow.lies = false;
       if (shake > .5 && coat > .04) { for (let many = 90 * dt * coat + Math.random(); many >= 1; many--) { const to = Math.random() * 2 - 1; fly(x + to * 15, block.y - 8 - Math.random() * 14, row, { vx: to * 95, vy: -50 * Math.random() - 12 }); } coat *= Math.exp(-dt * 2.6); }

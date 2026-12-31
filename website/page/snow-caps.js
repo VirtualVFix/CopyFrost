@@ -85,8 +85,10 @@ const CFCaps = new Map();
     }
     // She stands at touches (pup.js), and moves with speed. The snow there goes down, some of it to both sides, and some of it flies. Returns how
     // high she stands on it. hangs: she holds on to the edge, and the snow under her paws comes down.
-    function press(touches, dt, speed, hangs) {
+    function press(touches, dt, speed, hangs, how) {
       if (!lies || !touches.length) { flew = true; return 0; }
+      // Her tail sweeps some of it away.
+      if (how?.wag > .9 && Math.random() < dt * 14) fly({ x: SIDE + touches[0][0] - how.dir * (17 + Math.random() * 5), y: OVER - 2, vx: -how.dir * (20 + Math.random() * 34), vy: -22 - Math.random() * 30, g: 270, end: 999, t: .6 });
       const lands = flew, before = loose; let stands = 0; flew = false;
       for (const [at, half] of touches) {
         const mid = SIDE + at; let gone = 0;
@@ -100,7 +102,7 @@ const CFCaps = new Map();
         for (loose += gone * (lands ? .34 : .16) + Math.abs(speed) * dt * .16; loose > 1; loose--) { const to = Math.random() < .5 ? -1 : 1; fly({ x: mid + to * half, y: OVER - 3 - Math.random() * 2, vx: to * (6 + Math.random() * (lands ? 46 : 20)) - speed * .45, vy: -24 - Math.random() * (lands ? 62 : 34), g: 270, end: 999, t: .55 }); }
         const x = clamp(Math.round(mid), 0, high.length - 1); stands += high[x] * top[x]; if (gone) trodden = true;
       }
-      if (!frame && (trodden || loose !== before)) { last = performance.now(); go(); }
+      if (!frame && (trodden || flakes.length || loose !== before)) { last = performance.now(); go(); }
       return stands / touches.length * ease(lies);
     }
     if (soft) CFCaps.set(button, press);

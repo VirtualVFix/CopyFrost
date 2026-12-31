@@ -24,7 +24,8 @@
 .snowed .rimed canvas{border-radius:inherit}
 .snowed .cap{position:absolute;inset:auto;z-index:1;border-radius:0;pointer-events:none}
 /* Water runs down behind the words (dew.js). */
-.damp :is(.rimed,.onward,.pause) .cap{z-index:-1}
+.damp :is(.store,.go,.to-top,.onward,.pause,[role=tab]){isolation:isolate}
+.damp .cap{z-index:-1}
 
 /* The line made of her steps (trail.js). She is smaller there, and stands in the middle of it. */
 .tread .track{display:none}
