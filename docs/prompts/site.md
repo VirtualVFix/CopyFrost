@@ -70,7 +70,11 @@ Reuse, don't build again:
 
 ## An event or a style
 
-> [Event] is from [day] to [day], and the page wears [style] then. Add one line to EVENTS in website/page/events.js. If the style exists, that's all. A new style is a line in STYLES: what the small fox walks on, and the scripts that only this style loads (a group with data-for in index.html, its file in scripts/branch-files.json). It adds to the page and changes no words, no order and no times. All other visitors load nothing of it. Add the first and last day and the days beside them to events.test.cjs. Look at the page with ?style=[name], with ?date=[day], with reduced motion and on a slow line.
+> [Event] is from [day] to [day], and the page wears [style] then. Add one line to EVENTS in website/page/events.js. If the style exists, that's all. A new style is a line in STYLES: what the small fox walks on. A script that only this style needs stands in index.html with data-for="style" and data-only="[name]", and its file in scripts/branch-files.json. It adds to the page and changes no words, no order and no times. All other visitors load nothing of it. Add the first and last day and the days beside them to events.test.cjs. Look at the page with ?style=[name], with ?date=[day], with reduced motion and on a slow line.
+
+## Something the small fox does
+
+> The small fox should [do what] when [what happens], [on the line, on the time rows, on the button Top]. Read "What moves" in site-style.md first, and use an act that is there if one fits. A new act is a list in ACTS of pup.js, made of poses that exist or of new ones in POSES. It begins and ends with her on her feet, stays within the room she has there, lasts a few seconds, and can be cut off at any moment. She never covers words, never takes a click and never waits for the visitor. Run website/tools/fox.cjs with five different numbers, then the case of swap.cjs for that place. Take twelve large pictures of the act at 1440 and at 390 px, in each style, and look at her legs, her thickness and her feet on the ground.
 
 ## The opening
 

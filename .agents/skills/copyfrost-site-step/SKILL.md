@@ -13,7 +13,7 @@ Read "The way of a change" in docs/engineering/site.md first. It has the sizes o
 2. **Variants, only for a new look.** Build three to five, put all of them on the drafts page of the owner with a link to each in its real place, and name the one you'd take. The owner picks. After that the others leave the page, and steps 3 to 9 are for the chosen one. While the choice is open, commit the work on the package branch, but don't call it finished.
 3. **Red.** Each rule gets a test that fails before the code is there, for the reason you expect, with a case beside it that passes. The site manager starts `copyfrost-site-tests` for them, before anybody builds. When the code was there first, break the rule in a copy of the source and see the test fail. A test that was never red proves nothing.
 4. **Green.** The smallest page that makes them pass. Then take the pictures, look at them, and repeat until nothing is left to fix.
-5. **Simplify.** Read the whole diff once more and take out what isn't needed: a switch nobody uses, a second way to do the same, a value that stands in two places, a comment that repeats the code. The page has 155 KB for all its code. In Claude Code use `/simplify`. Then run the tests again.
+5. **Simplify.** Read the whole diff once more and take out what isn't needed: a switch nobody uses, a second way to do the same, a value that stands in two places, a comment that repeats the code. The page has 155 KB for the code of one visitor. In Claude Code use `/simplify`. Then run the tests again.
 6. **The slow side and the documents.** The still pictures, the slides and the first look without scripts show the same as the page. The style guide, website/README.md and the list in scripts/branch-files.json (for a new file) match. Then commit.
 7. **Checks.** `node website/tools/check.cjs` after each change, `node website/tools/check.cjs full` before the review. Copy its last line into the handoff. It names the tree, so commit first. When a browser is missing, use "Set up a new clone" in website/README.md.
 8. **Review.** One pass by `copyfrost-site-reviewer` on that commit, by nobody who built it. It returns ACCEPT or HOLD for each point. A HOLD is fixed with a test that shows the fault first, or a picture when it's a look, as a new commit, and only the changed part is looked at once more. If it still holds, the site manager decides or asks the owner.
@@ -25,6 +25,7 @@ Read "The way of a change" in docs/engineering/site.md first. It has the sizes o
 | "It's only CSS, no test needed" | Then it's a look: pictures before and after in both sizes. If it can cover, cut or move something, it's also a rule for `fit.cjs`. |
 | "The test passes, so it's right" | Was it red? |
 | "I looked at it at 1440 px" | 390 px, `?style=simplify`, reduced motion, and each style in `events.js` |
+| "It moves well here" | Cut it off in the middle, start it twice, leave the page open for a minute. `fox.cjs` and the case `clock` of `swap.cjs` do that. |
 | "The reviewer can find that" | A reviewer sees one tree once. Give it one that you'd show the owner. |
 | "The checks were fine before the last fix" | The last line of `check.cjs` names a tree. Is it this one? |
 | "The owner can look at my port" | One address for the owner, the drafts page |

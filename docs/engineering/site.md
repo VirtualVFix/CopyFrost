@@ -148,7 +148,7 @@ The tutorial has pictures of its own in `docs/release/docs/images/tutorial/`, be
 | Code | Plain HTML, CSS and JavaScript without a build step. It also works when the file is opened directly. |
 | Fonts | At most four `woff2` files with an open license, kept beside them. San Francisco may come from the system (`system-ui`), never as a file or in a film. |
 | Links to GitHub | No `labels=` or `assignees=`: visitors without rights get a 404. The report form sets its label. |
-| Weight | First view up to 1.8 MB without film, a picture up to 500 KB, the opening up to 8 MB, a film up to 15 MB, the code of one page (`.js` and `.css`) up to 155 KB zipped, as GitHub sends it |
+| Weight | First view up to 1.8 MB without film, a picture up to 500 KB, the opening up to 8 MB, a film up to 15 MB, the code that one visitor loads (`.js` and `.css`, without that of other styles) up to 155 KB zipped, as GitHub sends it |
 | Slow lines | The words come first and never wait for a script. Until the opening can play to its end, the visitor sees slides. The frost, the fox and the night load after it. `tools/slow.cjs` measures it. The order is under "Loading" in [the style guide](site-style.md). `site.py publish` leaves the notes in the code out of what goes online, so write as many as the next person needs. |
 | Access | Keyboard, visible focus, contrast 4.5 to 1, alternative texts, headings in order, reduced motion, works at 200 % zoom |
 | Sizes | From 320 px to 3840 px wide, also a phone on its side. The list and the tool are in [the style guide](site-style.md). It never scrolls sideways. |
@@ -209,7 +209,9 @@ The brief numbers what has to be true and marks each point. A **rule** is someth
 | An event or a style (`events.js`) | A case in `events.test.cjs`, and `style` in `swap.cjs` | full | The page with `?style=NAME`, and with `?date=` on the first day, the last day and the day after |
 | A scene of the tour | `test.cjs` for its slides and films, `press.cjs` for its presses | full | Every slide, the last picture, the way back |
 | Size, place, a new section | `fit.cjs` or `swipe.cjs`, when something was cut or out of reach | full | The sizes in the [style guide](site-style.md) |
-| A drawing: ice, snow, frost, the fox | None for the look. A rule for what it must not do, such as cover words. | full | Large pictures in both sizes, reduced motion |
+| A drawing: ice, snow, frost | None for the look. A rule for what it must not do, such as cover words. | full | Large pictures in both sizes, reduced motion, each style |
+| Something the small fox does | `fox.cjs` for her turns, `perch` and `tread` in `swap.cjs` for the button **Top**, `line` for the tour and the rows | full | Twelve large pictures of the act, one after the other, in both sizes |
+| A new animation | `clock` in `swap.cjs`, which counts what runs in one picture | full | The page after a minute of scrolling up and down |
 | The tools and `site.py` | `test_site.py` | quick | |
 
 `quick` is `node website/tools/check.cjs`, under a minute. `full` is `node website/tools/check.cjs full`, about five. Both show the website of this copy on a port of their own, and the last line names the tree they checked.
