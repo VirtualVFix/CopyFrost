@@ -20,12 +20,12 @@ const CFCaps = new Map();
     function measure() {
       const wide = button.offsetWidth, tall = button.offsetHeight, fine = Math.min(3, devicePixelRatio || 1); if (!wide || wide === w && tall === h && fine === sharp) return;
       w = wide; h = tall; sharp = fine;
-      Object.assign(canvas.style, { left: -SIDE + 'px', top: -OVER + 'px', width: w + 2 * SIDE + 'px', height: h + OVER + FALL + 'px' }); canvas.width = (w + 2 * SIDE) * sharp; canvas.height = (h + OVER + FALL) * sharp;
+      Object.assign(canvas.style, { left: -SIDE - button.clientLeft + 'px', top: -OVER - button.clientTop + 'px', width: w + 2 * SIDE + 'px', height: h + OVER + FALL + 'px' }); canvas.width = (w + 2 * SIDE) * sharp; canvas.height = (h + OVER + FALL) * sharp;
       // A small button carries less.
-      const size = clamp(h / 50, .6, 1), corner = THIN ? parseFloat(getComputedStyle(button).borderTopLeftRadius) : 0; snow = sheet(w + 2 * SIDE, OVER + HANG, sharp, s => cover(s, { x0: SIDE, x1: SIDE + w, y: OVER, high: (soft ? 1.1 : size) * (THIN ? .62 : 1), hang: size * (THIN ? .3 : .8), over: 1.5, turn: 10, at: soft && THIN ? 185 : n * 37, thin: THIN, corner }, sharp)); // 185: a place where some lies, also on the narrow button of a phone
+      const size = clamp(h / 50, .6, 1), corner = THIN ? parseFloat(getComputedStyle(button).borderTopLeftRadius) : 0; snow = sheet(w + 2 * SIDE, OVER + HANG, sharp, s => cover(s, { x0: SIDE, x1: SIDE + w, y: OVER, high: (soft ? 1.1 : size) * (THIN ? .62 : 1), hang: size * (THIN ? .3 : .8), over: THIN ? -corner * .2 : 1.5, turn: 10, at: soft && THIN ? 185 : n * 37, thin: THIN, corner }, sharp)); // 185: a place where some lies, also on the narrow button of a phone
       if (soft) {
         const { data, width, height } = snow.getContext('2d').getImageData(0, 0, snow.width, snow.height), filled = (x, y) => data[(y * width + Math.floor((x + .5) * sharp)) * 4 + 3] > 200; edge = Array.from({ length: w + 2 * SIDE }, (_, x) => OVER + bend(x + .5, SIDE, SIDE + w, corner));
-        const reach = way => Array.from({ length: w + 2 * SIDE }, (_, x) => { const from = Math.round(edge[x] * sharp); let y = from; while (y >= 0 && y < height && filled(x, y)) y += way; return Math.abs(y - from) / sharp; }); [high, low] = [reach(-1), reach(1)]; level();
+        const reach = way => Array.from({ length: w + 2 * SIDE }, (_, x) => { const from = Math.round(edge[x] * sharp); let y = [0, 1, 2].map(i => from + way * i).find(y => filled(x, y)); /* A point that is only partly covered isn't the end of it. */ if (y === undefined) return 0; while (y >= 0 && y < height && filled(x, y)) y += way; return Math.abs(y - from) / sharp; }); [high, low] = [reach(-1), reach(1)]; level();
       }
       draw();
     }
@@ -37,8 +37,8 @@ const CFCaps = new Map();
     };
     // The snow she has walked in: its outline as it is now, filled with the snow that lay there. The trench is in the shade.
     function worn(deep) {
-      const from = high.findIndex(up => up > .5), to = high.findLastIndex(up => up > .5), above = x => edge[x] - high[x] * top[x] * deep, shape = new Path2D(), floor = new Path2D(); shape.moveTo(from, edge[from]);
-      for (let x = from; x <= to; x++) { shape.lineTo(x + .5, above(x)); if (top[x] < .8) floor[top[x - 1] < .8 ? 'lineTo' : 'moveTo'](x + .5, above(x) + .5); } shape.lineTo(to + 1, edge[to]);
+      const from = high.findIndex(up => up > .5), to = high.findLastIndex(up => up > .5), above = x => edge[x] - high[x] * top[x] * deep, shape = new Path2D(), floor = new Path2D(); shape.moveTo(from, edge[from] + .8);
+      for (let x = from; x <= to; x++) { shape.lineTo(x + .5, above(x)); if (top[x] < .8) floor[top[x - 1] < .8 ? 'lineTo' : 'moveTo'](x + .5, above(x) + .5); } shape.lineTo(to + 1, edge[to] + .8);
       for (let x = to; x >= from; x--) shape.lineTo(x + .5, edge[x] + Math.max(.8, low[x] * hang[x] * deep)); shape.closePath();
       c.save(); c.shadowColor = 'rgb(14 48 120/.6)'; c.shadowBlur = 5 * sharp; c.shadowOffsetY = 2 * sharp; c.fillStyle = '#f1f7ff'; c.fill(shape); c.restore();
       c.save(); c.clip(shape); c.drawImage(snow, 0, 0, w + 2 * SIDE, OVER + HANG); c.strokeStyle = 'rgb(96 138 204/.6)'; c.lineWidth = 1.8; c.stroke(floor); c.restore();

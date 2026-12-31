@@ -47,7 +47,7 @@ const CFRime = (button, source) => {
       const there = frozen ? Math.max(now[i], soft(0, SOFT, reach - grows[i])) : Math.min(now[i], 1 - soft(0, SOFT, reach - melts[i]));
       now[i] = there;
       // Where it melts, the edge is wet and catches the light.
-      const wet = frozen ? 0 : there * (1 - there) * 1.1, a = Math.min(1, thick[i] * there + wet * .5), white = Math.min(1, thick[i] + wet);
+      const drips = frozen ? 0 : there * (1 - there) * 1.1, a = Math.min(1, thick[i] * there + drips * .5), white = Math.min(1, thick[i] + drips);
       data[k] = 150 + 98 * white; data[k + 1] = 196 + 55 * white; data[k + 2] = 244 + 11 * white; data[k + 3] = 255 * a;
     }
     ctx.putImageData(picture, 0, 0);

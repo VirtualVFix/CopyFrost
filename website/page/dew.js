@@ -12,7 +12,7 @@ const CFCaps = new Map();
   const COMES = 3.4, GOES = .8, CLOSES = 7; // seconds until a button is misted, until it's clear, and until a path in the mist has closed
   // The mist: a pale breath in soft clouds, and in it more fine drops than can be counted. Behind the words it's thinner.
   const breath = (c, w, h, r, n, words) => {
-    c.beginPath(); c.roundRect(.5, .5, w - 1, h - 1, Math.max(0, r - .5)); c.clip();
+    c.beginPath(); c.roundRect(0, 0, w, h, r); c.clip();
     const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgb(196 220 248/.2)'); g.addColorStop(.5, 'rgb(196 220 248/.26)'); g.addColorStop(1, 'rgb(210 230 252/.36)'); c.fillStyle = g; c.fillRect(0, 0, w, h);
     for (let i = 0; i < w / 9; i++) { const x = rnd(i + n) * w, y = rnd(i + n + .4) * h, far = 9 + rnd(i + n + .7) * 16, cloud = c.createRadialGradient(x, y, 0, x, y, far); cloud.addColorStop(0, 'rgb(222 238 255/.13)'); cloud.addColorStop(1, 'rgb(222 238 255/0)'); c.fillStyle = cloud; c.fillRect(x - far, y - far, 2 * far, 2 * far); }
     const dark = new Path2D(), light = new Path2D(), dot = (to, x, y, r) => { to.moveTo(x + r, y); to.arc(x, y, r, 0, 7); };
@@ -22,18 +22,18 @@ const CFCaps = new Map();
   };
   function dew(button, n) {
     const canvas = Object.assign(document.createElement('canvas'), { className: 'cap' }), c = canvas.getContext('2d'), top = button.matches('.to-top'), OVER = top ? 34 : 8, drops = spray(), fur = coat(drops);
-    let w = 0, h = 0, sharp = 1, beads = [], pools = [], hang = [], last = 0, frame = 0, wait = 0, over = false, warm = false, seen = false, wet = false, her = 0, dry = false, full = 1, words = []; // full: how much of the puddle is there. words: where they stand
+    let w = 0, h = 0, sharp = 1, beads = [], pools = [], hang = [], last = 0, frame = 0, wait = 0, over = false, warm = false, near = false, seen = false, wet = false, her = 0, dry = false, full = 1, words = []; // full: how much of the puddle is there. words: where they stand
     let mist = null, fog = 0, gone = 0, paths = [], warmth = 0; // fog: how much of the mist has come, gone: how much of it warmth has taken. paths: where it's clear. warmth: where the button was touched
     canvas.setAttribute('aria-hidden', 'true'); button.append(canvas);
     // The words stay easy to read: behind them there are only fine beads, and what runs through is pale.
     const behind = (x, y) => words.some(box => x > box[0] - 1 && x < box[1] + 1 && y > box[2] && y < box[3]);
     const bead = (x = 5 + Math.random() * (w - 10), y = 4 + Math.random() * (h - 9)) => ({ x, y, r: .2, full: .55 + Math.random() ** 2.6 * (behind(x, y) ? .3 : 1.7), v: 0 });
     function measure() {
-      const wide = button.offsetWidth, tall = button.offsetHeight, fine = Math.min(3, devicePixelRatio || 1); if (!wide || wide === w && tall === h && fine === sharp) return;
-      w = wide; h = tall; sharp = fine; Object.assign(canvas.style, { left: -SIDE + 'px', top: -OVER + 'px', width: w + 2 * SIDE + 'px', height: h + OVER + FALL + 'px' }); canvas.width = (w + 2 * SIDE) * sharp; canvas.height = (h + OVER + FALL) * sharp;
+      if (!button.offsetWidth) return; const real = getComputedStyle(button), wide = parseFloat(real.width), tall = parseFloat(real.height), fine = Math.min(3, devicePixelRatio || 1); if (wide === w && tall === h && fine === sharp) return;
+      w = wide; h = tall; sharp = fine; Object.assign(canvas.style, { left: -SIDE - button.clientLeft + 'px', top: -OVER - button.clientTop + 'px', width: w + 2 * SIDE + 'px', height: h + OVER + FALL + 'px' }); canvas.width = (w + 2 * SIDE) * sharp; canvas.height = (h + OVER + FALL) * sharp;
       const texts = document.createTreeWalker(button, NodeFilter.SHOW_TEXT), range = document.createRange(), at = button.getBoundingClientRect(); words = [];
       while (texts.nextNode()) { range.selectNodeContents(texts.currentNode); for (const box of range.getClientRects()) words.push([box.left - at.left, box.right - at.left, box.top - at.top + box.height * .16, box.bottom - at.top - box.height * .16]); }
-      mist = sheet(w, h, sharp, c => breath(c, w, h, parseFloat(getComputedStyle(button).borderTopLeftRadius), n * 91, words)); paths = [];
+      mist = sheet(w, h, sharp, c => breath(c, w, h, parseFloat(real.borderTopLeftRadius), n * 91, words)); paths = [];
       beads = []; hang = []; pools = top ? [pool(w / 2, 0, w / 2 - 7, 3, true)] : w < 90 ? [pool(w * (.3 + n * .37 % .4), 0, w * .2, 1.7, true)] : [pool(w * .24, 0, w * .15, 2, true), pool(w * .7, 0, w * .2, 2.2, true)]; draw();
     }
     function draw() {
@@ -56,6 +56,7 @@ const CFCaps = new Map();
     function tick(time) {
       const dt = Math.min(.04, (time - last) / 1000 || .016); last = time; frame = 0; let busy = drops.any;
       if (dry ? gone < 1 : fog < 1) { if (dry) gone = clamp(gone + dt / GOES); else fog = clamp(fog + dt / COMES); busy = true; }
+      if (gone === 1) paths = []; // without the mist nobody sees them
       if (paths.length) { paths = paths.filter(one => (one.t -= dt / CLOSES) > 0); busy = true; }
       for (const one of beads) {
         if (one.v) {
@@ -71,14 +72,14 @@ const CFCaps = new Map();
       if (full !== +!dry) { full = clamp(full + (dry ? -1.4 : 1) * dt); busy = true; }
       for (const one of pools) if (one.tick(dt)) busy = true; drops.tick(dt, d => { const it = !d.out && d.y < 8 && pools.find(one => one.holds(d.x)); if (it) it.hit(d.x, .1); return it || d.y > h; });
       if (top && fur.wet > .03 && busy) fur.tick(dt, her, 0, { shake: 0 });
-      draw(); if (busy) go(); else if (dry) { wet = false; paths = []; draw(); settle(AGAIN); }
+      draw(); if (busy) go(); else if (dry) { wet = false; draw(); settle(AGAIN); }
     }
-    const go = () => { if (!frame) { last = performance.now(); frame = requestAnimationFrame(tick); } };
+    const go = () => { if (!frame && near) { last = performance.now(); frame = requestAnimationFrame(tick); } };
     const fill = () => { while (beads.length < w * h / 170) beads.push(bead()); };
     // One bead gets too heavy, and then it takes a while until the next one does. Some of the fine ones dry away, so there's room for new ones that grow.
     function rain() {
       clearTimeout(wait); if (!wet || warm || !seen || calm.matches) return; wait = setTimeout(() => {
-        if (!button.offsetWidth) return; measure(); const big = beads.filter(one => !one.v && one.r > .9), one = big[Math.floor(Math.random() * big.length)]; if (one) { one.r = Math.max(one.r, HEAVY * .8); one.v = 6; }
+        if (!button.offsetWidth) return; if (button.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) === false) return rain(); measure(); const big = beads.filter(one => !one.v && one.r > .9), one = big[Math.floor(Math.random() * big.length)]; if (one) { one.r = Math.max(one.r, HEAVY * .8); one.v = 6; }
         for (const one of beads) if (!one.v && one.full < .9 && Math.random() < .25) one.full = 0; fill(); if (Math.random() < .4) pools[0].hit(pools[0].x + (Math.random() - .5) * pools[0].wide, .16); go(); rain();
       }, 1500 + Math.random() * 4200);
     }
@@ -100,12 +101,13 @@ const CFCaps = new Map();
       if (moves) go(); return 0;
     }
     if (top) CFCaps.set(button, Object.assign(press, { wants: () => fur.wet > .42 ? 'dry' : '' }));
-    const heat = on => event => { if (calm.matches) return; if (event.type.startsWith('pointer')) over = on; warm = over || button.matches(':focus-visible'); if (warm) { if (!dry) warmth = event.offsetX ?? w / 2; dry = true; clearTimeout(wait); if (wet) go(); } else if (!wet) settle(AGAIN); };
+    const heat = on => event => { if (event.type.startsWith('pointer')) over = on; warm = over || button.matches(':focus-visible'); if (calm.matches) { if (!warm) return settle(0); clearTimeout(wait); wet = false; draw(); } else if (warm) { if (!dry) warmth = event.offsetX ?? w / 2; dry = true; clearTimeout(wait); if (wet) go(); } else if (!wet) settle(AGAIN); };
     for (const name of ['pointerenter', 'pointerdown', 'focus']) button.addEventListener(name, heat(true));
     for (const name of ['pointerleave', 'pointercancel', 'blur']) button.addEventListener(name, heat(false));
     new MutationObserver(() => { if (button.getAttribute('aria-selected') === 'true') { clearTimeout(wait); if (calm.matches) { wet = false; draw(); } else { if (!dry) warmth = w / 2; dry = true; if (wet) go(); } } else settle(AGAIN); }).observe(button, { attributeFilter: ['aria-selected'] });
     const again = () => { if (!w) return; const is = w + h; measure(); if (w + h !== is && wet) settle(200); }; new ResizeObserver(again).observe(button); addEventListener('resize', again);
-    new IntersectionObserver(news => { seen = news.at(-1).isIntersecting; if (!seen) clearTimeout(wait); else if (wet && !dry) { go(); rain(); } else settle(300 + 70 * (n % 8)); }, { threshold: .7 }).observe(button);
+    // Out of view it stands still. When most of it is in view again, it goes on.
+    new IntersectionObserver(news => { const { isIntersecting, intersectionRatio } = news.at(-1); near = isIntersecting; seen = intersectionRatio > .69; if (!near) { cancelAnimationFrame(frame); frame = 0; } if (!seen) clearTimeout(wait); else if (wet) { go(); if (!dry) rain(); } else settle(300 + 70 * (n % 8)); }, { threshold: [0, .7] }).observe(button);
   }
   document.documentElement.classList.add('snowed', 'damp');
   document.querySelectorAll('.store,.go,.to-top,.onward,.pause,.show [role=tab]').forEach(dew);
