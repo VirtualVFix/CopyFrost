@@ -279,8 +279,8 @@ async function run(browser, size, what) {
       const up = async () => { await click('.to-top'); await page.waitForFunction(() => document.querySelector('#top').classList.contains('here')); };
       if (what === 'film') {
         // The visitor is in the tour before the film has come. Once the rest is here, the film loads although nobody sees it.
-        await hold('runs'); await open(); if (!await comes('posing')) bad('it never is posing'); await click('.line a[href="#find"]'); await wait(600); await come('runs'); if (!await comes('loaded')) bad('it never is loaded');
-        const before = films().length; await wait(3000); if (films().length === before) bad('nothing loads the motion while the visitor is in the tour'); await up(); if (!await rolls(1500)) bad('the motion is not here for the visitor who comes back'); if (new Set(films().slice(before)).size < films().length - before) bad('a film is loaded twice'); await shot('back');
+        await hold('runs'); await open(); if (!await comes('posing')) bad('it never is posing'); await click('.line a[href="#find"]'); await wait(600); const before = films().length; await come('runs'); if (!await comes('loaded')) bad('it never is loaded');
+        await wait(3000); if (films().length === before) bad('nothing loads the motion while the visitor is in the tour'); await up(); if (!await rolls(1500)) bad('the motion is not here for the visitor who comes back'); if (new Set(films().slice(before)).size < films().length - before) bad('a film is loaded twice'); await shot('back');
       } else {
         // They come back while the rest is still on its way. The film gets the line, and the rest waits for it.
         await hold('runs'); await gate('fox', /pup\.js/); await gate('film', FILM); await open(); await comes('posing'); await click('.line a[href="#find"]'); await wait(600); await come('runs'); if (!await comes('frosted')) bad('it never is frosted');
