@@ -359,6 +359,7 @@ async function run(browser, size, what) {
         if (date === '07-01') {
           for (const { words, text, ice, contrast } of await rows(page)) if (text < .7 || ice > .25 || contrast < 4.5) bad(`"${words}" isn't light on dark ice: words ${text.toFixed(2)}, ice ${ice.toFixed(2)}, contrast ${contrast.toFixed(1)} to 1`);
           if (await page.evaluate(() => document.querySelectorAll('.ice canvas').length)) bad('a script has drawn on the rows');
+          if (await page.evaluate(() => [...document.querySelectorAll('.ice>div')].some(row => ['::before', '::after'].some(part => getComputedStyle(row, part).content !== 'none')))) bad('frost lies on the plain rows, and it belongs to the buttons');
         }
         await click('.to-top'); await page.waitForFunction(() => document.querySelector('#top').classList.contains('here')); await wait(900);
         await press('.pause'); await wait(1000); await press('.pause'); const label = await page.locator('.pause span').textContent(); if (label !== 'Pause motion') bad(`after two presses the button says ${label}`);
@@ -395,29 +396,31 @@ async function run(browser, size, what) {
     }
     if (what === 'ice') {
       await page.goto(address + '?date=07-01'); if (!await comes('loaded')) bad('it never is loaded');
-      if (!await page.waitForFunction(() => CFLooks.ready(() => {}), null, { timeout: 9000 }).then(() => true, () => false)) bad('the frost never comes');
       const found = await page.evaluate(() => {
         const SHARP = 2, all = [], part = v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4, vs = (a, b) => ((Math.max(a, b) + .05) / (Math.min(a, b) + .05)).toFixed(2);
         const read = (c, x, y, w, h) => { const { data } = c.getImageData(x * SHARP, y * SHARP, w * SHARP, h * SHARP), lights = []; for (let i = 0; i < data.length; i += 4) lights.push(.2126 * part(data[i]) + .7152 * part(data[i + 1]) + .0722 * part(data[i + 2])); return lights.sort((a, b) => a - b); };
         const at = (lights, much) => lights[Math.floor((lights.length - 1) * much)], lamp = CFIce.lamps(1, SHARP), Y = 30;
         for (const kind of CFEvents.LINES.filter(CFLooks.has)) {
-          const faces = {};
+          const faces = {}, bright = {};
           for (const [name, wide, down, age] of [['the line', 900, 13.4], ['the line on a phone', 330, 9.4], ...[0, .25, .5, .75, 1].flatMap(age => [180, 600].map(wide => [`a row of ${wide} px and the age ${age}`, wide, 32, age]))]) {
             const c = CFSnow.sheet(wide + 20, 90, SHARP, c => { c.fillStyle = '#03123a'; c.fillRect(0, 0, wide + 20, 90); }).getContext('2d'), words = age === undefined ? [] : [[23, 80], [wide - 76, wide - 6]];
             CFLooks.draw(kind, c, { x0: 10, x1: wide + 10, y: Y, down, age, words });
-            if (age !== undefined) { faces[age] = at(read(c, 84, Y + 10, wide - 164, 18), .5); for (const [a, b] of words) all.push({ kind, name, what: 'the words', least: 4.5, is: vs(part(245), at(read(c, a, Y + 10, b - a, 17), .97)) }); }
+            if (age !== undefined) { const face = read(c, 84, Y + 10, wide - 164, 18); faces[age] = at(face, .5); bright[age] = Math.max(bright[age] || 0, +(100 * face.filter(light => vs(light, at(face, .5)) > 2).length / face.length).toFixed(1)); for (const [a, b] of words) all.push({ kind, name, what: 'the words', least: 4.5, is: vs(part(245), at(read(c, a, Y + 10, b - a, 17), .97)) }); }
             // The light of a paw against the ice around it, at the place where it's hardest to see
             const steps = []; for (let x = 40; x < wide - 20; x += 26) { lamp(c, x, Y + 1, 9, 1, 1, Y + 6.5); steps.push(vs(at(read(c, x - 5, Y - 4, 10, 9), .93), at([...read(c, x - 10, Y - 4, 4, 9), ...read(c, x + 6, Y - 4, 4, 9)], .6))); }
             all.push({ kind, name, what: 'a step', least: 3.6, is: steps.sort((a, b) => a - b)[0] });
           }
           all.push({ kind, name: 'the rows', what: 'the oldest against the youngest one', least: 1.15, is: vs(faces[1], faces[0]) });
+          // The frost belongs to the buttons. It covers 11 to 22 % of a row with bright places. Clear ice without water is calm, and the layers of an old block are faint.
+          if (kind === 'clear') for (const [age, light] of Object.entries(bright)) if (age >= .5) all.push({ kind, name: `a row of the age ${age}`, what: 'the bright places in it', most: 5, is: light });
         }
         return all;
       });
       if (!found.length) bad('no kind of ice was drawn');
       const wide = await page.evaluate(() => ['.way', '.stairs'].map(place => parseFloat(getComputedStyle(document.querySelector(`${place} .pup svg`)).width))); if (!wide[0] || wide[0] !== wide[1]) bad(`the fox is ${wide[0]} px wide on the line and ${wide[1]} px on the rows`);
-      if (process.env.SAY) for (const what of new Set(found.map(one => one.what))) for (const kind of new Set(found.map(one => one.kind))) { const [worst] = found.filter(one => one.what === what && one.kind === kind).sort((a, b) => a.is - b.is); console.log(`${kind}: ${what} ${worst.is} to 1 on ${worst.name}`); }
-      for (const { kind, name, what, least, is } of found) if (!(is >= least)) bad(`${kind}: ${what} on ${name} has a contrast of ${is} to 1, and needs ${least}`);
+      if (process.env.SAY) for (const what of new Set(found.map(one => one.what))) for (const kind of new Set(found.map(one => one.kind))) { const [worst] = found.filter(one => one.what === what && one.kind === kind).sort((a, b) => a.most ? b.is - a.is : a.is - b.is); if (worst) console.log(`${kind}: ${what} ${worst.is} ${worst.most ? '%' : 'to 1'} on ${worst.name}`); }
+      for (const { kind, name, what, most, is } of found) if (most && !(is <= most)) bad(`${kind}: ${what} on ${name} cover ${is} % of it, and ${most} % is the most`);
+      for (const { kind, name, what, least, is } of found) if (least && !(is >= least)) bad(`${kind}: ${what} on ${name} has a contrast of ${is} to 1, and needs ${least}`);
     }
     if (what === 'perch') {
       await open('?date=07-01'); if (!await comes('loaded')) bad('it never is loaded');

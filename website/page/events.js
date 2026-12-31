@@ -16,9 +16,9 @@ window.CFEvents = (() => {
     snow: { line: 'snow', extra: ['caps'] },
   };
   const USUAL = 'ice';
-  // clear to frost are the kinds of ice (ice-looks.js), and ice is the flat one from before them. fire has steps of light. plain is the
+  // clear to wet are the kinds of ice (ice-looks.js), and ice is the flat one from before them. fire has steps of light. plain is the
   // line of frost from before the fox came, and fox the same with her. ?line= in the address shows any of them.
-  const LINES = ['clear', 'fine', 'lake', 'bubbles', 'pond', 'wet', 'frost', 'ice', 'snow', 'fire', 'fox', 'plain'];
+  const LINES = ['clear', 'fine', 'lake', 'bubbles', 'pond', 'wet', 'ice', 'snow', 'fire', 'fox', 'plain'];
 
   const today = date => [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(part => String(part).padStart(2, '0')).join('-');
   // A day that is in the calendar. 02-29 alone is one, because an event may come every year.

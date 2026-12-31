@@ -13,7 +13,7 @@
   const way = Object.assign(document.createElement('i'), { className: 'stairs' }), canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
   way.setAttribute('aria-hidden', 'true'); way.append(canvas); list.append(way); if (ice) list.classList.add(look ? 'bare' : 'clear');
   // Kinds of ice that don't end in a straight line are drawn whole, behind the words.
-  const bed = look ? Object.assign(document.createElement('canvas'), { className: 'bed' }) : null; if (bed) { list.append(bed); CFLooks.ready(() => { if (key) make(); }); }
+  const bed = look ? Object.assign(document.createElement('canvas'), { className: 'bed' }) : null; if (bed) list.append(bed);
   let rows = [], snow = null, w = 0, h = 0, sharp = 1, key = '', left = 0, row = 0, want = null, plan = [], came = false, count = 0, trod = null, lamp, looked;
 
   // Where the blocks lie: each row of the list is one.
