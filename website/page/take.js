@@ -49,7 +49,7 @@
     if (tour) { await part('night', tour.night); await part('ice', tour.ice); await tour.setup(); }
     root.classList.add('loaded');
     // Now the film loads for whoever is in the tour and may come back up. Below the tour nobody needs it.
-    if (opening) new IntersectionObserver(([{ isIntersecting }], watch) => { if (isIntersecting) { watch.disconnect(); opening.last(); } }).observe(one('.take'));
+    if (opening) new IntersectionObserver(([{ intersectionRatio }], watch) => { if (intersectionRatio) { watch.disconnect(); opening.last(); } }).observe(one('.take'));
   }
 
   // The tour begins as slides, at the scene that is seen. If something of it is missing, the page stays early, and index.html
@@ -586,7 +586,7 @@
 
       // Behind it all
       film.style.opacity = cam.film.toFixed(3); film.style.visibility = cam.film ? '' : 'hidden';
-      opening.near(cam.film > 0);
+      opening.near(cam.film > 0 && flow.goal <= LAST);
       fox.style.opacity = cam.fox.toFixed(3);
       const close = den ? cam.close : 0;
       fox.style.transform = close ? `translate(${(den.x * close).toFixed(1)}px,${(den.y * close).toFixed(1)}px) scale(${mix(1, den.k, close).toFixed(4)})` : tall && cam.lift ? `translate(0,${(-cam.lift * lift).toFixed(1)}px)` : '';
@@ -830,7 +830,7 @@
     function enter(i, from, own = false) {
       going = own; note();
       root.classList.toggle('touring', i <= LAST);
-      if (i > LAST) { label(); return; }
+      if (i > LAST) { label(); opening.near(false); return; }
       // The film knows only now where its window stands.
       if (!scene) { measure(); shown = wish('top', 0); }
       kept = shown; came = from > LAST ? i : scene; waned = +pointer.style.opacity;

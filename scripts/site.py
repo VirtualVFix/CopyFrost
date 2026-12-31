@@ -218,9 +218,12 @@ WORDS = (
     ("dash", "[—–](?!\\d)"),
 )
 KILOBYTE = 1000
-ADDRESSES = ("src", "href", "poster", "srcset", "data-src", "data-srcset", "data-small")  # a name with data- loads later, or when it's needed
+ADDRESSES = ("src", "href", "poster", "srcset", "data-src", "data-srcset", "data-small", "data-large", "data-tall")  # a name with data- loads later, or when it's needed
 LIMITS = {"image": 500, "film": 15000, "code": 155, "fonts": 260, "start": 1800}
-LOOPS = ((r"opening-small", 2500), (r"opening-tall", 3500), (r"opening|hero|loop|-short", 8000))  # the first that fits the name
+# The page sends and asks for nothing. The one exception are its own films: opening.js gets each of them whole before it plays.
+FILMS = "await fetch(address, { signal: stop.signal })"
+# The first that fits the end of the address. opening/ has the parts of the motion behind the first words.
+LOOPS = ((r"opening/.*-small", 380), (r"opening/.*-tall", 480), (r"opening/", 1250), (r"-short", 8000))
 
 
 class Page(HTMLParser):
@@ -311,7 +314,8 @@ def check_page(site, path, page, pages):
                 yield line, "video without a poster"
             if "autoplay" in attributes and not ("muted" in attributes and "playsinline" in attributes):
                 yield line, "autoplay needs muted and playsinline"
-            if not attributes.get("aria-label") and not attributes.get("aria-describedby"):
+            # One that's hidden from screen readers has its words beside it.
+            if not any(attributes.get(name) for name in ("aria-label", "aria-describedby")) and attributes.get("aria-hidden") != "true":
                 yield line, "video without a description"
         if tag in ("iframe", "object", "embed", "form"):
             yield line, tag + " isn't allowed"
@@ -390,7 +394,7 @@ def weigh(site, pages):
         if size(path) > LIMITS["image"]:
             found.append("%s has %d KB" % (path.name, size(path)))
     for path in kind(".mp4", ".webm"):
-        limit = next((limit for name, limit in LOOPS if re.search(name, path.name)), LIMITS["film"])
+        limit = next((limit for name, limit in LOOPS if re.search(name, "%s/%s" % (path.parent.name, path.name))), LIMITS["film"])
         if size(path) > limit:
             found.append("%s has %d KB, the limit is %d" % (path.name, size(path), limit))
     # Code counts as it travels: for one page, and zipped.
@@ -412,6 +416,8 @@ def weigh(site, pages):
         found.append("the first view loads %d KB, the limit is %d" % (total, LIMITS["start"]))
     for path in kind(".js", ".css"):
         text = path.read_text("utf-8")
+        if path.name == "opening.js":
+            text = text.replace(FILMS, "", 1)
         for name in ("localStorage", "sessionStorage", "document.cookie", "navigator.clipboard", "sendBeacon", "XMLHttpRequest", "fetch("):
             if name in text:
                 found.append("%s uses %s" % (path.name, name.rstrip("(")))
