@@ -14,10 +14,11 @@
 //        style (the snow on the buttons comes by the address or by the date, and nothing else is changed by it),
 //        caps (snow and frost leave a button under the pointer, the focus or a finger, come back after it, and never lie on a word or on the chosen one),
 //        ice (on each kind of ice, from the melted to the oldest, her steps are easy to see, the words are easy to read, and a young row looks unlike an old one; and the fox has one size on the line and on the rows),
+//        corner (Top leaves with the line of the tour, and the button comes to the corner when the line is gone),
 //        perch (the fox is on Top only where she is neither on the line nor on the rows, she never lies in the way of the button, and all that she does fits on it). OUT gets a picture before and after, but not from Firefox.
 // In top, middle, play and press every frame of the change is looked at: no words of another scene, no opening behind a later scene, no empty stage.
 const playwright = require('playwright-core'), { exe, gpu } = require('./browser.cjs'), { mkdirSync } = require('node:fs'), http = require('node:http');
-const ALL = 'top,middle,below,play,later,early,moved,soon,steps,up,press,swipe,turn,reload,broken,frost,motion,film,line,stuck,away,calm,simple,style,caps,ice,perch';
+const ALL = 'top,middle,below,play,later,early,moved,soon,steps,up,press,swipe,turn,reload,broken,frost,motion,film,line,stuck,away,calm,simple,style,caps,ice,corner,perch';
 const [engine = 'chromium', sizes = '1440x900,390x664t,844x390t', cases = ALL, out = ''] = process.argv.slice(2);
 const FILM = /video\/opening\/[a-z-]+\.mp4/, address = process.env.ADDRESS || 'http://127.0.0.1:8791/page/', wait = ms => new Promise(done => setTimeout(done, ms)), faults = [], left_out = [];
 if (out) mkdirSync(out, { recursive: true });
@@ -243,7 +244,7 @@ async function run(browser, size, what) {
       if (!touch && engine !== 'webkit') { await page.focus('.tour'); for (let i = 0; i < 6 && !await page.evaluate(() => !!document.activeElement.closest('.line')); i++) await page.keyboard.press('Tab'); await wait(500); there = await both(); await shot('tab'); if (there !== '.line') bad(`the first screen with the Tab key in the line shows ${there || 'neither'}`); }
     }
     if (what === 'press') for (const late of [0, 150, 350]) {
-      await page.unrouteAll(); await page.goto('about:blank'); await hold('runs'); await open('#edit'); const { x, y, width: w, height: h } = await page.locator('.to-top').boundingBox();
+      await page.unrouteAll(); await page.goto('about:blank'); await hold('runs'); await open('#edit'); const { x, y, width: w, height: h } = await page.locator('.to-top:visible,.to-up:visible').first().boundingBox();
       await page.evaluate(watch); await come('runs', late); await clean(); await (phone ? page.touchscreen.tap(x + w / 2, y + h / 2) : page.mouse.click(x + w / 2, y + h / 2)); await wait(1500);
       // Without a screen Firefox draws about 10 pictures a second, so the words take longer there.
       await page.waitForFunction(() => +getComputedStyle(document.querySelector('#top .say')).opacity > .9, null, { timeout: 7500 }).catch(() => {});
@@ -427,6 +428,22 @@ async function run(browser, size, what) {
       if (process.env.SAY) for (const what of new Set(found.map(one => one.what))) for (const kind of new Set(found.map(one => one.kind))) { const [worst] = found.filter(one => one.what === what && one.kind === kind).sort((a, b) => a.most ? b.is - a.is : a.is - b.is); if (worst) console.log(`${kind}: ${what} ${(+worst.is).toFixed(2)} ${worst.most ? '%' : 'to 1'} on ${worst.name}`); } if (process.env.SAY) for (const one of found) if (one.more) console.log(`${one.kind}: the cracks on ${one.name}: ${one.more}`);
       for (const { kind, name, what, most, is } of found) if (most && !(is <= most)) bad(`${kind}: ${what} on ${name} cover ${is} % of it, and ${most} % is the most`);
       for (const { kind, name, what, least, is } of found) if (least && !(is >= least)) bad(`${kind}: ${what} on ${name} is only ${(+is).toFixed(2)} to 1, and needs ${least}`);
+    }
+    if (what === 'corner') {
+      await open('?date=07-01'); if (!await comes('loaded')) bad('it never is loaded');
+      await page.evaluate(() => document.querySelector('.line a[href="#enjoy"]').click()); await wait(2500);
+      // From the end of the tour to the next section and back, some points at a time. All that says Top is looked at in each frame.
+      const ways = await page.evaluate(async () => {
+        const all = [], begin = scrollY, frame = () => new Promise(requestAnimationFrame), seen = el => el?.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && el.getBoundingClientRect(), one = name => document.querySelector(name), mid = b => b && Math.round(b.top + b.height / 2);
+        const look = way => all.push({ way, far: Math.round(scrollY - begin), free: Math.round(innerHeight - one('.line').getBoundingClientRect().bottom), word: mid(seen(one('.to-up'))), down: mid(seen(one('.to-down'))), button: mid(seen(one('.to-top'))), fox: !!seen(one('.perch:not(.free) .pup')) });
+        for (const way of ['down', 'up']) { for (let i = 0; i < 90; i++) { scrollBy({ top: way === 'down' ? 9 : -9, behavior: 'instant' }); await frame(); await frame(); look(way); } await new Promise(done => setTimeout(done, 700)); look(way + ', at rest'); }
+        return all;
+      });
+      const say = (one, what) => { if (one) bad(`${one.way}, ${one.far} px from the tour: ${what}`); }, corner = ways.find(one => one.way === 'down, at rest')?.button;
+      say(ways.find(one => one.down && Math.abs(one.word - one.down) > 3), "the word Top isn't beside Down"); say(ways.find(one => one.button && one.free < 34), 'the button Top lies on the line'); say(ways.find(one => one.button && Math.abs(one.button - corner) > 2), "the button Top isn't in its corner");
+      // It needs a moment to come, and by then the line is far up.
+      say(ways.find(one => one.way === 'down' && one.free > 250 && !one.button), "the corner is free, but there's no Top"); say(ways.find(one => one.fox && !one.button), 'the fox stands there without the button');
+      if (!ways.find(one => one.way === 'up, at rest').word) bad('back in the tour there is no Top');
     }
     if (what === 'perch') {
       await open('?date=07-01'); if (!await comes('loaded')) bad('it never is loaded');

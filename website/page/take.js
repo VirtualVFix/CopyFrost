@@ -924,12 +924,16 @@
     // The tour doesn't go on under a text that is being selected.
     document.addEventListener('selectionchange', () => { const text = getSelection(); if (going && !text.isCollapsed && take.contains(text.anchorNode)) { going = false; label(); } });
     addEventListener('gotop', event => { event.preventDefault(); flow.home(); });
-    // Down skips the rest of the tour. It stands beside Top, which comes from top.js.
-    const down = Object.assign(document.createElement('button'), { type: 'button', className: 'to-down', textContent: 'Down', title: 'Skip the tour' }), next = one('#more h2');
+    // At the end of the line stand Top and Down, and they leave with it. Down skips the rest of the tour, Top does what the button in the
+    // corner does (top.js). That one doesn't move with the page, so it only comes when the line has left the lowest part of the window.
+    const word = (className, textContent, title) => Object.assign(document.createElement('button'), { type: 'button', className, textContent, title });
+    const top = word('to-up', 'Top', 'To the first screen'), down = word('to-down', 'Down', 'Skip the tour'), next = one('#more h2');
     const past = (place, head) => event => { if (event.metaKey || event.ctrlKey || event.shiftKey) return; event.preventDefault(); flow.skip(place); head.tabIndex = -1; head.focus({ preventScroll: true }); };
     down.addEventListener('click', past(one('#more'), next));
     for (const link of all('.bar a[href="#support"]')) link.addEventListener('click', past(one('#support'), one('#support')));
-    line.append(down);
+    top.addEventListener('click', () => one('.to-top').click());
+    line.append(top, down);
+    new IntersectionObserver(news => root.classList.toggle('lined', news.at(-1).isIntersecting), { rootMargin: '-86% 0px 0px' }).observe(line);
     one('.brand').addEventListener('click', event => { event.preventDefault(); flow.home(); });
 
     addEventListener('resize', () => { measure(); flow.stay(); paint(false); });

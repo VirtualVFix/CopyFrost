@@ -33,7 +33,7 @@ const CFPerch = (() => {
     way.classList.add('free'); pup.leap(-30, 96, 50, gone, true);
   }
   function check() {
-    const fits = button.matches('.on:not(.away)') && !root.classList.contains('touring') && !busy;
+    const fits = button.matches('.on:not(.away)') && !root.matches('.touring,.lined') && !busy;
     if (fits !== here && !going) fits ? come() : leave();
   }
   // She never catches the pointer, because something to click may lie behind her. A click that hits nothing else is for her.
