@@ -328,7 +328,9 @@ def check_target(tag, key, target, path, page, pages):
     if parts.scheme in ("data", "mailto"):
         return
     if parts.scheme or target.startswith("//"):
-        if tag not in ("a",) and not (tag in ("link", "meta") and key == "href"):
+        # The page for a wrong address is shown at every address, so it names its own files in full.
+        own = path.name == "404.html" and target.startswith(home(path.parent))
+        if tag not in ("a",) and not own and not (tag in ("link", "meta") and key == "href"):
             yield "loads %s" % target
         elif parts.hostname not in HOSTS:
             yield "leads to an unknown host: %s" % target
@@ -447,14 +449,18 @@ def sitemap(files, out, address, today):
     return "\n".join([*lines, "</urlset>", ""]).encode()
 
 
+def home(out):
+    domain = out / "CNAME"
+    return "https://%s/" % domain.read_text("utf-8").strip() if domain.is_file() else ADDRESS
+
+
 def publish(site, out):
     found = check_site(site)
     if found:
         raise SystemExit("Fix these first:\n  " + "\n  ".join(found))
     if not (out / ".git").exists() and out.exists() and any(out.iterdir()):
         raise SystemExit("OUT must be empty or a worktree")
-    domain = out / "CNAME"
-    address = "https://%s/" % domain.read_text("utf-8").strip() if domain.is_file() else ADDRESS
+    domain, address = out / "CNAME", home(out)
     files = {".nojekyll": b"", "LICENSE": (ROOT / "LICENSE").read_bytes()}
     if domain.is_file():
         files["CNAME"] = domain.read_bytes()

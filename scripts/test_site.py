@@ -138,8 +138,14 @@ class SiteTests(unittest.TestCase):
         (draft / "a.js").write_text("show('menu'); show('setup-' + 3); // ../shared/app/${name}-dark.webp")
         (draft / "help.template.html").write_text(TEMPLATE)
         (draft / "README.template.md").write_text("# Published\n")
-        (draft / "404.template.html").write_text(HEAD % "" + '<body><h1>A</h1><a href="{{address}}">b</a></body></html>')
+        (draft / "404.template.html").write_text(HEAD % "" + '<body><h1>A</h1><a href="{{address}}">b</a><img alt="" width="1" height="1" src="{{address}}img/icon.webp"></body></html>')
         site_tool.publish(draft, out)
+        # The page for a wrong address names its own files in full, but another place stays another place.
+        page, own = draft / "404.template.html", (draft / "404.template.html").read_text("utf-8")
+        page.write_text(own.replace("{{address}}img/icon", "https://example.org/a"))
+        with self.assertRaisesRegex(SystemExit, "404.html:1 loads https://example.org/a.webp"):
+            site_tool.publish(draft, self.site / "wrong")
+        page.write_text(own)
         names = lambda: {path.relative_to(out).as_posix() for path in out.rglob("*") if path.is_file()}
         expected = {".nojekyll", "LICENSE", "README.md", "index.html", "404.html", "sitemap.xml", "a.js", "img/icon.webp", "fonts/a.txt", "media/app/menu-dark.webp", "media/app/setup-3-dark.webp", "media/art/ice.webp"}
         self.assertEqual(names(), expected)
