@@ -13,13 +13,13 @@
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), root = document.documentElement;
   // ?style=simplify in the address: the page stays as a slow line shows it, with slides, and loads no more. ?simple=10 holds it for ten seconds.
   const asked = new URLSearchParams(location.search), held = asked.get('style') === 'simplify' ? '' : /^\d*$/.test(asked.get('simple') ?? 'no') ? asked.get('simple') : null;
-  // What the page wears today, or what the address asks for (events.js). The line is what the small fox walks on, here and on the rows
-  // (stairs.js). On snow she hunts the pointer. Everywhere else, and with ?cursor=chase, she runs to it.
-  const { style, line: ground, extra } = CFEvents.look(location.search);
+  // What the page wears today, or what the address asks for (events.js). On ice and fire, and with ?cursor=chase, the small fox runs to
+  // the pointer. Everywhere else she hunts it.
+  const { style, line: ground } = CFEvents.look(location.search);
   Object.assign(root.dataset, { style, line: ground });
   if (!/plain|fox|snow/.test(ground) || asked.get('cursor') === 'chase') root.dataset.chase = 'yes';
-  // The rows are drawn as dark ice from the beginning. Under snow and steps of light they're pale.
-  root.classList.toggle('pale', /plain|fox|snow|fire|^ice/.test(ground));
+  // The rows are dark ice from the beginning. On every other ground they're pale.
+  root.classList.toggle('pale', ground !== 'ice');
   // The page is the tour, or the scenes stand one below the other (reduced motion, or a script is missing).
   const touring = () => root.classList.contains('moves');
   // To the scene beside this one, with an arrow key or a swipe. This one is for scenes below each other.
@@ -53,7 +53,7 @@
     if (!window.CFLater) return;
     await part('frost', () => { opening?.rime(CFRime(one('.pause'), FERNS)); tour?.frost(); });
     await part('fox', tour?.fox);
-    for (const group of extra) await part(group);
+    await part('style');
     if (tour) { await part('night', tour.night); await part('ice', tour.ice); await tour.setup(); }
     root.classList.add('loaded');
     // Now the film loads for whoever is in the tour and may come back up. Below the tour nobody needs it.
@@ -496,7 +496,7 @@
     let trail = null, pup = { el: document.createElement('i'), measure: none, show: none, play: none, lead: none, act: none, dive: none };
     function whelp() {
       if (ground === 'plain') return;
-      trail = ground === 'fox' ? null : CFTrail(one('.way'), ground); pup = CFPup(one('.way'), { trail, temper: root.dataset.chase ? 'chase' : 'hunt', ice: CFIce.is(ground) });
+      trail = ground === 'fox' ? null : CFTrail(one('.way'), ground); pup = CFPup(one('.way'), { trail, temper: root.dataset.chase ? 'chase' : 'hunt', ice: ground === 'ice' });
       // She stands beside Play, so she's cold when it freezes.
       onward.addEventListener('rime', ({ detail: cold }) => { if (cold) setTimeout(() => { if (!going && clock < length()) pup.act('chill'); }, 800); });
       rule(); wake();

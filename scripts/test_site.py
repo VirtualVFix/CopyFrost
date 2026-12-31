@@ -143,6 +143,15 @@ class SiteTests(unittest.TestCase):
         (self.site / "a.js").write_text("".join(hashlib.sha256(b"%d" % number).hexdigest() for number in range(5000)))
         self.finds("zipped code", head='<script defer src="a.js"></script>')
 
+    def test_a_visitor_loads_the_code_of_one_style(self):
+        for name in ("snow.js", "ice.js"):  # each has more than half of what a page may load
+            (self.site / name).write_text("".join(hashlib.sha256(b"%s %d" % (name.encode(), number)).hexdigest() for number in range(2700)))
+        page = '<script type="text/plain" data-for="a" %s data-src="snow.js"></script><script type="text/plain" data-for="a" data-only="ice" data-src="ice.js"></script>'
+        for both in ("", 'data-only="ice"'):
+            self.finds("zipped code", page % both)
+        self.write(page % 'data-only="snow"')
+        self.assertEqual(site_tool.check_site(self.site), [])
+
     def test_notes_in_the_code_stay_here(self):
         # A visitor on a slow line doesn't load the notes, but the owner and the license go along.
         head = "// Copyright (C) 2026 A.\n// SPDX-License-Identifier: GPL-3.0-or-later\n"

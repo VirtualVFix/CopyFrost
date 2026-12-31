@@ -9,9 +9,8 @@ function load(today) {
   page.window = page; vm.createContext(page); vm.runInContext(read('events.js'), page);
   return page.CFEvents;
 }
-module.exports = { load };
 
-const CF = load(), USUAL = { style: 'ice', extra: [], line: 'fine' }, SNOW = { style: 'snow', extra: ['caps'], line: 'snow' };
+const CF = load(), USUAL = { style: 'ice', line: 'ice' }, SNOW = { style: 'snow', line: 'snow' };
 const day = (year, month, date, hour = 12, minute = 0) => new Date(year, month - 1, date, hour, minute);
 // The page's objects are of another world than the test's, so they're copied before they're compared.
 const look = (address, date) => JSON.parse(JSON.stringify(CF.look(address, date)));
@@ -24,7 +23,7 @@ function withEvents(events, check) {
 }
 const event = (from, to, style = 'snow') => ({ name: `${from} to ${to}`, from, to, style });
 
-test('on a day without an event, a plain address gives the usual ice, its line and no extra script', () => wears('', [[july, USUAL]]));
+test('on a day without an event, a plain address gives the usual ice and its line', () => wears('', [[july, USUAL]]));
 test('a plain address goes by the date of today', () => {
   assert.equal(load(day(2026, 7, 1)).look('').style, 'ice'); assert.equal(load(day(2026, 12, 25)).look('').style, 'snow');
 });
@@ -74,8 +73,8 @@ test('an event with a fault is left out: the page looks as usual, and the other 
 
 test('?style=snow shows the snow on any day', () => wears('?style=snow', [[july, SNOW], [christmas, SNOW], [day(2027, 1, 8), SNOW]]));
 test('?style=ice shows the usual ice on an event day', () => wears('?style=ice', [[christmas, USUAL]]));
-test('?line= on an event day shows the usual style with that line, and nothing extra', () => wears('?line=fire', [[christmas, { style: 'ice', extra: [], line: 'fire' }]]));
-test('?style= and ?line= together show that style with that line', () => wears('?style=snow&line=fire', [[july, { style: 'snow', extra: ['caps'], line: 'fire' }], [christmas, { style: 'snow', extra: ['caps'], line: 'fire' }]]));
+test('?line= on an event day shows the usual style with that line', () => wears('?line=fire', [[christmas, { style: 'ice', line: 'fire' }]]));
+test('?style= and ?line= together show that style with that line', () => wears('?style=snow&line=fire', [[july, { style: 'snow', line: 'fire' }], [christmas, { style: 'snow', line: 'fire' }]]));
 test('a line that was asked for stays with that visit', () => { CF.look('?style=snow&line=fire', july); wears('?style=snow', [[july, SNOW]]); });
 test('?date=12-25 shows Christmas in July, and ?date=07-01 the usual page at Christmas', () => { wears('?date=12-25', [[july, SNOW]]); wears('?date=07-01', [[christmas, USUAL]]); });
 test('?date= with a year shows an event that comes only once', () => withEvents([event('2027-03-01', '2027-03-05')], () => {
@@ -107,13 +106,10 @@ test('the usual style exists, and the line of every style is one of the lines', 
   assert.ok(Object.hasOwn(CF.STYLES, CF.USUAL), CF.USUAL);
   for (const [name, { line }] of Object.entries(CF.STYLES)) assert.ok(CF.LINES.includes(line), `${name} has the line ${line}`);
 });
-test('every extra script group of a style stands in the page', () => {
-  const html = read('index.html');
-  for (const [name, { extra = [] }] of Object.entries(CF.STYLES)) for (const group of extra) {
-    const scripts = [...html.matchAll(new RegExp(`<script type="text/plain" data-for="${group}" data-src="([^"]+)">`, 'g'))];
-    assert.ok(scripts.length, `${name}: index.html has no script with data-for="${group}"`);
-    for (const [, file] of scripts) assert.ok(existsSync(path.join(__dirname, '../page', file)), `${file} is missing`);
-  }
+test('a script for one style names a style or a line that exists', () => {
+  const only = [...read('index.html').matchAll(/<script type="text\/plain"[^>]*?\sdata-only="([^"]*)"[^>]*?\sdata-src="([^"]+)">/g)];
+  assert.ok(only.length, 'no script is for one style');
+  for (const [, name, file] of only) { assert.ok(Object.hasOwn(CF.STYLES, name) || CF.LINES.includes(name), `${file} is for ${name}`); assert.ok(existsSync(path.join(__dirname, '../page', file)), `${file} is missing`); }
 });
 test('events.js stands before take.js in the page', () => {
   const html = read('index.html'), events = html.indexOf('<script src="events.js" defer>'), take = html.indexOf('<script src="take.js" defer>');

@@ -13,13 +13,12 @@ const CFPerch = (() => {
   const WALKS = { pace: [-1, 1, 0], romp: [1, -1, 1, -1, 0] }, snow = () => typeof CFCaps === 'undefined' ? null : CFCaps.get(button);
   const way = Object.assign(document.createElement('i'), { className: 'perch' }); way.setAttribute('aria-hidden', 'true'); button.after(way);
   // left: so many things she does before she sleeps. pause: until the next one. told: when she last looked at another button.
-  // came: how often she has climbed up. climbs: she's on her way up, and does next when she's there.
-  // path: where she still wants to go. high: how high she stands on the snow, at: where she was in the last frame.
-  let path = [], high = 0, at = 0;
-  let here = false, going = false, busy = false, hot = false, climbs = false, next = '', left = 0, pause = 0, came = 0, bag = [], slept = 0, told = 0;
+  // came: how often she has climbed up. climbs: she's on her way up, and does next when she's there. path: where she still wants to go.
+  // high: how high she stands on the snow. at: where she was in the last frame.
+  let here = false, going = false, busy = false, hot = false, climbs = false, next = '', left = 0, pause = 0, came = 0, bag = [], path = [], high = 0, at = 0, slept = 0, told = 0;
   const alone = () => snow() ? ['pace', 'romp', 'bounce', 'roll', ...ALONE.filter(name => name !== 'bounce')] : [...ALONE];
   const pup = CFPup(way, { guide(dt) {
-    if (here && !climbs && path.length) { if (!pup.moving) { const [to] = path.splice(0, 1); pup.go(middle() + to * Math.max(5, button.offsetWidth / 2 - 15)); } return; }
+    if (here && !climbs && path.length) { if (!pup.moving) pup.go(middle() + path.shift() * Math.max(5, button.offsetWidth / 2 - 15)); return; }
     if (!pup.moving) pup.hurry(false);
     if (!here || climbs || !left || (pause -= dt) > 0 || pup.moving) return;
     // First in this order, then in a new one each time. Warmth is enjoyed without a pause.

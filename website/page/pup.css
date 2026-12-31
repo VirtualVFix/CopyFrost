@@ -45,16 +45,12 @@
 .pup .tongue{fill:#ff9fb4}
 /* She has one size on the line, on the stairs and on the button, and on every screen. */
 :is(.tread,.stairs,.perch) .pup{--u:.068px}
-/* Other kinds of ice are drawn behind the words (ice-looks.js), because they don't end in a straight line. */
+/* The ice is drawn behind the words (ice-looks.js), because it doesn't end in a straight line. */
 .bare{isolation:isolate}
 .bed{position:absolute;z-index:-1;pointer-events:none}
 .ice.bare>div:nth-child(n){background:none;clip-path:none}
-/* Clear ice. Her mirror image lies below her paws, and the blocks are dark enough for the light of her steps. */
+/* On ice her mirror image lies below her paws. */
 .pup .flip{position:absolute;left:calc(-400*var(--u));top:0;width:calc(800*var(--u));height:var(--low,13px);overflow:hidden;opacity:.4;pointer-events:none;mask:linear-gradient(#000 20%,transparent)}
 .pup .flip svg{left:0;top:calc(-460*var(--u));transform:scaleY(-.7);transform-origin:50% calc(460*var(--u));filter:none}
-:is(.clear,.bare) .pup{animation:snowfall .3s ease-out}
-.ice.clear.clear>div:nth-child(n){color:var(--ice);text-shadow:none;
-  background:linear-gradient(90deg,rgb(20 58 118/.86) 30%,rgb(20 58 118/.62),rgb(20 58 118/.86) 70%) 0 0/100% var(--dry,100%) no-repeat,var(--ferns) 100% var(--from)/max(900px,100%) auto,linear-gradient(#3568ae,#1c4584 46%,#143566 var(--dry,80%),#5fa5e2);background-blend-mode:normal,screen,normal;
-  box-shadow:inset 0 0 0 1px rgb(170 212 255/.3),inset 0 -4px 6px -3px rgb(140 206 255/.8)}
-.ice.clear.clear>div:first-child{--dry:calc(100% - 17px)}
+.bare .pup{animation:snowfall .3s ease-out}
 @media (prefers-reduced-motion:reduce){.pup.asleep .curl{animation:none}}

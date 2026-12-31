@@ -43,30 +43,9 @@ const CFSnow = (() => {
   return { clamp, ease, rnd, wave, sheet, paw, print, grain, glow, cover };
 })();
 
-// Clear ice instead of snow: how it looks, and what she leaves on it. Other kinds of ice are in ice-looks.js. How she slides is in pup.js.
+// Ice instead of snow: what she leaves on it. How it looks is in ice-looks.js, and how she slides in pup.js.
 const CFIce = (() => {
-  const { clamp, ease, rnd, sheet, glow } = CFSnow;
-  const FAR = 5.5, NEAR = 6.5; // the edge behind her and the edge in front, seen from the line she stands on
-
-  /* A slab, seen from above a little: the top she walks on, a bright edge, and the blue below it, down px deep. words: where words stand on
-     a row, so nothing is drawn there. A row has its own front (pup.css), the line of the tour gets one here (front). */
-  function slab(c, x0, x1, y, { down, words = [], front }) {
-    const wide = x1 - x0, edge = y + NEAR, at = x0 + y * 3.1, r = i => rnd(i + at), free = x => words.every(({ offsetLeft: a, offsetWidth: b }) => x < a - 8 || x > a + b + 8);
-    const fill = (top, bottom, corners, ...tones) => { const g = c.createLinearGradient(0, top, 0, bottom); tones.forEach((tone, i) => g.addColorStop(i / (tones.length - 1), tone)); c.beginPath(); c.roundRect(x0, top, wide, bottom - top, corners); c.fillStyle = g; c.fill(); };
-    if (front) { fill(edge, y + down, [0, 0, 5, 5], '#264e8c', '#0a2150'); c.fillStyle = 'rgb(143 208 255/.5)'; c.fillRect(x0 + 4, y + down - .8, wide - 8, .8); }
-    fill(y - FAR, edge, [7, 7, 0, 0], '#96bdec', '#3f70b3', '#264e8c'); if (!front) sheen(c, x0 + 9, x1, y - FAR);
-    c.fillStyle = 'rgb(230 243 255/.85)'; c.fillRect(x0 + 7, y - FAR, wide - 14, .6); c.fillRect(x0, edge - .6, wide, 1.1);
-    // Cracks begin at the edge: one part runs over the top, the other one down into the ice.
-    c.strokeStyle = '#eef8ff'; c.lineWidth = .7;
-    for (let i = 0, x = x0 + 24 + r(0) * 40; x < x1 - 14; x += 38 + r(++i) * 84) for (const way of free(x) ? [-1, 1] : [-1]) {
-      c.globalAlpha = .3 + r(i + .6) * .35; c.beginPath(); c.moveTo(x, edge);
-      for (let k = 1; k < 4; k++) c.lineTo(x + way * k * (r(i + .3) - .5) * -13 + (r(i * 3 + k) - .5) * 9, edge + k * way * (way > 0 ? (down - NEAR) / 5 : 3.2)); c.stroke();
-    }
-    // Small bubbles of air
-    c.fillStyle = '#cfe8ff';
-    for (let i = 0; i < wide / 9; i++) { const x = x0 + 6 + r(i + .11) * (wide - 12); if (free(x)) { c.globalAlpha = .3 + r(i) * .4; c.beginPath(); c.arc(x, edge + 2 + r(i + .37) * (down - NEAR - 4), .4 + r(i + .59) ** 4 * 1.2, 0, 7); c.fill(); } }
-    c.globalAlpha = 1;
-  }
+  const { clamp, ease, rnd, sheet, glow } = CFSnow, NEAR = 6.5; // the edge in front of her, seen from the line she stands on
 
   // Soft streaks of light on the top. On the line they hang back when she passes, as a reflection does.
   const sheen = (c, x, end, y) => {
@@ -74,7 +53,7 @@ const CFIce = (() => {
   };
 
   /* The steps of light. A hot one and a cold one are drawn once, and the first turns into the second. Each step shines down into the ice.
-     edge: where the front begins. The ice is dark around a step, as if it had melted in a little, so it's seen on every kind of ice. */
+     edge: where the front begins. The ice is dark around a step, as if it had melted in a little, so it's seen among the cracks, too. */
   const lamps = (big, sharp) => {
     const done = {}, R = 10 * big, pit = sheet(2 * R, 2 * R, sharp, c => { c.translate(R, R); c.scale(1, .62); const g = c.createRadialGradient(0, 0, 0, 0, 0, 6.6 * big); g.addColorStop(0, 'rgb(2 14 46/.8)'); g.addColorStop(.6, 'rgb(2 14 46/.55)'); g.addColorStop(1, 'rgb(2 14 46/0)'); c.fillStyle = g; c.fillRect(-R, -2 * R, 2 * R, 4 * R); });
     return (c, x, y, t, a, to = 1, edge) => {
@@ -112,16 +91,16 @@ const CFIce = (() => {
     };
   };
 
-  return { NEAR, slab, sheen, lamps, marks, is: kind => kind === 'ice' || CFLooks.has(kind) };
+  return { NEAR, sheen, lamps, marks };
 })();
 
 // The line of scenes as the way of the small fox: her steps in the snow are the progress. A row of steps is a scene, and a gap
 // is the leap to the next one. The steps have fixed places, so the line looks the same however the visitor came to a scene.
 // pup.js calls tick() with every frame of hers. kind: snow, or fire: steps of light (in Finland the northern lights are called
-// fox fires), or a kind of ice: the same steps on clear ice, and scratches of light where she slides.
+// fox fires), or ice: the same steps on clear ice, and scratches of light where she slides.
 const CFTrail = (way, kind = 'snow') => {
-  const { clamp, ease, wave, sheet, print, grain, glow } = CFSnow, fire = kind === 'fire', ice = CFIce.is(kind) && CFIce, look = CFLooks.has(kind);
-  const UP = 34, DOWN = look ? 20 : 14, SIDE = 18, LIFE = fire || ice ? 3 : .25; // the canvas reaches so far over the line, under it and past its ends
+  const { clamp, ease, wave, sheet, print, grain, glow } = CFSnow, fire = kind === 'fire', ice = kind === 'ice' && CFIce;
+  const UP = 34, DOWN = ice ? 20 : 14, SIDE = 18, LIFE = fire || ice ? 3 : .25; // the canvas reaches so far over the line, under it and past its ends
   const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d'), light = document.createElement('canvas');
   canvas.className = 'trail'; canvas.style.height = UP + DOWN + 'px'; canvas.setAttribute('aria-hidden', 'true'); way.prepend(canvas); way.classList.add('tread');
   let w = 0, sharp = 0, key = '', prints = [], loose = [], sparks = [], ground = null, fresh = null, curtain = null, clock = 0, left = 1, seen = -99, fox = 0, slides = false, sheen, lamp, marks;
@@ -150,7 +129,7 @@ const CFTrail = (way, kind = 'snow') => {
     });
     else if (ice) {
       // The ice she hasn't been on is darker. On a phone the dots of the scenes stand below it.
-      [ground, fresh] = [0, look ? .3 : .42].map(dark => sheet(W, H, sharp, c => { const down = w > 520 ? 13.4 : 9.4; if (look) CFLooks.draw(c, { x0: 8, x1: W - 11, y: UP, down }); else ice.slab(c, 8, W - 11, UP, { front: true, down }); c.globalCompositeOperation = 'source-atop'; c.fillStyle = `rgb(4 18 56/${dark})`; c.fillRect(0, 0, W, H); }));
+      [ground, fresh] = [0, .3].map(dark => sheet(W, H, sharp, c => { CFLooks.draw(c, { x0: 8, x1: W - 11, y: UP, down: w > 520 ? 13.4 : 9.4 }); c.globalCompositeOperation = 'source-atop'; c.fillStyle = `rgb(4 18 56/${dark})`; c.fillRect(0, 0, W, H); }));
       sheen = sheet(W + 120, 12, sharp, c => ice.sheen(c, 0, W + 120, 0)); lamp = ice.lamps(1, sharp); marks ||= ice.marks(() => [-10, w + 7]);
     } else [ground, fresh] = [['#f4f9ff', '#d3e4fa', '128 164 220'], ['#a9c4ee', '#6f93cf', '64 98 168']].map(([light, mid, low]) => sheet(W, H, sharp, c => {
       const top = x => UP - 4.6 - wave(x / 21) * 2.6 - wave(x / 5.3) * .8, end = 1 / W;

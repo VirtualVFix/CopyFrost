@@ -397,10 +397,11 @@ def weigh(site, pages):
         limit = next((limit for name, limit in LOOPS if re.search(name, "%s/%s" % (path.parent.name, path.name))), LIMITS["film"])
         if size(path) > limit:
             found.append("%s has %d KB, the limit is %d" % (path.name, size(path), limit))
-    # Code counts as it travels: for one page, and zipped.
+    # Code counts as it travels: for one page, zipped, and without what only another style loads (data-only).
     for path, page in pages.items():
-        code = {path for path in reachable(site, {path: page}) if path.suffix in (".css", ".js")}
-        total = sum(len(gzip.compress(travels(file.name, file.read_text("utf-8")).encode())) for file in code) / KILOBYTE
+        only = {(site / attributes["data-src"]).resolve(): attributes["data-only"] for _, attributes, _, _ in page.tags if attributes.get("data-only")}
+        code = {file: len(gzip.compress(travels(file.name, file.read_text("utf-8")).encode())) for file in reachable(site, {path: page}) if file.suffix in (".css", ".js")}
+        total = max(sum(weight for file, weight in code.items() if only.get(file, style) == style) for style in {None, *only.values()}) / KILOBYTE
         if total > LIMITS["code"]:
             found.append("%s loads %d KB of zipped code, the limit is %d" % (path.name, total, LIMITS["code"]))
     if sum(map(size, kind(".woff2"))) > LIMITS["fonts"]:

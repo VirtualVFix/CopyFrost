@@ -7,13 +7,13 @@
 // looks down over the edge and hops to the next one. take.js says what lies there (data-line).
 {
   const { clamp, sheet, print, cover } = CFSnow, list = document.querySelector('.ice'), calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const { line = 'snow', chase } = document.documentElement.dataset, ice = CFIce.is(line) ? CFIce : null, look = CFLooks.has(line), slid = ice?.marks(() => [rows[row].x0, rows[row].x1]);
+  const { line = 'snow', chase } = document.documentElement.dataset, ice = line === 'ice' ? CFIce : null, slid = ice?.marks(() => [rows[row].x0, rows[row].x1]);
   const UP = 16, DOWN = 8, LEFT = 8, SIZE = 1, STEP = 8.8 * SIZE; // the canvas reaches so far over the list, under it and past its left edge
   const KEEP = 20, STAMINA = 12; // so many prints stay (her first walk down leaves that many), and so many seconds she goes after the pointer
   const way = Object.assign(document.createElement('i'), { className: 'stairs' }), canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
-  way.setAttribute('aria-hidden', 'true'); way.append(canvas); list.append(way); if (ice) list.classList.add(look ? 'bare' : 'clear');
-  // Kinds of ice that don't end in a straight line are drawn whole, behind the words.
-  const bed = look ? Object.assign(document.createElement('canvas'), { className: 'bed' }) : null; if (bed) list.append(bed);
+  way.setAttribute('aria-hidden', 'true'); way.append(canvas); list.append(way); if (ice) list.classList.add('bare');
+  // The ice doesn't end in a straight line, so it's drawn whole, behind the words.
+  const bed = ice ? Object.assign(document.createElement('canvas'), { className: 'bed' }) : null; if (bed) list.append(bed);
   let rows = [], snow = null, w = 0, h = 0, sharp = 1, key = '', left = 0, row = 0, want = null, plan = [], came = false, count = 0, trod = null, lamp, looked;
 
   // Where the blocks lie: each row of the list is one.
@@ -30,17 +30,13 @@
     if (key) for (const r of next) { r.steps = {}; r.marks = []; }
     key = is; rows = next; const W = Math.max(...rows.map(r => r.x1)) + LEFT + 6, H = h + UP + DOWN;
     for (const it of [canvas, bed]) if (it) { Object.assign(it.style, { left: -LEFT + 'px', top: -UP + 'px', width: W + 'px', height: H + 'px' }); it.width = Math.ceil(W * sharp); it.height = Math.ceil(H * sharp); }
-    snow = look ? null : sheet(W, H, sharp, c => { c.translate(LEFT, UP); for (const r of rows) if (ice) ice.slab(c, r.x0, r.x1, r.y, r); else cover(c, r, sharp); });
-    make();
-    lamp = ice?.lamps(SIZE, sharp);
+    if (ice) {
+      // The shorter a row keeps a copy, the more its ice has melted.
+      const c = bed.getContext('2d'); c.scale(sharp, sharp); c.translate(LEFT, UP); lamp = ice.lamps(SIZE, sharp);
+      rows.forEach((r, i) => CFLooks.draw(c, { ...r, age: i / (rows.length - 1), words: r.words.map(word => [word.offsetLeft, word.offsetLeft + word.offsetWidth]) }));
+    } else snow = sheet(W, H, sharp, c => { c.translate(LEFT, UP); for (const r of rows) cover(c, r, sharp); });
     draw(); pup.measure(); zone();
     if (came) pup.place(clamp(pup.x, rows[row].lo, rows[row].hi), rows[row].y);
-  }
-  // The shorter a row keeps a copy, the more its ice has melted.
-  function make() {
-    const c = bed?.getContext('2d'); if (!c) return;
-    c.setTransform(sharp, 0, 0, sharp, 0, 0); c.clearRect(0, 0, bed.width, bed.height); c.translate(LEFT, UP);
-    rows.forEach((r, i) => CFLooks.draw(c, { ...r, age: i / (rows.length - 1), words: r.words.map(word => [word.offsetLeft, word.offsetLeft + word.offsetWidth]) }));
   }
   function draw() {
     const W = canvas.width / sharp, H = canvas.height / sharp;

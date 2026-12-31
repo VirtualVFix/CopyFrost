@@ -10,15 +10,15 @@ window.CFEvents = (() => {
     { name: 'Christmas', from: '12-20', to: '01-07', style: 'snow' },
   ];
   // line: what the small fox walks on, in the tour and on the rows of "How long a copy stays on ice", one of LINES.
-  // extra: scripts that only this style loads, by their data-for in index.html.
+  // A script for one style or line alone has its name as data-only in index.html.
   const STYLES = {
-    ice: { line: 'fine' },
-    snow: { line: 'snow', extra: ['caps'] },
+    ice: { line: 'ice' },
+    snow: { line: 'snow' },
   };
   const USUAL = 'ice';
-  // fine is clear ice with fine cracks (ice-looks.js), and ice is the flat one from before it. fire has steps of light. plain is the
-  // line of frost from before the fox came, and fox the same with her. ?line= in the address shows any of them.
-  const LINES = ['fine', 'ice', 'snow', 'fire', 'fox', 'plain'];
+  // ice is clear ice with fine cracks (ice-looks.js). fire has steps of light. plain is the line of frost from before the fox came,
+  // and fox the same with her. ?line= in the address shows any of them.
+  const LINES = ['ice', 'snow', 'fire', 'fox', 'plain'];
 
   const today = date => [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(part => String(part).padStart(2, '0')).join('-');
   // A day that is in the calendar. 02-29 alone is one, because an event may come every year.
@@ -31,7 +31,7 @@ window.CFEvents = (() => {
     const own = LINES.includes(line), event = EVENTS.find(event => sound(event) && fits(event, day.length < 10 ? `${date.getFullYear()}-${day}` : day));
     // Whoever asks for a line wants to see that one, so no event dresses it up.
     const style = Object.hasOwn(STYLES, asked.get('style')) ? asked.get('style') : own ? USUAL : event?.style || USUAL;
-    return { style, extra: [], ...STYLES[style], ...own && { line } };
+    return { style, ...STYLES[style], ...own && { line } };
   }
   return { EVENTS, STYLES, LINES, USUAL, look };
 })();
