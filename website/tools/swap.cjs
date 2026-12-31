@@ -284,7 +284,7 @@ async function run(browser, size, what) {
       await click('.bar a[href="#support"]'); await wait(2600); await page.evaluate(() => scrollBy({ top: -300, behavior: 'instant' })); await wait(900); const before = await place();
       await page.reload(); await comes('runs'); await wait(1500); const after = await place(); /* The rows of ice grow by a few pixels when the fox comes. */ if (Math.abs(before - after) > 10) bad(`a reload below the tour moves the page by ${after - before} px`);
     }
-    if (what === 'broken') for (const file of ['events.js', 'window.js', 'menu.js', 'flow.js', 'opening.js', 'later.js', 'take.js', 'top.js']) {
+    if (what === 'broken') for (const file of ['window.js', 'menu.js', 'flow.js', 'opening.js', 'later.js', 'take.js', 'top.js']) {
       await page.unrouteAll(); await page.route('**/' + file, route => route.fulfill({ status: 404, body: '' })); await page.goto('about:blank'); await open(); await wait(700);
       const start = await view(page); if ((start.is === 'below each other') === (file === 'top.js') || !start.words.includes('top')) bad(`without ${file} the first screen shows ${start.words}, the page is ${start.is}`);
       if (file !== 'top.js') { await page.click('.tour'); await wait(900); const next = await view(page); if (!next.words.includes('kept')) bad(`without ${file} See the app leads to ${next.words}`); const seen = await page.evaluate(() => { const image = document.querySelector('#kept .still img'); return image.decode().then(() => image.naturalWidth > 1000, () => false); }); if (!seen) bad(`without ${file} the full picture is missing`); }
@@ -294,9 +294,9 @@ async function run(browser, size, what) {
       await page.unrouteAll(); await page.route(/ice\.js|ice-secret/, route => route.abort()); await page.goto('about:blank'); await open(); await comes('loaded'); await click('.line a[href="#key"]');
       const far = () => page.evaluate(() => parseFloat(document.querySelector('.line').style.getPropertyValue('--done'))); await wait(4500); const before = await far(); await wait(1500); if (!(await far() > before)) bad('without the pictures of the ice the tour stops in Key and pin');
     }
-    if (what === 'broken') for (const [file, date] of [...['trail.js', 'ice-looks.js', 'pup-looks.js', 'pup.js', 'stairs.js', 'perch.js'].map(file => [file, '07-01']), ['pup.js', '12-25'], ['snow-caps.js', '12-25']]) {
+    if (what === 'broken') for (const [file, date] of [...['events.js', 'trail.js', 'ice-looks.js', 'pup-looks.js', 'pup.js', 'stairs.js', 'perch.js'].map(file => [file, '07-01']), ['pup.js', '12-25'], ['snow-caps.js', '12-25']]) {
       await page.unrouteAll(); await page.route('**/' + file, route => route.abort()); await page.goto('about:blank'); await page.goto(address + `?date=${date}#privacy`);
-      if (!await comes('loaded')) bad(`without ${file} it never is loaded`); await page.evaluate(() => document.querySelector('.ice').scrollIntoView({ block: 'center', behavior: 'instant' })); await wait(700);
+      if (!await comes('loaded')) bad(`without ${file} it never is loaded`); if (!await page.evaluate(() => document.documentElement.classList.contains('moves'))) bad(`without ${file} there is no tour`); await page.evaluate(() => document.querySelector('.ice').scrollIntoView({ block: 'center', behavior: 'instant' })); await wait(700);
       // The words stay on a block, light on dark ice or dark on pale ice. The small fox may stand before them, so she's out of the picture.
       await page.addStyleTag({ content: '.ice .pup{visibility:hidden!important}' });
       for (const { words, contrast } of await rows(page)) if (contrast < 4.5) bad(`without ${file} on ${date} "${words}" has a contrast of ${contrast.toFixed(1)} to 1`);
@@ -461,6 +461,12 @@ async function run(browser, size, what) {
         for (const way of ['down', 'up']) { for (let i = 0; i < 90; i++) { scrollBy({ top: way === 'down' ? 9 : -9, behavior: 'instant' }); await frame(); await frame(); look(way); } await new Promise(done => setTimeout(done, 700)); look(way + ', at rest'); }
         return all;
       });
+      // Slowly back into the tour: its pointer stays in the tour, so it's seen only when the stage is in its place.
+      const strays = await page.evaluate(async () => {
+        const stage = document.querySelector('.stage'), pointer = document.querySelector('.pointer'), all = []; scrollBy({ top: 720, behavior: 'instant' }); await new Promise(done => setTimeout(done, 1500));
+        for (let i = 0; i < 160; i++) { scrollBy({ top: -5, behavior: 'instant' }); await new Promise(requestAnimationFrame); if (getComputedStyle(pointer).visibility === 'visible' && getComputedStyle(pointer).opacity > .1 && stage.getBoundingClientRect().top < -3) all.push(Math.round(stage.getBoundingClientRect().top)); }
+        return all;
+      }); if (strays.length > 1) bad(`back into the tour its pointer is over the next section for ${strays.length} frames`);
       const say = (one, what) => { if (one) bad(`${one.way}, ${one.far} px from the tour: ${what}`); }, corner = ways.find(one => one.way === 'down, at rest')?.button;
       say(ways.find(one => one.down && Math.abs(one.word - one.down) > 3), "the word Top isn't beside Down"); say(ways.find(one => one.button && one.free < 34), 'the button Top lies on the line'); say(ways.find(one => one.tops > 1), 'Top stands there twice'); say(ways.find(one => one.button && Math.abs(one.button - corner) > 2), "the button Top isn't in its corner");
       // It needs a moment to come, and by then the line is far up.
@@ -503,7 +509,7 @@ async function run(browser, size, what) {
         while (performance.now() - from < ms) {
           await new Promise(requestAnimationFrame); const pup = document.querySelector('.perch .pup'), her = pup?.querySelector('.turn').getBoundingClientRect(), on = !!pup && pup.checkVisibility({ opacityProperty: true, visibilityProperty: true });
           if (button.matches('.on') && !left) ({ left, top } = button.getBoundingClientRect());
-          all.push({ t: performance.now() - from, on, over: on ? top - her.top : 0, beside: on ? left - her.left : 0, below: on ? her.bottom - bottom : 0, open: on && getComputedStyle(pup.parentNode).clipPath === 'none', shut: on && [...pup.querySelectorAll('.lid,.nap')].some(lid => lid.getBoundingClientRect().width), high: on ? her.height : 0 });
+          all.push({ t: performance.now() - from, on, over: on ? top - her.top : 0, beside: on ? left - her.left : 0, below: on ? her.bottom - bottom : 0, open: on && getComputedStyle(pup.parentNode).clipPath === 'none', shut: on && [...pup.querySelectorAll('.lid,.nap')].some(lid => lid.getBoundingClientRect().width), high: on ? her.height : 0, foxes: [...document.querySelectorAll('.pup')].filter(el => { const b = el.querySelector('.turn').getBoundingClientRect(); return el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && getComputedStyle(el).opacity > .1 && b.width && b.bottom > 0 && b.top < innerHeight - 2 && b.right > 0 && b.left < innerWidth; }).length });
         }
         return all;
       }, [act, ms]), lasts = (frames, test) => frames.reduce((sum, one, i) => sum + (i && test(one) ? one.t - frames[i - 1].t : 0), 0);
@@ -512,7 +518,7 @@ async function run(browser, size, what) {
       if (peek < 500 || !climb.at(-1).on || whole < 22) bad(`she doesn't climb: she peeks over the edge for ${peek.toFixed(0)} ms, and stands ${whole.toFixed(0)} px over it at the end`);
       await wanted(true, 'at What else it does'); await wait(1500);
       // The page goes on to a place where she has no business: she jumps off, beside the button, and is gone below the screen.
-      const jumps = async (to, when) => { const frames = await film(to, 2000), free = frames.filter(one => one.open), far = Math.max(0, ...free.map(one => one.beside)), deep = Math.max(0, ...free.map(one => one.below)); if (process.env.SAY) console.log(name, 'jump', when, `${free.length} frames, ${far.toFixed(0)} px beside, ${deep.toFixed(0)} px below`); if (free.length < 12 || far < 14 || deep < 14 || frames.at(-1).on) bad(`${when} she doesn't jump off the button: ${free.length} frames, ${far.toFixed(0)} px beside it and ${deep.toFixed(0)} px below it${frames.at(-1).on ? ', and she stays' : ''}`); };
+      const jumps = async (to, when) => { const frames = await film(to, 2000), free = frames.filter(one => one.open), far = Math.max(0, ...free.map(one => one.beside)), deep = Math.max(0, ...free.map(one => one.below)), both = lasts(frames, one => one.foxes > 1); if (both > 60) bad(`${when} there are two foxes for ${both.toFixed(0)} ms`); if (process.env.SAY) console.log(name, 'jump', when, `${free.length} frames, ${far.toFixed(0)} px beside, ${deep.toFixed(0)} px below`); if (free.length < 12 || far < 14 || deep < 14 || frames.at(-1).on) bad(`${when} she doesn't jump off the button: ${free.length} frames, ${far.toFixed(0)} px beside it and ${deep.toFixed(0)} px below it${frames.at(-1).on ? ', and she stays' : ''}`); };
       await jumps('#edit', 'on the way up to the tour'); await go('#more h2'); await wait(3600); await jumps('.ice', 'on the way to the rows'); await go('#more h2'); await wait(3600);
       // Warmth: she lies down with her eyes shut, and enjoys it for as long as it lasts. When it gets cold she gets up.
       await wait(1500); const warm = await film('warm', 9000), bliss = lasts(warm, one => one.shut), flat = Math.min(...warm.map(one => one.over)), cold = await film('cold', 5200), up = cold.at(-1).over;

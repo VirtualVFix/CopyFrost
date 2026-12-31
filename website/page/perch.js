@@ -37,9 +37,10 @@ const CFPerch = (() => {
     climbs = true; pup.face(-1); pup.climb(middle() + 2, LOW, came++ % 3 === 1, () => { climbs = false; act(next); });
   }
   function leave() {
-    here = hot = false; const gone = () => { going = climbs = false; pup.show(false); check(); };
+    // The next one waits until she's gone (pup.css, stairs.js), so there is one small fox at a time.
+    here = hot = false; const gone = () => { going = climbs = false; root.classList.remove('leaps'); pup.show(false); check(); };
     if (calm.matches) return gone();
-    going = true; if (pup.hangs) return pup.drop(gone);
+    going = true; root.classList.add('leaps'); if (pup.hangs) return pup.drop(gone);
     // In front of the button and down below the screen. The button may already fade, she doesn't.
     way.classList.add('free'); pup.leap(-30, 96, 50, gone, true);
   }
@@ -57,8 +58,9 @@ const CFPerch = (() => {
     path = snow() && WALKS[name] ? [...WALKS[name]] : []; if (path.length) pup.hurry(name === 'romp'); else pup.act(name);
   };
   for (const el of [button, root]) new MutationObserver(check).observe(el, { attributeFilter: ['class'] });
-  // She's off the button before the first row comes into view, where she is next.
-  new IntersectionObserver(news => { busy = news.at(-1).isIntersecting; check(); }, { rootMargin: '90px 0px' }).observe(rows);
+  // Once she has been on the rows she's off the button before the first of them comes into view. The first time she stays here until
+  // there's room for her down there (stairs.js).
+  new IntersectionObserver(news => { const { isIntersecting: near, intersectionRatio: much } = news.at(-1); busy = near && (much > .6 || !!rows.querySelector('.pup:not([hidden])')); check(); }, { rootMargin: '90px 0px', threshold: [0, .61] }).observe(rows);
   addEventListener('resize', () => { if (here && way.clientWidth !== button.offsetWidth) { way.style.width = button.offsetWidth + 'px'; climbs = false; pup.place(middle(), 0); } });
   addEventListener('scroll', () => { if (here && !left && Math.abs(scrollY - slept) > innerHeight * .8) { left = 4; pause = 1.4; act('wake'); } }, { passive: true });
   // The frost says when it comes and when it goes (rime.js).

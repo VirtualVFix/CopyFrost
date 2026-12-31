@@ -107,12 +107,17 @@
   }
   const pup = CFPup(way, { trail: snowfield, guide, ice: !!ice, stamina: STAMINA, rests: () => { want = null; plan = []; }, temper: chase ? 'chase' : 'hunt' });
 
+  let soon = 0;
   // She comes when the stairs are in view, and rests while they're out of it.
   new IntersectionObserver(news => {
     const { isIntersecting: seen, intersectionRatio: much } = news.at(-1);
-    if (!seen) return pup.hold(true);
+    clearTimeout(soon); if (!seen) return pup.hold(true);
     measure(); pup.hold(false);
-    if (came || much < .6) return;
+    if (!came && much >= .6) enter();
+  }, { threshold: [0, .6] }).observe(list);
+  function enter() {
+    // She may still be jumping off the button Top.
+    if (document.documentElement.classList.contains('leaps')) return void (soon = setTimeout(enter, 60));
     came = true; pup.show(true); const last = rows.length - 1, at = i => rows[i].hi - (rows[i].hi - rows[i - 1].hi) * .45;
     if (calm.matches) { row = last; zone(); return pup.place(at(last), rows[last].y); }
     if (ice) {
@@ -122,6 +127,6 @@
     }
     row = 0; zone(); pup.place((rows[0].lo + rows[0].hi) / 2, rows[0].y, true); pup.act('shake');
     plan = [{ to: 2, x: at(2), act: 'sniff' }, { to: last, x: at(last), act: 'greet' }];
-  }, { threshold: [0, .6] }).observe(list);
+  }
   addEventListener('resize', () => { if (rows.length) measure(); });
 }

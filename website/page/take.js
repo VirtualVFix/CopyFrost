@@ -15,7 +15,8 @@
   const asked = new URLSearchParams(location.search), held = asked.get('style') === 'simplify' ? '' : /^\d*$/.test(asked.get('simple') ?? 'no') ? asked.get('simple') : null;
   // What the page wears today, or what the address asks for (events.js). On ice and fire, and with ?cursor=chase, the small fox runs to
   // the pointer. Everywhere else she hunts it.
-  const { style, line: ground } = CFEvents.look(location.search);
+  // Without events.js it's the usual ice.
+  const { style, line: ground } = window.CFEvents?.look(location.search) || { style: 'ice', line: 'ice' };
   Object.assign(root.dataset, { style, line: ground });
   if (!/plain|fox|snow/.test(ground) || asked.get('cursor') === 'chase') root.dataset.chase = 'yes';
   // The rows are dark ice from the beginning. On every other ground they're pale.
@@ -687,9 +688,10 @@
     function hand(id, c, wide, high, hidden) {
       const plan = HANDS[id] || {}, { then } = plan, late = then && c > then.way[0][0] - .2, { way: path, press } = late ? then : plan, inside = id === 'customize' || id === 'enjoy' && !late ? sheets : id === 'paste' || id === 'menu' ? null : layer;
       const on = path && !(id === 'menu' && mine) && !(id === 'paste' && turned !== null) && chosen === null && !(inside === layer && hidden);
-      const alpha = on ? smooth(path[0][0] - .2, path[0][0] + .1, c) * (1 - smooth(path.at(-1)[0] - .3, path.at(-1)[0], c)) : 0;
+      // It doesn't move with the page, so it's gone as soon as the tour begins to leave the window.
+      const leaves = scrollY + full > rests[LAST + 1] + 2, alpha = on && !leaves ? smooth(path[0][0] - .2, path[0][0] + .1, c) * (1 - smooth(path.at(-1)[0] - .3, path.at(-1)[0], c)) : 0;
       // A scene that is left early takes its pointer along, not from one picture to the next.
-      pointer.style.opacity = Math.max(alpha, waned * (1 - since / .2));
+      pointer.style.opacity = leaves ? 0 : Math.max(alpha, waned * (1 - since / .2));
       // The window takes the size of the new scene in the first moment, and what's in it moves after each change. So the places
       // are measured anew until it's quiet, some times in a second. A thing that has gone keeps its last place.
       const restless = (id === 'paste' || since < ahead + .9 || since - redrawn < .9) && !(Math.abs(since - gauged) < .07);

@@ -242,7 +242,7 @@ Leave out `-b site` and `origin/` when this clone has the local branch already. 
 
 **Each time:**
 
-1. Merge the change into `dev` first, so that the source of what is online is never lost. Run `node website/tools/check.cjs` there. `publish` alone doesn't notice a slip in `events.js` or another script, and one of those can take the tour away from every visitor.
+1. Merge the change into `dev` first, so that the source of what is online is never lost. Run `node website/tools/check.cjs` there. `publish` alone doesn't notice a slip in a script, and one can take the tour away from every visitor. A slip in `events.js` costs only the event: the page then wears the usual ice.
 2. Write the branch and look at it. The live address has a folder too, so serve the folder above it, and stop the server when you're done, because it shows every worktree in there to the programs on this Mac. The page is then at `http://127.0.0.1:8792/site-public/`. If `publish` says that the folder is no worktree, the path is wrong, and nothing in it would go online.
 
    ```sh

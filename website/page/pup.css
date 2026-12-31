@@ -31,6 +31,10 @@
 .tread .pup{top:3px}
 @media (max-width:759px),(max-height:500px){.tread .pup{--low:7px}}
 
+/* While she jumps off the button Top, she isn't on the line or the rows yet. */
+.leaps :is(.tread,.stairs) .pup{opacity:0;animation:none}
+.tread .pup{animation:snowfall .3s ease-out}
+
 /* The stairs of snow and ice (stairs.js, the ice itself is in below.css) */
 /* A finger that is drawn sideways leads her. */
 .tread,.ice{touch-action:pan-y}

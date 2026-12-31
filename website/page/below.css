@@ -13,7 +13,7 @@
 .part>*{min-width:0}
 .part h2{font-size:clamp(30px,2.9vw,54px)}
 .head>*+*{margin-top:22px}
-.head h2+p{color:#d3e2f6}
+.head h2~p{color:#d3e2f6}
 .head h2 span{display:block}
 .deep{background:var(--deep)}
 .part h3{font:var(--name);letter-spacing:-.01em;margin:0}
@@ -131,7 +131,6 @@
 .facts summary::before,.facts summary::after{top:calc(10px + .64em)}
 .facts summary span{font:420 16px/1.4 Albert,system-ui,sans-serif;letter-spacing:0;color:#d3e2f6}
 .facts details>p{padding-right:34px;margin-left:var(--first)}
-.facts+.fine{margin-top:22px}
 
 /* Your first minute */
 .steps{counter-reset:step;display:grid;gap:88px}
@@ -230,6 +229,8 @@ footer>p:last-child{font-size:15px;max-width:44em;color:#b5cae8}
   .end .store{width:auto;padding-inline:20px}
   .end h3{margin-top:44px}
   footer::before{opacity:.35}
+  /* Room for the button Top and what is on it */
+  footer{padding-bottom:86px}
 }
 /* A name and its time need more of a narrow window. */
 @media (max-width:560px){
