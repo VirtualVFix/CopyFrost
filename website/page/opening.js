@@ -11,13 +11,14 @@ window.CFOpening = () => {
   // Seconds. SLIDE: how long a slide stays. PATIENCE: how long the film may take before the second slide is fetched. STALL: how
   // long it may hang. LOOK: how often all of this is asked.
   const SLIDE = 3.6, PATIENCE = 3, STALL = .5, LOOK = .25;
-  // Kilobits per second. Below WIDE the smaller file is good enough for a large screen. Below LEAST the film comes only when the
-  // visitor asks for it, and it stays with the slides.
+  // Kilobits per second. Below WIDE the smaller file is good enough for a large screen. Below LEAST the film doesn't go first: it
+  // comes when all the rest is here, or when the visitor asks for it.
   const WIDE = 2600, LEAST = 220;
   // The large file has TRIAL seconds to come at a PACE of so many seconds of film per second. If it's slower, the smaller one comes.
   const TRIAL = 1.5, PACE = 1.2;
   // quiet: no motion is wanted. near: the first screen is seen. turns: the slides may change. may: the page is ready for the film.
-  let quiet = calm.matches, near = true, turns = false, may = false, loading = false, shown = false, begun = 0, known = Infinity, hangs = 0, stopped = false, slow = false, chosen = null, at = 0, waited = 0, frost = null, then = null;
+  // last: all the rest is here. waiting: parts of the page that come when the film doesn't need the line.
+  let quiet = calm.matches, near = true, turns = false, may = false, last = false, waiting = [], loading = false, shown = false, begun = 0, known = Infinity, came = 0, mark = null, hangs = 0, stopped = false, slow = false, chosen = null, at = 0, waited = 0, frost = null;
 
   // How fast the line was for what the page has loaded already. A file from the cache says nothing, but some browsers know the line.
   function speed() {
@@ -35,9 +36,14 @@ window.CFOpening = () => {
     return now;
   }
   const whole = () => here() > film.duration - .5, large = () => chosen === sources.at(-1);
-  // Seconds of film that come in a second. known: how many it were before the film was dropped. What came until then is in the
-  // cache now, so it says nothing about the line.
-  const pace = () => Math.min(known, here() / (performance.now() - begun) * 1000);
+  // Seconds of film that come in a second. mark: a second after the first of it has come. What comes from there on tells the speed
+  // of the line, without the time that the server takes to answer and without what lay in the cache. known: the speed before the
+  // film was dropped, for as long as there's no mark.
+  function pace() {
+    if (!film.duration) return 0;
+    const now = performance.now(), weights = chosen.dataset.weight.split(' ').map(Number);
+    return now - mark?.at > 1000 ? CFOpening.pace(weights, film.duration, mark.here, here(), (now - mark.at) / 1000) : Math.min(known, CFOpening.pace(weights, film.duration, 0, here(), (now - begun) / 1000));
+  }
   // Can it play to the end? What still has to come arrives as fast as what came until now.
   function enough() {
     const { duration, currentTime: now } = film, end = here();
@@ -49,13 +55,16 @@ window.CFOpening = () => {
     return !stopped && CFOpening.lasts(chosen.dataset.weight.split(' ').map(Number), duration, now, end, pace());
   }
 
+  // Does the film need the line for itself? Not while nobody sees it, and not when it plays and has more than enough.
+  const busy = () => loading && near && !quiet && !(shown && (whole() || film.networkState === 1 || pace() > 4));
+  function first() { if (last || speed() >= LEAST) load(); }
   function load() {
-    if (loading || !may || !near || quiet) return;
+    if (loading || !may || quiet || !near && !last) return;
     slow ||= speed() < WIDE;
     chosen = sources.find(source => (!source.media || matchMedia(source.media).matches) && !('slow' in source.dataset)) || sources.at(-1);
     const small = sources.find(source => 'slow' in source.dataset);
     if (!upright.matches && (slow || matchMedia(small.media).matches)) chosen = small;
-    loading = true; begun = performance.now(); film.preload = 'auto'; film.src = chosen.dataset.src;
+    loading = true; begun = performance.now(); came = 0; mark = null; film.preload = 'auto'; film.src = chosen.dataset.src;
     start();
   }
   // The large file is too slow for this line.
@@ -66,11 +75,11 @@ window.CFOpening = () => {
   function drop() {
     hide();
     if (!loading) return;
-    if (performance.now() - begun > 1000) known = pace();
+    if (performance.now() - mark?.at > 1000) known = pace();
     loading = stopped = false; film.removeAttribute('src'); film.load();
   }
   // Low Power Mode refuses even a silent film. The still picture stays, and the button starts it.
-  function refused(error) { if (error.name === 'NotAllowedError') { quiet = true; label(); done(); } }
+  function refused(error) { if (error.name === 'NotAllowedError') { quiet = true; label(); } }
   function show() {
     shown = true; hangs = 0;
     const go = () => { if (shown) { box.classList.add('rolls'); if (!quiet && near) film.play()?.catch(refused); } };
@@ -79,20 +88,21 @@ window.CFOpening = () => {
     box.dataset.seen = 'yes';
   }
   function hide() { shown = false; box.classList.remove('rolls'); film.pause(); }
-  // The rest of the page may load now: the film is here, or it doesn't need the line any more.
-  function done() { then?.(); then = null; }
+  function back() { slide(nearest(film.currentTime)); hide(); }
 
   setInterval(() => {
-    if (!near || quiet) return;
-    if (!shown) {
-      if (loading && enough()) return show();
-      if (loading && large() && performance.now() - begun > TRIAL * 1000 && pace() < PACE) return less();
-      if ((waited += LOOK) > (at || slides[1]?.dataset.here ? SLIDE : PATIENCE)) next();
-      return;
+    const now = performance.now();
+    if (waiting.length && !busy()) for (const go of waiting.splice(0)) go();
+    if (loading && !mark && here() > .1 && now - (came ||= now) > 1000) mark = { at: now, here: here() };
+    if (quiet) return;
+    if (loading && !shown) {
+      if (near && enough()) return show();
+      if (large() && !whole() && now - begun > TRIAL * 1000 && pace() < PACE) return less();
     }
-    if (then && (whole() || film.networkState === 1 || pace() > 4)) done();
+    if (!near) return;
+    if (!shown) { if ((waited += LOOK) > (at || slides[1]?.dataset.here ? SLIDE : PATIENCE)) next(); return; }
     hangs = film.readyState < 3 ? hangs + LOOK : 0;
-    if (hangs > STALL) { stopped = true; slide(nearest(film.currentTime)); hide(); if (large()) less(); }
+    if (hangs > STALL) { stopped = true; back(); if (large()) less(); }
   }, LOOK * 1000);
 
   const second = i => +slides[i].dataset.at || 0;
@@ -112,7 +122,8 @@ window.CFOpening = () => {
   // A phone that is held upright has a cut of its own. When it's turned, the browser has to choose again.
   const upright = matchMedia(sources[0].media);
   upright.addEventListener('change', () => { if (loading) { drop(); load(); } });
-  film.addEventListener('error', () => { if (loading) done(); });
+  // The film is lost. It's asked for again when the visitor comes back.
+  film.addEventListener('error', () => { if (!loading) return; if (shown) back(); loading = false; });
 
   // The button freezes while the film rests, like the button Play of the tour.
   function label() { one('.pause span').textContent = quiet ? 'Play motion' : 'Pause motion'; pause.dataset.is = quiet ? 'play' : 'pause'; frost?.set(quiet); }
@@ -123,42 +134,43 @@ window.CFOpening = () => {
     if (!quiet) return loading ? start() : load();
     // Whoever stops the motion before the film is here doesn't want it now, so the line is free for the rest of the page.
     if (shown) film.pause(); else drop();
-    done();
   });
 
   return {
     // The first screen is here, so the slides may begin to change. Whoever saves data gets one picture.
     turn() { if (navigator.connection?.saveData) { quiet = true; label(); } turns = true; },
-    // The film may come, too. rest: loads everything else. It's called once the line is free.
-    load(rest) {
-      then = rest;
-      if (quiet || speed() < LEAST) return done();
-      may = true;
-      if (near) load(); else done();
-    },
+    // The film may come, too.
+    load() { may = true; first(); },
+    // Ends when the film doesn't need the line. Each part of the page asks before it loads.
+    free: () => new Promise(go => { if (busy()) waiting.push(go); else go(); }),
+    // Everything else is here, so the film may load while nobody sees it. Whoever comes back finds it.
+    last() { last = true; load(); },
     near(is) {
       if (is === near) return;
       near = is;
-      if (is) { if (shown && !quiet) film.play()?.catch(refused); else load(); return; }
-      if (shown && (whole() || film.networkState === 1)) film.pause(); else drop();
-      done();
+      if (is) { if (shown && !quiet) film.play()?.catch(refused); else first(); return; }
+      if (last || shown && (whole() || film.networkState === 1)) film.pause(); else drop();
     },
     // The second of the film that is seen now, of the film itself or of a slide
     get time() { return shown ? film.currentTime : second(at); },
     rime(it) { frost = it; frost.set(quiet); },
   };
 };
-// Does a film play to its end when it starts now? weights: data-weight, the thousandths of the file that are needed up to the end of
-// each second. now: the second it starts at. end: the second up to which it's here, as the browser says. pace: seconds of film per second.
+// weights: data-weight, the thousandths of the file that are needed up to the end of each second.
+window.CFOpening.need = (weights, second) => {
+  const i = Math.min(Math.floor(second), weights.length - 1), from = weights[i - 1] || 0;
+  return (from + (weights[i] - from) * Math.min(1, second - i)) / 1000;
+};
+// How much of the file lies between two seconds. Chrome only counts bytes, as if every second weighed the same. The others tell the
+// real second. The smaller part is safe for both.
+window.CFOpening.part = (weights, duration, from, to) => Math.min((to - from) / duration, CFOpening.need(weights, to) - CFOpening.need(weights, from));
+// Seconds of film that come in a second, when it took so many seconds to get from one second of the film to the other
+window.CFOpening.pace = (weights, duration, from, to, seconds) => CFOpening.part(weights, duration, from, to) * duration / seconds;
+// Does a film play to its end when it starts now? now: the second it starts at. end: the second up to which it's here, as the browser says.
 window.CFOpening.lasts = (weights, duration, now, end, pace) => {
   // AHEAD: so many seconds are here before they are seen. TRUST: the line may get a little slower.
-  const AHEAD = 1.5, TRUST = .8, need = second => {
-    const i = Math.min(Math.floor(second), weights.length - 1), from = weights[i - 1] || 0;
-    return (from + (weights[i] - from) * Math.min(1, second - i)) / 1000;
-  };
-  // Chrome only counts bytes, as if every second weighed the same. The others tell the real second.
-  const share = Math.min(end / duration, need(end)), more = share / end * pace * TRUST;
+  const AHEAD = 1.5, TRUST = .8, share = CFOpening.part(weights, duration, 0, end), more = pace / duration * TRUST;
   if (!(end > now)) return false;
-  for (let second = now; second < duration; second += .25) if (share + more * (second - now) < need(second + AHEAD)) return false;
+  for (let second = now; second < duration; second += .25) if (share + more * (second - now) < CFOpening.need(weights, second + AHEAD)) return false;
   return true;
 };

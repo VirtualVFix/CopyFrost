@@ -19,17 +19,20 @@
   let step = way => { if (seen() < scenery.length) scenery[seen() + way]?.scrollIntoView({ block: 'start', behavior: 'instant' }); };
   const none = () => {}, FERNS = '../shared/art/ice-bloom-dark.webp', UPRIGHT = matchMedia('(max-aspect-ratio:1079/1000)');
   const next = one('#more'), scenery = [one('#top'), ...all('.scenes>.scene')], opening = window.CFOpening?.();
+  // The film of the opening goes first. This ends when it doesn't need the line.
+  const free = () => Promise.resolve(opening?.free());
   calm.addEventListener('change', () => location.reload());
   stand();
   load();
 
   // The page loads in steps, so a slow line never carries two of them at once: the first screen, then the tour and the opening as
   // slides, what the tour needs to move, and the film of the opening until it plays without a stop. Then come the frost, the fox,
-  // the night, the ice and the large pictures of the setup. Whoever is in the tour already gets those pictures first.
+  // the night, the ice and the large pictures of the setup. Whoever is in the tour already gets those pictures first, and the film
+  // last. Whoever goes back to the first screen before that gets the film next.
   async function load() {
     const idle = () => new Promise(done => window.requestIdleCallback ? requestIdleCallback(done, { timeout: 1500 }) : setTimeout(done, 200));
     // A part that doesn't load is left out. A fault in it is told, and the next part comes.
-    const part = (group, then = none) => CFLater.scripts(group).then(idle).then(() => true, none).then(here => here && then()).catch(error => setTimeout(() => { throw error; }));
+    const part = (group, then = none) => free().then(() => CFLater.scripts(group)).then(idle).then(() => true, none).then(here => here && then()).catch(error => setTimeout(() => { throw error; }));
     const loaded = new Promise(done => document.readyState === 'complete' ? done() : addEventListener('load', done, { once: true }));
     // All scripts have run then, so what follows the tour has its height.
     await new Promise(done => document.readyState === 'complete' ? done() : addEventListener('DOMContentLoaded', done, { once: true }));
@@ -38,7 +41,8 @@
     opening?.turn();
     if (held !== null) await new Promise(done => { if (+held) setTimeout(done, held * 1000); });
     if (tour) { await pictures(); tour.run(); }
-    if (opening && window.CFLater) await new Promise(done => opening.load(done));
+    if (window.CFLater) opening?.load();
+    await free();
     if (tour?.seen()) await tour.setup();
     root.classList.add('frosted');
     if (!window.CFLater) return;
@@ -46,6 +50,8 @@
     await part('fox', tour?.fox);
     if (tour) { await part('night', tour.night); await part('ice', tour.ice); await tour.setup(); }
     root.classList.add('loaded');
+    // Now the film loads for whoever is in the tour and may come back up. Below the tour nobody needs it.
+    if (opening) new IntersectionObserver(([{ isIntersecting }], watch) => { if (isIntersecting) { watch.disconnect(); opening.last(); } }).observe(one('.take'));
   }
 
   // The tour begins as slides, at the scene that is seen. If something of it is missing, the page stays early, and index.html
@@ -216,7 +222,7 @@
       return Object.assign(new Image(), { fetchPriority: 'high', src }).decode().then(() => { if (!image.dataset.here) { image.src = src; image.dataset.here = 'small'; wake(); } }, none);
     };
     const large = image => asking[image.dataset.src] ||= Object.assign(new Image(), { src: image.dataset.src }).decode().then(() => { image.src = image.dataset.src; }, none).then(() => { image.dataset.here = 'large'; wake(); });
-    const sketch = () => lanes(views, small), fetchSetup = () => lanes(views, large);
+    const sketch = () => lanes(views, small), fetchSetup = () => lanes(views, image => free().then(() => large(image)));
     // Is a picture missing at this second? The second one of a step is needed only for what the click changes.
     function lacks(c) {
       const i = Math.max(0, STEP_AT.findLastIndex(from => c >= from)), [first, after] = all('img', steps[i]);
