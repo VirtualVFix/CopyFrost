@@ -125,7 +125,7 @@ The files are in `website/page/`. Paths that start with `docs/`, `scripts/` or `
 | The small fox | `pup.js` (how she moves), `pup-looks.js` (how she looks), `pup.css` (size, `--u`). `TRICKS` in `take.js` says what she does in which scene. |
 | What she does when the pointer or a finger comes | `tease()` in `pup.js`. `hunt`: she sneaks up and dives after it. `chase`: she runs to it and sits down beside it. `?cursor=chase` in the address shows the second one. The pointer counts only inside the line, so a click on **Play** doesn't disturb her. |
 | The stairs of snow | `stairs.js`: `cover()` is the snow on a block, `guide()` her way from step to step, `plan` her first walk. `SIZE` is how large the prints are, `KEEP` how many of them stay, `STAMINA` the seconds until she's tired. The room over each block is `.scripts .ice>div` in `below.css`. |
-| The frost on the buttons | `CFFrost` in `rime.js`: `FIRST`, `NEXT` and `AGAIN` are its waits. The list of the buttons is in `take.js` and `below.js`. |
+| The frost on the buttons | `CFFrost` in `rime.js`: `FIRST`, `NEXT` and `AGAIN` are its waits. A button freezes when the visitor can see it, so the one of the first screen freezes again after the tour. The list of the buttons is in `take.js` and `below.js`. |
 | The App Store buttons | `data-store-link` in `index.html`. They can be pressed and do nothing until the app has its page there. |
 | The still pictures of the scenes | `<figure class="still">` in each scene, then `bash website/tools/stills.sh` for the small ones in `data-small`, and for those of **Customize** |
 | The facts below the time rows | `.facts` in `index.html` and `below.css`. The rows open like the ones in **Before you try it**. |
@@ -177,6 +177,7 @@ Turn the phone, too, on the first screen and in the tour, in both directions. A 
 ## Traps
 - The veil of the first screen is a mask on the window when the screen is upright and on the frost when it isn't. Turning the phone changes which one it is, so `paint()` clears the other. Without that the tour ran without a window on a phone that had been turned.
 - Two masks on one element add up unless `mask-composite` says `intersect`.
+- On a slow line a browser knows the size of a picture long before the rest is here, so `naturalWidth` alone says nothing. Draw a picture into a canvas after `decode()`, or when `complete` and `naturalWidth` are both true. A picture that got lost is `complete`, too, and drawing it stops the tour.
 - The controls of the line stand on the middle between its frost and the names, 14 px below the line. The button reaches 9 px above it, so the window ends higher than the line. `measure()` knows that by the 80 and the .885.
 - On a very wide screen the column of words has a limit, `col` in `measure()`. Without it the paragraphs drift away from their head.
 - The first `figure` of the showcase becomes its window. Without the `img` and the `figcaption` in it, the showcase stands still.

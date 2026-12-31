@@ -786,7 +786,8 @@
       if (block.width !== w || block.height !== h) { block.width = w; block.height = h; }
       if (ready.ice) { if (Ice.draw(block, 'secret', { freeze, melt: gone, light: [t - .5, .1] })) wet = key; return; }
       const image = frozenAt(STILLS.findLast(([from]) => gone >= from)[1]);
-      if (!image.complete) return;
+      // A picture that got lost on the way is complete, too, but it can't be drawn.
+      if (!image.complete || !image.naturalWidth) return;
       const pen = block.getContext('2d');
       pen.clearRect(0, 0, w, h); pen.globalAlpha = (1 - smooth(.86, 1.02, gone));
       pen.drawImage(image, 0, 0, w, h); pen.globalAlpha = 1;

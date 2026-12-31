@@ -5,11 +5,12 @@
 //   node tools/swap.cjs [ENGINE] [SIZES] [CASES] [OUT]      node tools/swap.cjs webkit 390x664t top,middle out/swap
 // CASES: top (the first screen doesn't change), middle (a scene), below (nothing moves), play (Play the tour, pressed while it shows slides), later (the same after a scroll and a reload),
 //        early (Play and Pause, pressed before any script is here), moved (a name, the address, Play or the keys before the scripts, and then another place), soon (a reload and a turn of the phone before the scripts), steps (Customize, whose pictures come slowly), up (Top leads to the first screen, not past the scenes), press (Top, pressed while the tour begins to move),
-//        swipe (one scroll with a wheel), turn (a phone is turned in a section and in the tour), reload (in the tour and below it), broken (each script is missing once),
+//        swipe (one scroll with a wheel), turn (a phone is turned in a section and in the tour), reload (in the tour and below it), broken (each script is missing once, and the pictures of the melting ice),
+//        frost (the ferns on the buttons come in two halves, and the button of the first screen freezes when it can be seen),
 //        calm (reduced motion: the scenes stay below each other, with frost, fox and ice), simple (what ?simple in the address does). OUT gets a picture before and after, but not from Firefox.
 // In top, middle, play and press every frame of the change is looked at: no words of another scene, no opening behind a later scene, no empty stage.
-const playwright = require('playwright-core'), { exe, gpu } = require('./browser.cjs'), { mkdirSync } = require('node:fs');
-const ALL = 'top,middle,below,play,later,early,moved,soon,steps,up,press,swipe,turn,reload,broken,calm,simple';
+const playwright = require('playwright-core'), { exe, gpu } = require('./browser.cjs'), { mkdirSync } = require('node:fs'), http = require('node:http');
+const ALL = 'top,middle,below,play,later,early,moved,soon,steps,up,press,swipe,turn,reload,broken,frost,calm,simple';
 const [engine = 'chromium', sizes = '1440x900,390x664t,844x390t', cases = ALL, out = ''] = process.argv.slice(2);
 const address = process.env.ADDRESS || 'http://127.0.0.1:8791/page/', wait = ms => new Promise(done => setTimeout(done, ms)), faults = [], left_out = [];
 if (out) mkdirSync(out, { recursive: true });
@@ -42,6 +43,23 @@ const watch = () => {
     }
     requestAnimationFrame(look);
   }; look();
+};
+// The page as it is, but a picture stops half way until go() is called. Playwright itself can only hold back a whole file.
+const halves = name => new Promise(done => {
+  let go; const rest = new Promise(free => { go = free; }), from = new URL(address);
+  const server = http.createServer((ask, answer) => http.get({ host: from.hostname, port: from.port, path: ask.url }, async file => {
+    answer.writeHead(file.statusCode, file.headers);
+    if (!ask.url.includes(name)) return file.pipe(answer);
+    const all = []; for await (const part of file) all.push(part);
+    const whole = Buffer.concat(all), half = whole.length >> 2; answer.write(whole.subarray(0, half)); await rest; answer.end(whole.subarray(half));
+  }).on('error', () => answer.destroy()));
+  server.listen(0, '127.0.0.1', () => done({ go, address: `http://127.0.0.1:${server.address().port}${from.pathname}`, close() { go(); server.closeAllConnections(); server.close(); } }));
+});
+// Runs in the page: how much frost lies on a button, from 0 to 1, and how much would lie on it on a fast line
+const rime = spot => {
+  const button = document.querySelector(spot), much = el => { const canvas = el.querySelector('canvas'); if (!canvas?.width) return 0; const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height); let sum = 0; for (let i = 3; i < data.length; i += 4) sum += data[i]; return sum / data.length * 4 / 255; };
+  if (!window.twin) { twin = Object.assign(document.createElement('button'), { style: `position:fixed;left:-999px;top:0;padding:0;border:0;width:${button.offsetWidth}px;height:${button.offsetHeight}px` }); document.body.append(twin); CFRime(twin, '../shared/art/ice-bloom-dark.webp').set(true); }
+  return [much(button), much(twin)];
 };
 async function run(browser, size, what) {
   const touch = size.endsWith('t'), [width, height] = size.replace('t', '').split('x').map(Number), phone = touch && engine !== 'firefox', name = `${engine} ${size} ${what}`;
@@ -207,6 +225,22 @@ async function run(browser, size, what) {
       const start = await view(page); if ((start.is === 'below each other') === (file === 'top.js') || !start.words.includes('top')) bad(`without ${file} the first screen shows ${start.words}, the page is ${start.is}`);
       if (file !== 'top.js') { await page.click('.tour'); await wait(900); const next = await view(page); if (!next.words.includes('kept')) bad(`without ${file} See the app leads to ${next.words}`); const seen = await page.evaluate(() => { const image = document.querySelector('#kept .still img'); return image.decode().then(() => image.naturalWidth > 1000, () => false); }); if (!seen) bad(`without ${file} the full picture is missing`); }
       errors.length = 0;
+    }
+    if (what === 'broken') {
+      await page.unrouteAll(); await page.route(/ice\.js|ice-secret/, route => route.abort()); await page.goto('about:blank'); await open(); await comes('loaded'); await click('.line a[href="#key"]');
+      const far = () => page.evaluate(() => parseFloat(document.querySelector('.line').style.getPropertyValue('--done'))); await wait(4500); const before = await far(); await wait(1500); if (!(await far() > before)) bad('without the pictures of the ice the tour stops in Key and pin');
+    }
+    if (what === 'frost') {
+      const line = await halves('ice-bloom-dark');
+      try {
+        await page.goto(line.address, commit); if (!await comes('runs')) bad('it never is runs'); await click('.line a[href="#find"]');
+        await page.waitForFunction(() => document.querySelector('.store canvas'), null, { timeout: 20000 }); await wait(1600); line.go(); await wait(1200);
+        // The first screen is behind the tour, so its button waits. It freezes in front of the visitor who comes back.
+        await page.evaluate(rime, '.store'); await wait(3400); let [much] = await page.evaluate(rime, '.store'); if (much > .01) bad(`the button of the first screen freezes behind the tour: ${much.toFixed(2)}`);
+        await click('.to-top'); await page.waitForFunction(() => document.querySelector('#top').classList.contains('here')); await wait(4200);
+        let whole; [much, whole] = await page.evaluate(rime, '.store'); await shot('top'); if (!(whole > .1) || Math.abs(much - whole) > .02) bad(`the button of the first screen has ${much.toFixed(2)} of frost instead of ${whole.toFixed(2)}`);
+        const at = await page.evaluate(() => scrollY); if (at > 2) bad(`Top leads to ${at} px`);
+      } finally { line.close(); }
     }
     if (what === 'simple') {
       await open('?simple'); await wait(2500); const { is } = await view(page); if (is !== 'posing') bad(`with ?simple the page is ${is}`);
