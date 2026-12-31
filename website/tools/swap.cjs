@@ -10,10 +10,17 @@
 //        motion (the parts of the motion follow each other, and no frame of it is empty), film (the motion is here for whoever comes back up),
 //        line (nothing takes the line from it when they come back early),
 //        stuck (a film that stops on the way doesn't hold back the rest of the page), away (whoever opens Privacy doesn't load the film),
-//        calm (reduced motion: the scenes stay below each other, with frost, fox and ice), simple (what ?simple in the address does). OUT gets a picture before and after, but not from Firefox.
+//        calm (reduced motion: the scenes stay below each other, with frost, fox and ice), simple (what ?simple and ?style=simplify in the address do),
+//        style (the snow on the buttons comes by the address or by the date, and nothing else is changed by it),
+//        caps (snow and frost leave a button under the pointer, the focus or a finger, come back after it, and never lie on a word or on the chosen one),
+//        ice (on each kind of ice, from the melted to the oldest, her steps are easy to see, the words are easy to read, and a young row looks unlike an old one; and the fox has one size on the line and on the rows),
+//        clock (no script draws the same thing twice in one picture, or the page gets slower the longer it's open),
+//        corner (Top leaves with the line of the tour, and the button comes to the corner when the line is gone),
+//        tread (the snow on Top gives way under the fox, flies when she runs, comes back, and is gone while the button is warm),
+//        perch (the fox is on Top only where she is neither on the line nor on the rows, she never lies in the way of the button, and all that she does fits on it). OUT gets a picture before and after, but not from Firefox.
 // In top, middle, play and press every frame of the change is looked at: no words of another scene, no opening behind a later scene, no empty stage.
 const playwright = require('playwright-core'), { exe, gpu } = require('./browser.cjs'), { mkdirSync } = require('node:fs'), http = require('node:http');
-const ALL = 'top,middle,below,play,later,early,moved,soon,steps,up,press,swipe,turn,reload,broken,frost,motion,film,line,stuck,away,calm,simple';
+const ALL = 'top,middle,below,play,later,early,moved,soon,steps,up,press,swipe,turn,reload,broken,frost,motion,film,line,stuck,away,calm,simple,style,caps,ice,clock,corner,tread,perch';
 const [engine = 'chromium', sizes = '1440x900,390x664t,844x390t', cases = ALL, out = ''] = process.argv.slice(2);
 const FILM = /video\/opening\/[a-z-]+\.mp4/, address = process.env.ADDRESS || 'http://127.0.0.1:8791/page/', wait = ms => new Promise(done => setTimeout(done, ms)), faults = [], left_out = [];
 if (out) mkdirSync(out, { recursive: true });
@@ -64,6 +71,49 @@ const rime = spot => {
   if (!window.twin) { twin = Object.assign(document.createElement('button'), { style: `position:fixed;left:-999px;top:0;padding:0;border:0;width:${button.offsetWidth}px;height:${button.offsetHeight}px` }); document.body.append(twin); CFRime(twin, '../shared/art/ice-bloom-dark.webp').set(true); }
   return [much(button), much(twin)];
 };
+// Runs in the page: something is drawn on the snow of a button that is in view.
+const snowed = () => [...document.querySelectorAll('canvas.cap')].some(canvas => {
+  const box = canvas.parentElement.getBoundingClientRect(); if (!canvas.width || !box.width || box.top < 0 || box.bottom > innerHeight) return false;
+  return canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.some((alpha, i) => i % 4 === 3 && alpha > 0);
+});
+// Runs in the page: what lies on a button. Of each its part of what lies there at rest, or would lie there.
+const lies = spot => {
+  const button = document.querySelector(spot), ink = canvas => { if (!canvas?.width) return 0; const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height); let n = 0; for (let i = 3; i < data.length; i += 4) n += data[i] > 40; return n / data.length * 4; };
+  return { snow: ink(button.querySelector('.cap')) > .06, frost: !button.classList.contains('thaws') && ink(button.querySelector('canvas:not(.cap)')) > .06 };
+};
+// Runs in the page: the words that have snow in front of them, on all buttons in view.
+const buried = () => [...document.querySelectorAll('canvas.cap')].filter(canvas => {
+  const button = canvas.parentElement, box = button.getBoundingClientRect(), at = canvas.getBoundingClientRect(), one = canvas.width / at.width; if (!canvas.width || !box.width || box.top < 0 || box.bottom > innerHeight) return false;
+  const texts = document.createTreeWalker(button, NodeFilter.SHOW_TEXT), range = document.createRange(), c = canvas.getContext('2d');
+  while (texts.nextNode()) if (texts.currentNode.textContent.trim()) { range.selectNodeContents(texts.currentNode); for (const line of range.getClientRects()) {
+    // A line is higher than its letters.
+    const y = line.top + line.height * .2; if (line.width < 2) continue;
+    if (c.getImageData((line.left - at.left) * one, (y - at.top) * one, Math.max(1, line.width * one), Math.max(1, line.height * .6 * one)).data.some((alpha, i) => i % 4 === 3 && alpha > 40)) return true;
+  } } return false;
+}).map(canvas => canvas.parentElement.textContent.trim().slice(0, 24));
+// Runs in the page: how the words look that stand on no button, on no ice and aren't the fox. Each has its place in the page as its key.
+const looks = () => [...document.querySelectorAll('html,.bar :is(a,span),.hero :is(p,span,kbd,b),.scene>.say :is(p,span,kbd,b),#more :is(p,span,kbd,b),#privacy :is(p,span,b),footer :is(p,span,a)')]
+  .filter(el => !el.closest('.store,.go,.to-top,.onward,.pause,.show [role=tab],.stairs')).map(el => {
+    const { display, fontSize, color, marginLeft, marginRight } = getComputedStyle(el), place = []; for (let at = el; at.parentElement; at = at.parentElement) place.push([...at.parentElement.children].indexOf(at));
+    const name = el === document.documentElement ? 'the page itself' : `${el.tagName.toLowerCase()} "${el.textContent.trim().slice(0, 24)}"`;
+    return [place.join('.'), name, `${display} ${fontSize} ${color} ${marginLeft} ${marginRight}`];
+  });
+// The rows of "How long a copy stays on ice": the color of their words, the lightest point of what lies behind them, and the contrast where it's the weakest.
+async function rows(page) {
+  const light = ([r, g, b]) => [.2126, .7152, .0722].reduce((sum, part, i) => { const c = [r, g, b][i] / 255; return sum + part * (c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4); }, 0), all = [];
+  for (const words of await page.locator('.ice :is(dt,dd)').all()) {
+    const ink = await words.evaluate(el => { el.scrollIntoView({ block: 'center', behavior: 'instant' }); const color = getComputedStyle(el).color; Object.assign(el.style, { color: 'transparent', textShadow: 'none' }); return color; });
+    const picture = (await words.screenshot()).toString('base64');
+    const behind = await page.evaluate(async picture => {
+      const image = await createImageBitmap(new Blob([Uint8Array.from(atob(picture), c => c.charCodeAt(0))], { type: 'image/png' })), canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height }), c = canvas.getContext('2d');
+      c.drawImage(image, 0, 0); const { data } = c.getImageData(0, 0, canvas.width, canvas.height); return Array.from({ length: data.length / 4 }, (_, i) => [data[4 * i], data[4 * i + 1], data[4 * i + 2]]);
+    }, picture);
+    await words.evaluate(el => el.removeAttribute('style'));
+    const text = light(ink.match(/[\d.]+/g).map(Number)), under = behind.map(light);
+    all.push({ words: await words.textContent(), text, ice: Math.max(...under), contrast: Math.min(...under.map(ice => (Math.max(text, ice) + .05) / (Math.min(text, ice) + .05))) });
+  }
+  return all;
+}
 async function run(browser, size, what) {
   const touch = size.endsWith('t'), [width, height] = size.replace('t', '').split('x').map(Number), phone = touch && engine !== 'firefox', name = `${engine} ${size} ${what}`;
   const context = await browser.newContext({ viewport: { width, height }, reducedMotion: what === 'calm' ? 'reduce' : 'no-preference', ...phone && { hasTouch: true, isMobile: true } }), page = (context.setDefaultTimeout(8000), await context.newPage()), errors = [], bad = text => faults.push(`${name}: ${text}`);
@@ -196,7 +246,7 @@ async function run(browser, size, what) {
       if (!touch && engine !== 'webkit') { await page.focus('.tour'); for (let i = 0; i < 6 && !await page.evaluate(() => !!document.activeElement.closest('.line')); i++) await page.keyboard.press('Tab'); await wait(500); there = await both(); await shot('tab'); if (there !== '.line') bad(`the first screen with the Tab key in the line shows ${there || 'neither'}`); }
     }
     if (what === 'press') for (const late of [0, 150, 350]) {
-      await page.unrouteAll(); await page.goto('about:blank'); await hold('runs'); await open('#edit'); const { x, y, width: w, height: h } = await page.locator('.to-top').boundingBox();
+      await page.unrouteAll(); await page.goto('about:blank'); await hold('runs'); await open('#edit'); const { x, y, width: w, height: h } = await page.locator('.to-top:visible,.to-up:visible').first().boundingBox();
       await page.evaluate(watch); await come('runs', late); await clean(); await (phone ? page.touchscreen.tap(x + w / 2, y + h / 2) : page.mouse.click(x + w / 2, y + h / 2)); await wait(1500);
       // Without a screen Firefox draws about 10 pictures a second, so the words take longer there.
       await page.waitForFunction(() => +getComputedStyle(document.querySelector('#top .say')).opacity > .9, null, { timeout: 7500 }).catch(() => {});
@@ -243,6 +293,15 @@ async function run(browser, size, what) {
     if (what === 'broken') {
       await page.unrouteAll(); await page.route(/ice\.js|ice-secret/, route => route.abort()); await page.goto('about:blank'); await open(); await comes('loaded'); await click('.line a[href="#key"]');
       const far = () => page.evaluate(() => parseFloat(document.querySelector('.line').style.getPropertyValue('--done'))); await wait(4500); const before = await far(); await wait(1500); if (!(await far() > before)) bad('without the pictures of the ice the tour stops in Key and pin');
+    }
+    if (what === 'broken') for (const [file, date] of [...['events.js', 'trail.js', 'ice-looks.js', 'pup-looks.js', 'pup.js', 'stairs.js', 'perch.js'].map(file => [file, '07-01']), ['pup.js', '12-25'], ['snow-caps.js', '12-25']]) {
+      await page.unrouteAll(); await page.route('**/' + file, route => route.abort()); await page.goto('about:blank'); await page.goto(address + `?date=${date}#privacy`);
+      if (!await comes('loaded')) bad(`without ${file} it never is loaded`); if (!await page.evaluate(() => document.documentElement.classList.contains('moves'))) bad(`without ${file} there is no tour`); await page.evaluate(() => document.querySelector('.ice').scrollIntoView({ block: 'center', behavior: 'instant' })); await wait(700);
+      // The words stay on a block, light on dark ice or dark on pale ice. The small fox may stand before them, so she's out of the picture.
+      await page.addStyleTag({ content: '.ice .pup{visibility:hidden!important}' });
+      for (const { words, contrast } of await rows(page)) if (contrast < 4.5) bad(`without ${file} on ${date} "${words}" has a contrast of ${contrast.toFixed(1)} to 1`);
+      const bare = await page.evaluate(() => { const bed = document.querySelector('.ice .bed'); return getComputedStyle(document.querySelector('.ice>div')).backgroundImage === 'none' && !bed?.getContext('2d').getImageData(0, 0, bed.width, bed.height).data.some(Boolean); }); if (bare) bad(`without ${file} on ${date} the rows lie on no ice`);
+      errors.length = 0;
     }
     if (what === 'frost') {
       const line = await halves('ice-bloom-dark');
@@ -299,6 +358,224 @@ async function run(browser, size, what) {
       await open('?simple'); await wait(2500); const { is } = await view(page); if (is !== 'posing') bad(`with ?simple the page is ${is}`);
       const slides = new Set(); await click('.tour'); for (let i = 0; i < 11; i++) { await wait(450); slides.add(await page.evaluate(() => document.querySelector('.live:not(.gone) .face').innerHTML)); } if (slides.size < 3) bad(`the first scene has ${slides.size} slides in 5 seconds`); await shot('1');
       await page.goto(address + '?simple=2'); await wait(900); if ((await view(page)).is !== 'posing') bad('with ?simple=2 the tour moves at once'); if (!await comes('runs')) bad('with ?simple=2 the tour never moves');
+      await page.goto(address + '?simple=abc'); if (!await comes('runs')) bad('nonsense in ?simple= holds the slides');
+      // ?style=simplify stays with its slides for good, and asks for no film and for nothing that comes later. On a usual day and on one with snow.
+      await page.goto('about:blank'); const asked = []; page.on('request', ask => asked.push(ask.url().split('?')[0]));
+      const still = () => page.evaluate(() => [...document.querySelectorAll('.loop .slides picture')].findIndex(picture => picture.classList.contains('on')));
+      const changes = async () => { const was = await still(); return page.waitForFunction(was => [...document.querySelectorAll('.loop .slides picture')].findIndex(picture => picture.classList.contains('on')) !== was, was, { timeout: 9000 }).then(() => true, () => false); };
+      for (const date of ['07-01', '12-25']) {
+        asked.length = 0; await page.goto(`${address}?style=simplify&date=${date}`); await wait(2500);
+        const stays = async when => { const { is } = await view(page); if (is !== 'posing') bad(`with ?style=simplify on ${date} the page is ${is} ${when}`); };
+        await stays('after it has loaded'); await press('.tour'); await wait(2500); await stays('after Play the tour');
+        await page.evaluate(() => document.querySelector('.ice').scrollIntoView({ block: 'center', behavior: 'instant' })); await wait(1500); await stays('at the rows');
+        if (date === '07-01') {
+          for (const { words, text, ice, contrast } of await rows(page)) if (text < .7 || ice > .25 || contrast < 4.5) bad(`"${words}" isn't light on dark ice: words ${text.toFixed(2)}, ice ${ice.toFixed(2)}, contrast ${contrast.toFixed(1)} to 1`);
+          if (await page.evaluate(() => document.querySelectorAll('.ice canvas').length)) bad('a script has drawn on the rows');
+          if (await page.evaluate(() => [...document.querySelectorAll('.ice>div')].some(row => ['::before', '::after'].some(part => getComputedStyle(row, part).content !== 'none')))) bad('frost lies on the plain rows, and it belongs to the buttons');
+        }
+        await click('.to-top'); await page.waitForFunction(() => document.querySelector('#top').classList.contains('here')); await wait(900);
+        await press('.pause'); await wait(1000); await press('.pause'); const label = await page.locator('.pause span').textContent(); if (label !== 'Pause motion') bad(`after two presses the button says ${label}`);
+        if (!await changes() || !await changes()) bad('the pictures of the opening stand still after Pause motion and Play motion'); await stays('at the end');
+        const later = await page.evaluate(() => [...document.querySelectorAll('script[data-for]')].map(script => script.dataset.src)); if (!later.length) bad('the page names no later script');
+        const wrong = asked.filter(file => file.endsWith('.mp4') || later.some(name => file.endsWith('/' + name))); if (wrong.length) bad(`with ?style=simplify on ${date} the page asks for ${wrong.map(file => file.split('/').pop())}`);
+        await shot('simplify-' + date);
+      }
+      // The rows are dark from the first moment on: no script has to run for it.
+      await page.route(/\.js$/, route => route.abort()); await page.goto(address + '?style=simplify&date=07-01');
+      for (const { words, text, ice } of await rows(page)) if (text < .7 || ice > .25) bad(`without scripts "${words}" isn't light on dark ice`);
+    }
+    if (what === 'style') {
+      const asked = []; page.on('request', ask => asked.push(ask.url().split('?')[0]));
+      const show = async (query, when) => { await page.goto('about:blank'); asked.length = 0; await page.goto(address + query); if (!await comes('loaded')) bad(`${when}: it never is loaded`); await wait(1000); };
+      // Every choice, one group after the other, faster than snow or frost settle on the buttons. A fault in a script is an error.
+      const walk = () => page.evaluate(async () => { const rest = ms => new Promise(done => setTimeout(done, ms)); for (const head of document.querySelectorAll('.group h3 button')) { head.scrollIntoView({ block: 'center', behavior: 'instant' }); head.click(); await rest(250); for (const tab of document.querySelectorAll('.choices:not([hidden]) [role=tab]')) { tab.click(); await rest(40); } } await rest(900); });
+      const dressed = () => page.evaluate(() => ({ style: document.documentElement.dataset.style, caps: document.querySelectorAll('canvas.cap').length, script: !!document.querySelector('script[src="snow-caps.js"]') }));
+      const wanted = async (style, when) => {
+        const is = await dressed(), snow = style === 'snow', got = name => asked.some(file => file.endsWith('/' + name)), fetched = got('snow-caps.js');
+        if (is.style !== style) bad(`${when}: the style is ${is.style} and not ${style}`);
+        if (snow !== is.caps > 0) bad(`${when}: ${is.caps} buttons carry snow`);
+        if (snow !== is.script || snow !== fetched) bad(`${when}: snow-caps.js is ${fetched ? '' : 'not '}asked for`);
+        if (snow === got('ice-looks.js')) bad(`${when}: ice-looks.js is ${snow ? '' : 'not '}asked for`);
+      };
+      await show('?style=snow', '?style=snow'); await wanted('snow', '?style=snow');
+      if (!await page.waitForFunction(snowed, null, { timeout: 9000 }).then(() => true, () => false)) bad('no snow lies on a button in view'); await shot('snow');
+      const snow = await page.evaluate(looks); await walk();
+      await show('?style=ice', '?style=ice'); await wanted('ice', '?style=ice'); await shot('ice');
+      const ice = await page.evaluate(looks); await walk(); const other = new Map(snow.map(([place, , look]) => [place, look])), changed = ice.filter(([place, , look]) => other.get(place) !== look).map(([place, name, look]) => `${name} from ${look} to ${other.get(place) || 'nothing'}`);
+      if (ice.length < 40 || ice.length !== snow.length) bad(`${ice.length} words with ice, ${snow.length} with snow`);
+      if (changed.length) bad(`the snow changes more than the buttons, ${changed.length} places, such as ${changed.slice(0, 2).join(' and ')}`);
+      // The date of the visitor decides when the address says nothing.
+      for (const [date, style, when] of [[new Date(2026, 11, 25, 12), 'snow', 'on 25 December'], [new Date(2027, 6, 1, 12), 'ice', 'on 1 July']]) { await page.clock.setFixedTime(date); await show('', when); await wanted(style, when); }
+    }
+    if (what === 'ice') {
+      await page.goto(address + '?date=07-01'); if (!await comes('loaded')) bad('it never is loaded');
+      const found = await page.evaluate(() => {
+        const SHARP = 2, all = [], part = v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4, vs = (a, b) => ((Math.max(a, b) + .05) / (Math.min(a, b) + .05)).toFixed(2);
+        const read = (c, x, y, w, h) => { const { data } = c.getImageData(x * SHARP, y * SHARP, w * SHARP, h * SHARP), lights = []; for (let i = 0; i < data.length; i += 4) lights.push(.2126 * part(data[i]) + .7152 * part(data[i + 1]) + .0722 * part(data[i + 2])); return lights.sort((a, b) => a - b); };
+        const at = (lights, much) => lights[Math.floor((lights.length - 1) * much)], lamp = CFIce.lamps(1, SHARP), Y = 30;
+        const faces = {}, bright = {}, broken = {};
+        for (const [name, wide, down, age] of [['the line', 900, 13.4], ['the line on a phone', 330, 9.4], ...[0, .25, .5, .75, 1].flatMap(age => [180, 600].map(wide => [`a row of ${wide} px and the age ${age}`, wide, 32, age]))]) {
+          const c = CFSnow.sheet(wide + 20, 90, SHARP, c => { c.fillStyle = '#03123a'; c.fillRect(0, 0, wide + 20, 90); }).getContext('2d'), words = age === undefined ? [] : [[23, 80], [wide - 76, wide - 6]];
+          // How much is cracked: the length of all cracks times how clear they are, for 100 px of the row. Its color tells a crack from the rest.
+          let cracked = 0, last = null, long = 0; const { stroke, moveTo, lineTo, beginPath } = c;
+          Object.assign(c, { beginPath() { long = 0; beginPath.call(c); }, moveTo(x, y) { last = [x, y]; moveTo.call(c, x, y); }, lineTo(x, y) { long += Math.hypot(x - last[0], y - last[1]); last = [x, y]; lineTo.call(c, x, y); }, stroke() { if (c.strokeStyle === '#e6f1ff') cracked += long * c.globalAlpha; stroke.call(c); } });
+          CFLooks.draw(c, { x0: 10, x1: wide + 10, y: Y, down, age, words }); if (age !== undefined) broken[age] = (broken[age] || 0) + cracked / wide * 100;
+          if (age !== undefined) { const face = read(c, 84, Y + 10, wide - 164, 18); faces[age] = at(face, .5); bright[age] = Math.max(bright[age] || 0, +(100 * face.filter(light => vs(light, at(face, .5)) > 2).length / face.length).toFixed(1)); for (const [a, b] of words) all.push({ name, what: 'the words', least: 4.5, is: vs(part(245), at(read(c, a, Y + 10, b - a, 17), .97)) }); }
+          // The light of a paw against the ice around it, at the place where it's hardest to see
+          const steps = []; for (let x = 40; x < wide - 20; x += 26) { lamp(c, x, Y + 1, 9, 1, 1, Y + 6.5); steps.push(vs(at(read(c, x - 5, Y - 4, 10, 9), .93), at([...read(c, x - 10, Y - 4, 4, 9), ...read(c, x + 6, Y - 4, 4, 9)], .6))); }
+          all.push({ name, what: 'a step', least: 3.6, is: steps.sort((a, b) => a - b)[0] });
+        }
+        all.push({ name: 'the rows', what: 'the oldest against the youngest one', least: 1.15, is: vs(faces[1], faces[0]) });
+        // Ice that melts breaks, and ice of a hundred years is whole.
+        const ages = Object.keys(broken).sort((a, b) => a - b);
+        ages.slice(1).forEach((age, i) => all.push({ name: `the rows of the age ${ages[i]} and ${age}`, what: 'the cracks of the younger one against the older one', least: 1.25, is: broken[ages[i]] / Math.max(broken[age], 1), more: `${broken[ages[i]].toFixed(0)} and ${broken[age].toFixed(0)}` }));
+        // The frost belongs to the buttons. It covers 11 to 22 % of a row with bright places. The cracks and the layers of an old block are faint.
+        for (const [age, light] of Object.entries(bright)) if (age >= .5) all.push({ name: `a row of the age ${age}`, what: 'the bright places in it', most: 5, is: light });
+        return all;
+      });
+      const wide = await page.evaluate(() => ['.way', '.stairs'].map(place => parseFloat(getComputedStyle(document.querySelector(`${place} .pup svg`)).width))); if (!wide[0] || wide[0] !== wide[1]) bad(`the fox is ${wide[0]} px wide on the line and ${wide[1]} px on the rows`);
+      if (process.env.SAY) {
+        for (const what of new Set(found.map(one => one.what))) { const [worst] = found.filter(one => one.what === what).sort((a, b) => a.most ? b.is - a.is : a.is - b.is); console.log(`${what} ${(+worst.is).toFixed(2)} ${worst.most ? '%' : 'to 1'} on ${worst.name}`); }
+        for (const one of found) if (one.more) console.log(`the cracks on ${one.name}: ${one.more}`);
+      }
+      for (const { name, what, most, is } of found) if (most && !(is <= most)) bad(`${what} on ${name} cover ${is} % of it, and ${most} % is the most`);
+      for (const { name, what, least, is } of found) if (least && !(is >= least)) bad(`${what} on ${name} is only ${(+is).toFixed(2)} to 1, and needs ${least}`);
+    }
+    if (what === 'clock') {
+      await page.addInitScript(() => {
+        const ask = window.requestAnimationFrame.bind(window), last = new WeakMap(); window.twice = {};
+        window.requestAnimationFrame = call => { const where = new Error().stack.match(/[\w-]+\.js/g)?.[0]; return ask(time => { if (last.get(call) === time) twice[`${where} ${call.name}`] = (twice[`${where} ${call.name}`] || 0) + 1; last.set(call, time); call(time); }); };
+      });
+      await open('?style=snow'); if (!await comes('loaded')) bad('it never is loaded');
+      const go = to => page.evaluate(to => document.querySelector(to).scrollIntoView({ block: 'center', behavior: 'instant' }), to), move = async (many, ms) => { for (let i = 0; i < many; i++) { await page.mouse.move(width * (.2 + i % 6 * .1), height * (.4 + i % 4 * .1)); await wait(ms); } };
+      await click('.line a[href="#find"]'); await wait(900); await click('.onward'); await wait(7500); await go('#more h2'); await wait(5000); await go('.ice'); await wait(1500); await move(10, 400); await go('footer'); await wait(1500);
+      const twice = await page.evaluate(() => twice); for (const [who, times] of Object.entries(twice)) bad(`${who} runs more than once in a picture, ${times} times`);
+    }
+    if (what === 'corner') {
+      await open('?date=07-01'); if (!await comes('loaded')) bad('it never is loaded');
+      await page.evaluate(() => document.querySelector('.line a[href="#enjoy"]').click()); await wait(2500);
+      // From the end of the tour to the next section and back, some points at a time. All that says Top is looked at in each frame.
+      const ways = await page.evaluate(async () => {
+        const all = [], begin = scrollY, frame = () => new Promise(requestAnimationFrame), seen = el => el?.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && el.getBoundingClientRect(), one = name => document.querySelector(name), mid = b => b && Math.round(b.top + b.height / 2);
+        const look = way => all.push({ way, far: Math.round(scrollY - begin), free: Math.round(innerHeight - one('.line').getBoundingClientRect().bottom), word: mid(seen(one('.to-up'))), down: mid(seen(one('.to-down'))), button: mid(seen(one('.to-top'))), fox: !!seen(one('.perch:not(.free) .pup')), tops: ['.to-up', '.to-top'].filter(name => seen(one(name)) && getComputedStyle(one(name)).opacity > .5).length });
+        for (const way of ['down', 'up']) { for (let i = 0; i < 90; i++) { scrollBy({ top: way === 'down' ? 9 : -9, behavior: 'instant' }); await frame(); await frame(); look(way); } await new Promise(done => setTimeout(done, 700)); look(way + ', at rest'); }
+        return all;
+      });
+      // Slowly back into the tour: its pointer stays in the tour, so it's seen only when the stage is in its place.
+      const strays = await page.evaluate(async () => {
+        const stage = document.querySelector('.stage'), pointer = document.querySelector('.pointer'), all = []; scrollBy({ top: 720, behavior: 'instant' }); await new Promise(done => setTimeout(done, 1500));
+        for (let i = 0; i < 160; i++) { scrollBy({ top: -5, behavior: 'instant' }); await new Promise(requestAnimationFrame); if (getComputedStyle(pointer).visibility === 'visible' && getComputedStyle(pointer).opacity > .1 && stage.getBoundingClientRect().top < -3) all.push(Math.round(stage.getBoundingClientRect().top)); }
+        return all;
+      }); if (strays.length > 1) bad(`back into the tour its pointer is over the next section for ${strays.length} frames`);
+      const say = (one, what) => { if (one) bad(`${one.way}, ${one.far} px from the tour: ${what}`); }, corner = ways.find(one => one.way === 'down, at rest')?.button;
+      say(ways.find(one => one.down && Math.abs(one.word - one.down) > 3), "the word Top isn't beside Down"); say(ways.find(one => one.button && one.free < 34), 'the button Top lies on the line'); say(ways.find(one => one.tops > 1), 'Top stands there twice'); say(ways.find(one => one.button && Math.abs(one.button - corner) > 2), "the button Top isn't in its corner");
+      // It needs a moment to come, and by then the line is far up.
+      say(ways.find(one => one.way === 'down' && one.free > 250 && !one.button), "the corner is free, but there's no Top"); say(ways.find(one => one.fox && !one.button), 'the fox stands there without the button');
+      if (!ways.find(one => one.way === 'up, at rest').word) bad('back in the tour there is no Top');
+    }
+    if (what === 'tread') {
+      await page.goto(address + '?style=snow'); if (!await comes('loaded')) bad('it never is loaded');
+      const go = to => page.evaluate(to => { document.querySelector(to).scrollIntoView({ block: 'center', behavior: 'instant' }); }, to);
+      // The snow as it is painted: how high it lies at each px of the button, and how much flies over it. And her: how far she reaches over the ends, and how high she stands.
+      const look = () => page.evaluate(() => {
+        const button = document.querySelector('.to-top'), canvas = button.querySelector('.cap'), box = canvas.getBoundingClientRect(), b = button.getBoundingClientRect(), one = canvas.width / box.width, { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height), edge = Math.round((b.top - box.top) * one), high = []; let flies = 0;
+        for (let x = b.left - box.left + 3; x < b.right - box.left - 3; x++) { const at = Math.round(x * one), there = y => data[(y * canvas.width + at) * 4 + 3] > 150; let y = edge - 1; while (y > 0 && there(y)) y--; high.push((edge - 1 - y) / one); for (y -= 2; y > 0; y--) flies += there(y); }
+        const pup = document.querySelector('.perch .pup'), her = pup.querySelector('.turn').getBoundingClientRect();
+        return { high, flies, over: pup.checkVisibility() ? Math.max(b.left - her.left, her.right - b.right) : 0, lift: -parseFloat(getComputedStyle(pup.parentNode).translate.split(' ')[1] || 0) };
+      });
+      const film = async (act, ms) => { const all = []; if (act) await page.evaluate(act => CFPerch.act(act), act); for (const end = Date.now() + ms; Date.now() < end; await wait(40)) all.push(await look()); return all; }, mean = list => list.reduce((sum, v) => sum + v, 0) / list.length, trench = ({ high }) => high.filter(v => v < Math.max(...high) * .62).length;
+      await go('#more h2'); await wait(5200); await film('pace', 2600); const walked = await look(), run = await film('romp', 2000), ran = await look();
+      if (process.env.SAY) console.log(name, `trench ${trench(walked)} and ${trench(ran)} of ${ran.high.length} px, flies ${Math.max(...run.map(one => one.flies))}, over the ends ${Math.max(...run.map(one => one.over)).toFixed(1)}, lift ${run.map(one => one.lift.toFixed(1)).slice(0, 5)}`);
+      if (trench(walked) < walked.high.length * .3) bad(`her walk leaves a trench of ${trench(walked)} px in ${walked.high.length} px of snow`); if (Math.max(...ran.high) < 4) bad('nothing is left of the snow beside it');
+      if (run.filter(one => one.flies > 3).length < 6) bad('no snow flies when she runs'); if (Math.max(...run.map(one => one.over)) > 14) bad(`she runs ${Math.max(...run.map(one => one.over)).toFixed(0)} px over the end of the button`);
+      if (run.some(one => !(one.lift > .5 && one.lift < 8))) bad(`she doesn't stand on the snow: ${run.map(one => one.lift.toFixed(1))} px over the edge`);
+      // Warm: all of it slides off, she stays. Cold again: it comes back, and gives way again.
+      const spot = await page.locator('.to-top').boundingBox(), touch = type => page.evaluate(([type, x, y]) => document.querySelector('.to-top').dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y })), [type, spot.x + 20, spot.y + 20]);
+      await touch('pointerenter'); await wait(1300); const warm = await look(); if (mean(warm.high) > .3) bad(`on the warm button lie ${mean(warm.high).toFixed(1)} px of snow`); if (warm.lift > .6) bad(`on the warm button she stands ${warm.lift.toFixed(1)} px over its edge`);
+      await touch('pointerleave'); await wait(5000); const cold = await look(); if (Math.max(...cold.high) < 4) bad('the snow never comes back'); if (!trench(cold)) bad('the new snow lies under her paws as if she had no weight');
+      // Without her it fills her prints.
+      await film('romp', 1800); await go('.ice'); await wait(900); const left = await look(); await wait(7000); const later = await look(); if (mean(later.high) < mean(left.high) * 1.08) bad(`her prints never fill: ${mean(left.high).toFixed(2)} px of snow, and ${mean(later.high).toFixed(2)} px after 7 s`);
+    }
+    if (what === 'perch') {
+      await open('?date=07-01'); if (!await comes('loaded')) bad('it never is loaded');
+      const go = to => page.evaluate(to => { document.querySelector(to).scrollIntoView({ block: 'center', behavior: 'instant' }); }, to), there = () => page.evaluate(() => !!document.querySelector('.perch .pup')?.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+      const wanted = async (on, when) => { if (!await page.waitForFunction(on => !!document.querySelector('.perch .pup')?.checkVisibility({ opacityProperty: true, visibilityProperty: true }) === on, on, { timeout: 5000 }).then(() => true, () => false)) bad(`${when} she is ${on ? 'not ' : ''}on the button`); };
+      await wait(1200); if (await there()) bad('on the first screen she is on the button');
+      await page.evaluate(() => document.querySelector('.line a[href="#edit"]').click()); await wait(2500); if (await there()) bad('in the tour she is on the button');
+      // What is seen of her, frame by frame: how far she stands over the upper edge of the button, and how far she is beside it and below it.
+      const film = (act, ms) => page.evaluate(async ([act, ms]) => {
+        const all = [], button = document.querySelector('.to-top'), from = performance.now(), { bottom } = button.getBoundingClientRect(); let { left, top } = button.getBoundingClientRect();
+        if (act === 'warm' || act === 'cold') button.dispatchEvent(new PointerEvent(act === 'warm' ? 'pointerenter' : 'pointerleave')); else document.querySelector(act).scrollIntoView({ block: act === '#top' ? 'start' : 'center', behavior: 'instant' });
+        while (performance.now() - from < ms) {
+          await new Promise(requestAnimationFrame); const pup = document.querySelector('.perch .pup'), her = pup?.querySelector('.turn').getBoundingClientRect(), on = !!pup && pup.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+          if (button.matches('.on') && !left) ({ left, top } = button.getBoundingClientRect());
+          all.push({ t: performance.now() - from, on, over: on ? top - her.top : 0, beside: on ? left - her.left : 0, below: on ? her.bottom - bottom : 0, open: on && getComputedStyle(pup.parentNode).clipPath === 'none', shut: on && [...pup.querySelectorAll('.lid,.nap')].some(lid => lid.getBoundingClientRect().width), high: on ? her.height : 0, foxes: [...document.querySelectorAll('.pup')].filter(el => { const b = el.querySelector('.turn').getBoundingClientRect(); return el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && getComputedStyle(el).opacity > .1 && b.width && b.bottom > 0 && b.top < innerHeight - 2 && b.right > 0 && b.left < innerWidth; }).length });
+        }
+        return all;
+      }, [act, ms]), lasts = (frames, test) => frames.reduce((sum, one, i) => sum + (i && test(one) ? one.t - frames[i - 1].t : 0), 0);
+      // She climbs up: first her paws and her ears are over the edge, for a while only her head, and then all of her.
+      const climb = await film('#more h2', 3600), peek = lasts(climb, one => one.on && one.over > 2 && one.over < 19), whole = climb.at(-1).over;
+      if (peek < 500 || !climb.at(-1).on || whole < 22) bad(`she doesn't climb: she peeks over the edge for ${peek.toFixed(0)} ms, and stands ${whole.toFixed(0)} px over it at the end`);
+      await wanted(true, 'at What else it does'); await wait(1500);
+      // The page goes on to a place where she has no business: she jumps off, beside the button, and is gone below the screen.
+      const jumps = async (to, when) => { const frames = await film(to, 2000), free = frames.filter(one => one.open), far = Math.max(0, ...free.map(one => one.beside)), deep = Math.max(0, ...free.map(one => one.below)), both = lasts(frames, one => one.foxes > 1); if (both > 60) bad(`${when} there are two foxes for ${both.toFixed(0)} ms`); if (process.env.SAY) console.log(name, 'jump', when, `${free.length} frames, ${far.toFixed(0)} px beside, ${deep.toFixed(0)} px below`); if (free.length < 12 || far < 14 || deep < 14 || frames.at(-1).on) bad(`${when} she doesn't jump off the button: ${free.length} frames, ${far.toFixed(0)} px beside it and ${deep.toFixed(0)} px below it${frames.at(-1).on ? ', and she stays' : ''}`); };
+      await jumps('#edit', 'on the way up to the tour'); await go('#more h2'); await wait(3600); await jumps('.ice', 'on the way to the rows'); await go('#more h2'); await wait(3600);
+      // Warmth: she lies down with her eyes shut, and enjoys it for as long as it lasts. When it gets cold she gets up.
+      await wait(1500); const warm = await film('warm', 9000), bliss = lasts(warm, one => one.shut), flat = Math.min(...warm.map(one => one.over)), cold = await film('cold', 5200), up = cold.at(-1).over;
+      if (process.env.SAY) console.log(name, `warm: eyes shut for ${bliss.toFixed(0)} ms, lying ${flat.toFixed(0)} px high; cold again: ${up.toFixed(0)} px high`);
+      if (bliss < 3000 || flat > 21) bad(`she doesn't enjoy the warmth: her eyes are shut for ${bliss.toFixed(0)} of 9000 ms, and at her lowest she's ${flat.toFixed(0)} px high`); if (up < 22) bad(`she stays lying on the frost, ${up.toFixed(0)} px high`);
+      // What she does there, one after the other: how far it reaches over the button, and where her paws are when she stands.
+      const reach = await page.evaluate(async () => {
+        if (typeof CFPerch === 'undefined') return [];
+        const all = [], rest = ms => new Promise(done => setTimeout(done, ms)), her = document.querySelector('.perch .turn'), button = document.querySelector('.to-top'), tongue = [...document.querySelectorAll('.perch .tongue')], paws = [...document.querySelectorAll('.perch :is([data-j=fnp],[data-j=ffp],[data-j=hnp],[data-j=hfp])')];
+        for (const name of CFPerch.acts) {
+          CFPerch.act(name); const one = { name, left: 0, right: 0, up: 0, feet: 99, licks: 0 }, from = performance.now();
+          while (performance.now() - from < 2600) { const a = her.getBoundingClientRect(), b = button.getBoundingClientRect(); one.left = Math.max(one.left, b.left - a.left); one.right = Math.max(one.right, a.right - b.right); one.up = Math.max(one.up, b.top - a.top); one.feet = Math.min(one.feet, Math.abs(Math.max(...paws.map(paw => paw.getBoundingClientRect().bottom)) - b.top)); if (tongue.some(el => el.getBoundingClientRect().width)) one.licks++; await rest(30); }
+          all.push(one);
+        }
+        return all;
+      });
+      if (reach.length < 8) bad(`she knows ${reach.length} things to do on the button`);
+      if (process.env.SAY) for (const one of reach) console.log(name, one.name, ...['left', 'right', 'up', 'feet'].map(way => `${way} ${one[way].toFixed(1)}`), 'licks', one.licks);
+      for (const { name, left, right, up, feet } of reach) if (Math.max(left, right) > 14 || up > 52 || feet > 4) bad(`${name}: she reaches ${left.toFixed(0)} px over its left end, ${right.toFixed(0)} over its right end and ${up.toFixed(0)} above it, and her paws are ${feet.toFixed(0)} px off its edge`);
+      if (!reach.find(one => one.name === 'lick')?.licks) bad('she never licks the ice');
+      const free = await page.evaluate(() => { const button = document.querySelector('.to-top'), b = button.getBoundingClientRect(), covered = []; for (const [u, v] of [[.1, .3], [.5, .3], [.9, .3], [.5, .6], [.1, .9], [.9, .9]]) if (document.elementFromPoint(b.left + b.width * u, b.top + b.height * v)?.closest('.to-top') !== button) covered.push(`${u} ${v}`); return covered; }); if (free.length) bad(`she lies in the way of the button at ${free}`);
+      await go('.ice'); await wanted(false, 'at the rows'); if (!await page.waitForFunction(() => document.querySelector('.stairs .pup')?.checkVisibility(), null, { timeout: 5000 }).then(() => true, () => false)) bad('she is not on the rows');
+      await go('footer'); await wanted(true, 'at the end of the page'); await wait(1200);
+      // Something to click lies behind her: it gets the click.
+      const spot = await page.evaluate(() => { const b = document.querySelector('.perch .turn').getBoundingClientRect(), edge = document.querySelector('.to-top').getBoundingClientRect().top, control = Object.assign(document.createElement('button'), { id: 'behind', onclick() { this.dataset.got = 1; } }); control.style.cssText = `position:fixed;z-index:5;left:${b.left - 9}px;top:${b.top - 9}px;width:${b.width + 18}px;height:${edge - b.top + 9}px;opacity:0`; document.body.append(control);
+        // At the end of the page Safari on a phone moves what is fixed by some points.
+        control.style.marginTop = `${b.top - 9 - control.getBoundingClientRect().top}px`; return [b.left + b.width / 2, edge - 8]; });
+      await page.mouse.click(...spot); if (!await page.evaluate(() => { const control = document.querySelector('#behind'); control.remove(); return control.dataset.got; })) bad('she takes the click from what lies behind her');
+      await wait(600); const was = await page.evaluate(() => document.querySelector('.perch .pup').style.transform); await page.mouse.click(...spot); if (!await page.waitForFunction(was => document.querySelector('.perch .pup').style.transform !== was, was, { timeout: 2000 }).then(() => true, () => false)) bad('a click on her does nothing');
+      await click('.to-top'); await page.waitForFunction(() => document.querySelector('#top').classList.contains('here')); await wanted(false, 'back on the first screen');
+      await page.goto('about:blank'); await page.goto(address + '?style=simplify&date=07-01'); await wait(2500); await go('footer'); await wait(1500); if (await there()) bad('on the simplified page there is a fox');
+    }
+    if (what === 'caps') {
+      await page.goto(address + '?style=snow'); if (!await comes('loaded')) bad('it never is loaded');
+      const both = ['snow', 'frost'], spot = '.store', next = engine === 'webkit' ? 'Alt+Tab' : 'Tab', away = () => page.mouse.move(width / 2, 4);
+      const wanted = async (there, when, spot = '.store', things = both) => { for (const thing of things) if (!await page.waitForFunction(([lies, spot, thing, there]) => eval(`(${lies})`)(spot)[thing] === there, [String(lies), spot, thing, there], { timeout: 9000 }).then(() => true, () => false)) bad(`${when}: ${there ? 'no ' + thing + ' on' : thing + ' on'} ${spot}`); };
+      // Longer than both need to come back.
+      const stays = async when => { await wait(5500); const now = await page.evaluate(lies, spot); for (const thing of both) if (now[thing]) bad(`${when}: ${thing} comes back on ${spot}`); };
+      const free = async when => { const words = await page.evaluate(buried); if (words.length) bad(`${when}: snow lies on the words ${words}`); };
+      await wanted(true, 'at rest'); await wait(2500); await free('on the first screen');
+      if (phone) { await page.tap(spot); await wanted(false, 'under a finger'); await wanted(true, 'after the finger'); }
+      else {
+        await page.hover(spot); await wanted(false, 'under the pointer'); await stays('under the resting pointer'); await away(); await wanted(true, 'after the pointer');
+        // With the keyboard: the focus keeps the button clear, also when the pointer comes by, and the pointer does so when the focus goes.
+        for (let i = 0; i < 20 && !await page.evaluate(spot => document.activeElement.matches(spot), spot); i++) await page.keyboard.press(next);
+        await wanted(false, 'with the focus'); await page.hover(spot); await wait(300); await away(); await stays('with the focus, after the pointer came by');
+        await page.hover(spot); await page.keyboard.press(next); await stays('under the pointer, after the focus went'); await away(); await wanted(true, 'after both');
+      }
+      const tab = '.show [role=tab]', chosen = tab + '[aria-selected=true]'; await page.evaluate(spot => document.querySelector(spot).scrollIntoView({ block: 'center', behavior: 'instant' }), chosen); await wait(5000); await free('at the choices');
+      const [first, second] = await page.evaluate(tab => { const all = [...document.querySelectorAll(tab)].filter(el => el.offsetWidth), at = all.findIndex(el => el.getAttribute('aria-selected') === 'true'); all[at].id ||= 'was-chosen'; all[at + 1].id ||= 'is-next'; return ['#' + all[at].id, '#' + all[at + 1].id]; }, tab);
+      await wanted(false, 'chosen', first); await wanted(true, 'not chosen', second); await click(second); await wanted(false, 'now chosen', second);
+      if (!phone) await away(); await page.evaluate(spot => document.querySelector(spot).scrollIntoView({ block: 'center', behavior: 'instant' }), first); await wanted(true, 'no longer chosen', first);
+      // A browser that zooms gets narrower and has more points for each one of the page.
+      if (engine === 'chromium' && !phone) {
+        const zoom = await context.newCDPSession(page); await zoom.send('Emulation.setDeviceMetricsOverride', { width: Math.round(width / 1.2), height: Math.round(height / 1.2), deviceScaleFactor: 1.2, mobile: false }); await wait(900);
+        const blurred = await page.evaluate(() => [...document.querySelectorAll('canvas.cap')].filter(canvas => canvas.style.width && canvas.offsetWidth && canvas.width / canvas.offsetWidth < 1.18).map(canvas => `${canvas.parentElement.textContent.trim()} (${canvas.width} for ${canvas.offsetWidth})`)); if (blurred.length) bad(`after a zoom the snow is blurred on ${blurred}`);
+      }
     }
     if (errors.length) bad('error ' + errors[0]);
   } catch (error) { bad('stopped: ' + error.message.split('\n')[0]); } finally { free(); await context.close(); }

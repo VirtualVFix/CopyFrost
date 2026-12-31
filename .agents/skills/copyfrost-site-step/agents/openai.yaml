@@ -1,0 +1,4 @@
+interface:
+  display_name: "CopyFrost website change"
+  short_description: "Take one website change from the brief to the merge"
+  default_prompt: "Use $copyfrost-site-step to deliver one change of the CopyFrost website."

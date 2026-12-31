@@ -11,14 +11,22 @@
   const smooth = (a, b, value) => { const t = clamp((value - a) / (b - a)); return t * t * (3 - 2 * t); };
   const mix = (a, b, t) => a + (b - a) * t;
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), root = document.documentElement;
-  // ?simple in the address: the page stays as a slow line shows it, with slides. ?simple=10: for ten seconds.
-  const asked = new URLSearchParams(location.search), held = asked.get('simple');
+  // ?style=simplify in the address: the page stays as a slow line shows it, with slides, and loads no more. ?simple=10 holds it for ten seconds.
+  const asked = new URLSearchParams(location.search), held = asked.get('style') === 'simplify' ? '' : /^\d*$/.test(asked.get('simple') ?? 'no') ? asked.get('simple') : null;
+  // What the page wears today, or what the address asks for (events.js). On ice and fire, and with ?cursor=chase, the small fox runs to
+  // the pointer. Everywhere else she hunts it.
+  // Without events.js it's the usual ice.
+  const { style, line: ground } = window.CFEvents?.look(location.search) || { style: 'ice', line: 'ice' };
+  Object.assign(root.dataset, { style, line: ground });
+  if (!/plain|fox|snow/.test(ground) || asked.get('cursor') === 'chase') root.dataset.chase = 'yes';
+  // The rows are dark ice from the beginning. On every other ground they're pale.
+  root.classList.toggle('pale', ground !== 'ice');
   // The page is the tour, or the scenes stand one below the other (reduced motion, or a script is missing).
   const touring = () => root.classList.contains('moves');
   // To the scene beside this one, with an arrow key or a swipe. This one is for scenes below each other.
   let step = way => { if (seen() < scenery.length) scenery[seen() + way]?.scrollIntoView({ block: 'start', behavior: 'instant' }); };
   const none = () => {}, FERNS = '../shared/art/ice-bloom-dark.webp', UPRIGHT = matchMedia('(max-aspect-ratio:1079/1000)');
-  const next = one('#more'), scenery = [one('#top'), ...all('.scenes>.scene')], opening = window.CFOpening?.();
+  const next = one('#more'), scenery = [one('#top'), ...all('.scenes>.scene')], opening = window.CFOpening?.(held === '');
   // The film of the opening goes first. This ends when it doesn't need the line.
   const free = () => Promise.resolve(opening?.free());
   calm.addEventListener('change', () => location.reload());
@@ -46,6 +54,7 @@
     if (!window.CFLater) return;
     await part('frost', () => { opening?.rime(CFRime(one('.pause'), FERNS)); tour?.frost(); });
     await part('fox', tour?.fox);
+    await part('style');
     if (tour) { await part('night', tour.night); await part('ice', tour.ice); await tour.setup(); }
     root.classList.add('loaded');
     // Now the film loads for whoever is in the tour and may come back up. Below the tour nobody needs it.
@@ -484,14 +493,13 @@
     } });
     // What the small fox on the line does in a scene: she notices what happens in the window.
     const TRICKS = { kept: [2.95, 'sniff'], find: [1.45, 'listen'], filter: [4.3, 'sniff'], paste: [PICK + .2, 'hop'], menu: [3.6, 'nap'], screenshot: [4.4, 'flinch'], transform: [5.7, 'shake'], edit: [3, 'listen'], views: [2.3, 'glance'], key: [1.8, 'shiver'], customize: [2.6, 'stretch'], enjoy: [OPEN, 'joy'] };
-    // The line she walks on. In the address: ?line=plain is the line of frost from before the fox came, ?line=fox the same
-    // with her, ?line=fire has steps of light, and ?line=ice clear ice on which she slides. ?cursor=chase: she runs to the pointer instead of hunting it.
-    const track = ['plain', 'fox', 'fire', 'ice'].includes(asked.get('line')) ? asked.get('line') : 'snow', temper = /fire|ice/.test(track) || asked.get('cursor') === 'chase' ? 'chase' : 'hunt';
     // She comes when everything else is here. Until then the line is a plain one.
     let trail = null, pup = { el: document.createElement('i'), measure: none, show: none, play: none, lead: none, act: none, dive: none };
     function whelp() {
-      if (track === 'plain') return;
-      trail = track === 'fox' ? null : CFTrail(one('.way'), track); pup = CFPup(one('.way'), { trail, temper, ice: track === 'ice' });
+      if (ground === 'plain') return;
+      trail = ground === 'fox' ? null : CFTrail(one('.way'), ground); pup = CFPup(one('.way'), { trail, temper: root.dataset.chase ? 'chase' : 'hunt', ice: ground === 'ice' });
+      // She stands beside Play, so she's cold when it freezes.
+      onward.addEventListener('rime', ({ detail: cold }) => { if (cold) setTimeout(() => { if (!going && clock < length()) pup.act('chill'); }, 800); });
       rule(); wake();
     }
     let trick = null, jump;
@@ -680,9 +688,10 @@
     function hand(id, c, wide, high, hidden) {
       const plan = HANDS[id] || {}, { then } = plan, late = then && c > then.way[0][0] - .2, { way: path, press } = late ? then : plan, inside = id === 'customize' || id === 'enjoy' && !late ? sheets : id === 'paste' || id === 'menu' ? null : layer;
       const on = path && !(id === 'menu' && mine) && !(id === 'paste' && turned !== null) && chosen === null && !(inside === layer && hidden);
-      const alpha = on ? smooth(path[0][0] - .2, path[0][0] + .1, c) * (1 - smooth(path.at(-1)[0] - .3, path.at(-1)[0], c)) : 0;
+      // It doesn't move with the page, so it's gone as soon as the tour begins to leave the window.
+      const leaves = scrollY + full > rests[LAST + 1] + 2, alpha = on && !leaves ? smooth(path[0][0] - .2, path[0][0] + .1, c) * (1 - smooth(path.at(-1)[0] - .3, path.at(-1)[0], c)) : 0;
       // A scene that is left early takes its pointer along, not from one picture to the next.
-      pointer.style.opacity = Math.max(alpha, waned * (1 - since / .2));
+      pointer.style.opacity = leaves ? 0 : Math.max(alpha, waned * (1 - since / .2));
       // The window takes the size of the new scene in the first moment, and what's in it moves after each change. So the places
       // are measured anew until it's quiet, some times in a second. A thing that has gone keeps its last place.
       const restless = (id === 'paste' || since < ahead + .9 || since - redrawn < .9) && !(Math.abs(since - gauged) < .07);
@@ -822,7 +831,7 @@
         else if (!flow.busy) flow.go(scene + 1, true);
       }
       paint(true);
-      if (running() || going || (!stopped && since < 1.2)) { waiting = true; last = time; requestAnimationFrame(tick); }
+      if (running() || going || (!stopped && since < 1.2)) { wake(); last = time; }
     }
 
     const unsave = () => { box.classList.remove('saved'); bar.classList.remove('saved'); pup.el.classList.remove('saved'); };
@@ -917,12 +926,16 @@
     // The tour doesn't go on under a text that is being selected.
     document.addEventListener('selectionchange', () => { const text = getSelection(); if (going && !text.isCollapsed && take.contains(text.anchorNode)) { going = false; label(); } });
     addEventListener('gotop', event => { event.preventDefault(); flow.home(); });
-    // Down skips the rest of the tour. It stands beside Top, which comes from top.js.
-    const down = Object.assign(document.createElement('button'), { type: 'button', className: 'to-down', textContent: 'Down', title: 'Skip the tour' }), next = one('#more h2');
+    // At the end of the line stand Top and Down. Down skips the rest of the tour, Top does what the button in the corner does (top.js).
+    // That one doesn't move with the page, so it only comes when the line has left the lowest part of the window, and then the words go.
+    const word = (className, textContent, title) => Object.assign(document.createElement('button'), { type: 'button', className, textContent, title });
+    const top = word('to-up', 'Top', 'To the first screen'), down = word('to-down', 'Down', 'Skip the tour'), next = one('#more h2');
     const past = (place, head) => event => { if (event.metaKey || event.ctrlKey || event.shiftKey) return; event.preventDefault(); flow.skip(place); head.tabIndex = -1; head.focus({ preventScroll: true }); };
     down.addEventListener('click', past(one('#more'), next));
     for (const link of all('.bar a[href="#support"]')) link.addEventListener('click', past(one('#support'), one('#support')));
-    line.append(down);
+    top.addEventListener('click', () => one('.to-top').click());
+    line.append(top, down);
+    new IntersectionObserver(news => root.classList.toggle('lined', news.at(-1).isIntersecting), { rootMargin: '-86% 0px 0px' }).observe(line);
     one('.brand').addEventListener('click', event => { event.preventDefault(); flow.home(); });
 
     addEventListener('resize', () => { measure(); flow.stay(); paint(false); });

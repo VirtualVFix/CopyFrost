@@ -65,14 +65,20 @@ html:not(.moves) .with-moves,.moves .without{display:none}
 .hint kbd,kbd.hint{border-color:rgb(180 215 255/.2);background:none;color:var(--dim);font-size:12.5px;font-weight:500;letter-spacing:0}
 @media (hover:none),(pointer:coarse){.hint,.onward kbd{display:none!important}.moves .onward{width:104px}}
 
-/* The way back to the start, on every page */
-.to-top{position:fixed;z-index:9;right:var(--side);bottom:16px;display:flex;align-items:center;gap:7px;height:34px;padding:0 11px 0 10px;border:0;border-radius:9px;background:#0d224a;box-shadow:inset 0 0 0 1px rgb(180 215 255/.24);color:#e4effd;font:600 15px/1.1 Albert,system-ui,sans-serif;cursor:pointer;opacity:0;visibility:hidden;transition:opacity .3s,visibility .3s,background-color .2s,box-shadow .3s,bottom .4s}
-.to-top::before{content:"";width:7px;height:7px;margin-top:4px;border:solid currentColor;border-width:2px 0 0 2px;rotate:45deg}
-.to-top.on{opacity:1;visibility:visible}
-.to-top.on.away{opacity:0;visibility:hidden;transition-duration:.12s}
+/* The way back to the start, on every page. In the tour Top and Down are two words at the end of its line. */
+.to-top,.to-up,.to-down{position:absolute;right:var(--side);bottom:17px;display:flex;align-items:center;gap:7px;height:38px;padding:0 11px 0 10px;border:0;border-radius:9px;background:none;color:var(--haze);font:600 15px/1.1 Albert,system-ui,sans-serif;cursor:pointer;transition:opacity .3s,visibility .3s,background-color .2s}
+:is(.to-top,.to-up,.to-down)::before{content:"";width:7px;height:7px;margin-top:4px;border:solid currentColor;border-width:2px 0 0 2px;rotate:45deg}
+.to-down::before{margin-top:-4px;rotate:225deg}
+.to-up{right:calc(var(--side) + 82px)}
+:is(.to-up,.to-down):hover{color:#fff;background:rgb(24 52 100/.9)}
+.to-top{position:fixed;z-index:9;bottom:16px;height:34px;background:#0d224a;box-shadow:inset 0 0 0 1px rgb(180 215 255/.24);color:#e4effd;opacity:0;visibility:hidden;transition:opacity .3s,visibility .3s,background-color .2s,box-shadow .3s,bottom .4s}
+.to-top.on{opacity:1;visibility:visible;transition-delay:.12s,.12s,0s}
+.to-top.on.away{opacity:0;visibility:hidden;transition-duration:.12s;transition-delay:0s}
 .to-top:hover{background:#2a5596;color:#fff}
 .to-top canvas{transition:opacity .8s}
-.touring .to-top::after,.touring .to-top canvas{opacity:0;animation:none}
+.lined .to-top{opacity:0;visibility:hidden;transition:none}
+/* Where the button stands in its corner, the two words at the line are gone. There is one Top at a time. */
+html:not(.lined) :is(.to-up,.to-down){opacity:0;visibility:hidden;transition-duration:.12s}
 h1:focus,.more h2:focus,main>section:focus,#support:focus{outline:none}
 #support{scroll-margin-top:28px}
 
@@ -326,12 +332,6 @@ html:not(.touring) .pointer{visibility:hidden}
 :is(.onward,.pause)[data-is=play]{box-shadow:inset 0 0 0 1px rgb(214 234 255/.6)}
 .line .hint{display:flex;align-items:center;height:46px;margin:-9px 0 0 -2px}
 .line .hint>:last-child{display:flex;gap:4px}
-/* In the tour the buttons Top and Down stand at the end of the line. */
-.touring .to-top{right:calc(var(--side) + 82px);bottom:17px;height:38px}
-.touring .to-top{background:none;box-shadow:none;color:var(--haze)}
-.to-down{position:absolute;right:var(--side);bottom:17px;display:flex;align-items:center;gap:7px;height:38px;padding:0 11px 0 10px;border:0;border-radius:9px;background:none;color:var(--haze);font:600 15px/1.1 Albert,system-ui,sans-serif;cursor:pointer;transition:background-color .2s}
-.to-down::before{content:"";width:7px;height:7px;margin-top:-4px;border:solid currentColor;border-width:0 2px 2px 0;rotate:45deg}
-.touring .to-top:hover,.to-down:hover{color:#fff;background:rgb(24 52 100/.9)}
 :is(.onward,.pause):hover{background:#2a5596}
 :is(.onward,.pause)::before{content:"";flex:none;width:13px;height:15px;background:currentColor;clip-path:polygon(0 0,100% 50%,0 100%)}
 :is(.onward,.pause)[data-is=pause]::before{clip-path:none;background:linear-gradient(90deg,currentColor 36%,transparent 0 64%,currentColor 0)}
@@ -531,9 +531,9 @@ html:not(.touring) .pointer{visibility:hidden}
 @media (max-width:759px){
   .hero .fine{max-width:min(20em,100% - 54px)}
   .moves .line{padding-right:calc(var(--side) + 94px)}
-  .to-top,.to-down{width:42px;justify-content:center;padding:0;gap:0;font-size:0}
-  .touring .to-top{right:calc(var(--side) + 46px)}
-  .to-top::before,.to-down::before{width:10px;height:10px}
+  .to-top,.to-up,.to-down{width:42px;justify-content:center;padding:0;gap:0;font-size:0}
+  .to-up{right:calc(var(--side) + 46px)}
+  :is(.to-top,.to-up,.to-down)::before{width:10px;height:10px}
   .moves .onward{width:92px;padding:0 8px 0 13px;gap:8px;font-size:15.5px}
 }
 @media (max-width:640px){.moves .bar.on{gap:14px}.moves .on nav{gap:13px}.big nav a,.big .brand,.moves .big .tray{font-size:14px}}

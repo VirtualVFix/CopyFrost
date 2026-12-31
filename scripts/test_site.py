@@ -5,12 +5,14 @@
 import gzip
 import hashlib
 import importlib.util
+import json
 from pathlib import Path
 import re
 import subprocess
 import tempfile
 import threading
 import unittest
+from unittest import mock
 import urllib.request
 from xml.etree import ElementTree
 
@@ -18,6 +20,9 @@ ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("site_tool", ROOT / "scripts/site.py")
 site_tool = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(site_tool)
+spec = importlib.util.spec_from_file_location("commit_hook", ROOT / "scripts/check_commits.py")
+commit_hook = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(commit_hook)
 
 PARTS = "".join('<section data-part="%s" id="%s"></section>' % (part, part) for part in site_tool.PARTS)
 HEAD = '<html lang="en"><head><title>A</title><meta name="description" content="A"><meta name="viewport" content="width=device-width">%s</head>'
@@ -138,6 +143,15 @@ class SiteTests(unittest.TestCase):
         (self.site / "a.js").write_text("".join(hashlib.sha256(b"%d" % number).hexdigest() for number in range(5000)))
         self.finds("zipped code", head='<script defer src="a.js"></script>')
 
+    def test_a_visitor_loads_the_code_of_one_style(self):
+        for name in ("snow.js", "ice.js"):  # each has more than half of what a page may load
+            (self.site / name).write_text("".join(hashlib.sha256(b"%s %d" % (name.encode(), number)).hexdigest() for number in range(2700)))
+        page = '<script type="text/plain" data-for="a" %s data-src="snow.js"></script><script type="text/plain" data-for="a" data-only="ice" data-src="ice.js"></script>'
+        for both in ("", 'data-only="ice"'):
+            self.finds("zipped code", page % both)
+        self.write(page % 'data-only="snow"')
+        self.assertEqual(site_tool.check_site(self.site), [])
+
     def test_notes_in_the_code_stay_here(self):
         # A visitor on a slow line doesn't load the notes, but the owner and the license go along.
         head = "// Copyright (C) 2026 A.\n// SPDX-License-Identifier: GPL-3.0-or-later\n"
@@ -222,6 +236,17 @@ class SiteTests(unittest.TestCase):
         site_tool.write_pages(self.site)
         for name in [*site_tool.PAGES, *(path.relative_to(self.site).as_posix() for path in (self.site / "img").rglob("*.webp"))]:
             self.assertEqual((self.site / name).read_bytes(), (PAGE / name).read_bytes(), name + ": run python3 -B scripts/site.py pages website/page")
+
+    def test_the_list_of_the_branch_site_has_every_published_file(self):
+        # Without this, a new file that nobody added to the list is found only when the branch site is committed.
+        listed = json.loads((ROOT / "scripts/branch-files.json").read_text("utf-8"))["site"]
+        out = self.site / "out"
+        # A fresh clone has no fonts, and test_the_real_page checks the page.
+        with mock.patch.object(site_tool, "check_site", return_value=[]):
+            site_tool.publish(PAGE, out)
+        written = sorted(path.relative_to(out).as_posix() for path in out.rglob("*") if path.is_file())
+        self.assertIn("index.html", written)
+        self.assertEqual([name for name in written if not commit_hook.matches(name, listed)], [], 'add them to "site" in scripts/branch-files.json')
 
     def test_the_fonts_come_from_the_branch_site(self):
         branch = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "-q", "--verify", "origin/site"], capture_output=True)

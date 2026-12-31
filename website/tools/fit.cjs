@@ -27,7 +27,7 @@ function look(id) {
     if (id !== 'views' && (a.right > W + 2 || a.left < -2)) said.push(`the window leaves the screen by ${Math.round(Math.max(a.right - W, -a.left))} px`);
   }
   if (id === 'kept') {
-    const row = ['.way', '.onward', '.line .hint>:last-child', '.to-top', '.to-down'].map(q => [q, document.querySelector(q)]).filter(([, el]) => el && el.offsetWidth).map(([q, el]) => [q, el.getBoundingClientRect()]);
+    const row = ['.way', '.onward', '.line .hint>:last-child', '.to-up', '.to-down'].map(q => [q, document.querySelector(q)]).filter(([, el]) => el && el.offsetWidth).map(([q, el]) => [q, el.getBoundingClientRect()]);
     for (let i = 1; i < row.length; i++) if (row[i][1].left < row[i - 1][1].right - 1) said.push(`${row[i][0]} lies on ${row[i - 1][0]}`);
     const names = [...document.querySelectorAll('.line li a')].filter(a => parseFloat(getComputedStyle(a).fontSize) > 5).map(a => { const r = document.createRange(); r.selectNodeContents(a); return r.getBoundingClientRect(); });
     if (names.some((r, i) => i && r.left - names[i - 1].right < 7)) said.push('names in the line are too close');

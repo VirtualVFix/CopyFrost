@@ -5,7 +5,7 @@ const code = readFileSync(path.join(__dirname, '../page/opening.js'), 'utf8');
 const SECONDS = { freeze: 5.5, find: 4.7, themes: 4.4, transform: 9.2, filter: 4.5, menu: 7, screenshot: 8, media: 7.05, secret: 6.4, edit: 6.2 }, NAMES = Object.keys(SECONDS), long = src => SECONDS[/(\w+?)(?:-\w+)?\.mp4$/.exec(src)?.[1]] || 0, KILOBYTES = { large: 860, small: 270, tall: 350, still: 60 };
 
 // kbit and wait: the line, in kbit/s and seconds until the server answers. lost: files that are missing. dead: files that never answer. page: kbit/s that the page has seen before.
-function open({ kbit = 40000, wait = .05, page: known = kbit, upright = false, compact = false, calm = false, save = false, file = false, lowPower = false, lost = () => false, dead = () => false } = {}) {
+function open({ kbit = 40000, wait = .05, page: known = kbit, upright = false, compact = false, calm = false, save = false, file = false, lowPower = false, stills, lost = () => false, dead = () => false } = {}) {
   let now = 0, id = 0, timers = [], requests = [];
   const seen = [], asked = [], unbroken = [], fault = name => Object.assign(new Error(name), { name });
   const set = (...names) => { const all = new Set(names); return { all, contains: name => all.has(name), add: name => all.add(name), remove: name => all.delete(name), toggle: (name, on = !all.has(name)) => (on ? all.add(name) : all.delete(name), on) }; };
@@ -48,7 +48,7 @@ function open({ kbit = 40000, wait = .05, page: known = kbit, upright = false, c
   };
   const outside = listens(); world.addEventListener = outside.addEventListener;
   world.window = world; vm.createContext(world); vm.runInContext(code, world);
-  const it = world.CFOpening(), STEP = .05, settle = () => new Promise(setImmediate);
+  const it = world.CFOpening(stills), STEP = .05, settle = () => new Promise(setImmediate);
   const on = () => { const film = films.filter(film => film.classList.contains('on')), still = slides.filter(slide => slide.classList.contains('on')); assert.equal(film.length + still.length, 1, `${film.length} films and ${still.length} stills are shown`); return film.length ? /(\w+?)(?:-\w+)?\.mp4$/.exec(film[0].src)[1] : still[0].name + ' still'; };
   async function run(seconds) {
     for (const until = now + seconds; now < until;) {
@@ -112,7 +112,16 @@ test('reduced motion, saved data and Low Power Mode keep one still picture', asy
   for (const kind of ['calm', 'save', 'lowPower']) { const page = await open({ [kind]: true }).starts(15); assert.deepEqual(page.names(), ['freeze still'], kind); if (kind !== 'lowPower') assert.deepEqual(page.asked, [], kind); }
   const page = await open({ calm: true }).starts(2); page.button.emit('click'); await page.run(3); assert.ok(page.moves());
 });
+// ?style=simplify. take.js lets the stills turn and tells if the first screen is seen, but never says that films may come.
+test('the simplified page never asks for a film, also after two presses on Pause motion', async () => {
+  const page = open({ stills: true }); page.it.turn(); await page.run(15); page.button.emit('click'); await page.run(1); page.button.emit('click'); const { length } = page.seen; page.it.near(false); await page.run(1); page.it.near(true); await page.run(44);
+  assert.deepEqual(page.asked.filter(name => name.endsWith('.mp4')), []); assert.ok(page.seen.length - length > 5, `the stills stand still: ${page.names()}`);
+});
+test('with stills no call brings a film', async () => { const page = open({ stills: true }); page.it.turn(); page.it.load(); await page.run(5); page.it.last(); await page.run(10); assert.deepEqual(page.asked.filter(name => name.endsWith('.mp4')), []); });
 test('a line that is almost dead shows stills, and the films come last', async () => { const page = await open({ kbit: 150 }).starts(20); assert.ok(page.asked.every(name => name.endsWith('.webp')), page.asked.join()); page.it.last(); await page.run(40); assert.ok(films(page.names()).length); });
+test('on a line that is almost dead, Pause motion and Play motion bring the films', async () => {
+  const page = await open({ kbit: 150 }).starts(5); page.button.emit('click'); await page.run(1); page.button.emit('click'); await page.run(30); assert.ok(page.asked.some(name => name.endsWith('.mp4')), page.asked.join());
+});
 test('a film that never comes is a still, and it is not asked for all the time', async () => {
   const page = await open({ lost: name => name === 'themes.mp4' }).starts(67), all = page.names(); assert.ok(all.includes('themes still') && all.includes('edit'), all.join()); assert.ok(page.asked.filter(name => name === 'themes.mp4').length < 9);
   const none = await open({ lost: name => /mp4|find/.test(name) }).starts(80); assert.ok(first(none.names()).length > 6 && !none.moves(), none.names().join()); assert.ok(none.asked.length < 40, `${none.asked.length} requests`); let free = false; none.it.free().then(() => { free = true; }); await none.run(.5); assert.ok(free, 'the rest of the page waits for films that never come');
