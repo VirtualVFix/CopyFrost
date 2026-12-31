@@ -41,7 +41,6 @@
     c.setTransform(sharp, 0, 0, sharp, 0, 0); c.clearRect(0, 0, bed.width, bed.height); c.translate(LEFT, UP);
     for (const r of rows) CFLooks.draw(line, c, { ...r, words: r.words.map(word => [word.offsetLeft, word.offsetLeft + word.offsetWidth]) });
   }
-  if (look) CFLooks.ready(line, () => { if (key) make(); });
   function draw() {
     const W = canvas.width / sharp, H = canvas.height / sharp;
     ctx.setTransform(sharp, 0, 0, sharp, 0, 0); ctx.clearRect(0, 0, W, H); if (snow) ctx.drawImage(snow, 0, 0, W, H); ctx.translate(LEFT, UP);

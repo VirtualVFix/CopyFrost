@@ -89,14 +89,14 @@
 .ice{--least:180px;position:relative;margin:14px 0 26px}
 /* A block of ice with the words in it: what it is at its beginning, how long at its end. The first one is --least wide, and each
    other one takes --more of what is left, in growing steps. So the difference is clear on a phone, too. It's no exact scale.
-   This is what a slow line sees. Later stairs.js draws the same block with all its cracks. --wet: that much of the box is below the ice. */
+   This is what a slow line sees. Later stairs.js draws the same block with its waves and icicles. --wet: that much of the box is below the ice. */
 .ice>div{--more:0;--wet:0px;box-sizing:border-box;display:flex;align-items:baseline;justify-content:space-between;gap:18px;width:calc(var(--least) + (100% - var(--least))*var(--more));min-width:max-content;margin-top:7px;padding:5px 14px 6px 13px;font-size:15px;line-height:17px;color:#f2f8ff;text-shadow:0 0 5px rgb(4 24 70/.8),0 1px 1px rgb(4 24 70/.7);
-  background:linear-gradient(#2f6bb0,#1c4a8c 44%,#163c78 74%,#3f8fd0) border-box 0 0/100% calc(100% - var(--wet)) no-repeat;
-  clip-path:polygon(0 9px,6px 0,calc(100% - 9px) 0,100% 8px,calc(100% - 3px) 14px,calc(100% - 10px) calc(100% - var(--wet) - 3px),62% calc(100% - var(--wet)),12px calc(100% - var(--wet) - 2px),3px 15px)}
+  background:linear-gradient(#3274b8,#1c4c8e 20%,#184583 66%,#1f5597 80%,#7fc4f0) border-box 0 0/100% calc(100% - var(--wet)) no-repeat;
+  clip-path:inset(0 0 var(--wet) round 10px 8px 9px 11px/8px 7px 10px 9px)}
 .ice :is(dt,dd){font-weight:640}
 /* With the fox: room for her over each block. The upper side of the ice, on which she walks, reaches a little higher than the box. */
 .scripts .ice>div{margin-top:11px;border-top:6px solid transparent;padding-top:12px;
-  background-image:linear-gradient(#dcedfd,#a8cdf2 1px,#4c82c4 7px,#2a5a9e 12px,#f2f9ff 12px,#f2f9ff 13.3px,#2f6bb0 13.3px,#1c4a8c 22px,#163c78 calc(100% - 9px),#3f8fd0)}
+  background-image:linear-gradient(#dcedfd,#c0def8 1px,#5f98d8 6px,#3069b2 11px,#eef8ff 12px,#eef8ff 13px,#3274b8 14.5px,#1c4c8e 19px,#184583 calc(100% - 7px),#7fc4f0)}
 .scripts .ice>div:first-child{margin-top:24px}
 /* Secrets: the shortest block. There's room under it for what melts. */
 .ice>div:first-child{--wet:16px;padding-bottom:23px;margin-bottom:-11px}

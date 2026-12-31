@@ -119,12 +119,12 @@ const CFIce = (() => {
 // is the leap to the next one. The steps have fixed places, so the line looks the same however the visitor came to a scene.
 // pup.js calls tick() with every frame of hers. kind: snow, or fire: steps of light (in Finland the northern lights are called
 // fox fires), or a kind of ice: the same steps on clear ice, and scratches of light where she slides.
-const CFTrail = (way, kind = 'snow', picture) => {
+const CFTrail = (way, kind = 'snow') => {
   const { clamp, ease, wave, sheet, print, grain, glow } = CFSnow, fire = kind === 'fire', ice = CFIce.is(kind) && CFIce, look = CFLooks.has(kind);
   const UP = 34, DOWN = look ? 20 : 14, SIDE = 18, LIFE = fire || ice ? 3 : .25; // the canvas reaches so far over the line, under it and past its ends
   const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d'), light = document.createElement('canvas');
   canvas.className = 'trail'; canvas.style.height = UP + DOWN + 'px'; canvas.setAttribute('aria-hidden', 'true'); way.prepend(canvas); way.classList.add('tread');
-  let w = 0, sharp = 0, key = '', prints = [], loose = [], sparks = [], ground = null, fresh = null, curtain = null, clock = 0, left = 1, seen = -99, size = 1, fox = 0, slides = false, sheen, lamp, marks, cuts = [];
+  let w = 0, sharp = 0, key = '', prints = [], loose = [], sparks = [], ground = null, fresh = null, curtain = null, clock = 0, left = 1, seen = -99, size = 1, fox = 0, slides = false, sheen, lamp, marks;
 
   function measure(spans) {
     w = way.clientWidth; sharp = Math.min(3, (devicePixelRatio || 1) * (way.getBoundingClientRect().width / w || 1));
@@ -132,7 +132,7 @@ const CFTrail = (way, kind = 'snow', picture) => {
     if (is === key || !w) return;
     key = is; size = w > 520 ? 1.3 : 1.1;
     canvas.width = light.width = Math.round((w + 2 * SIDE) * sharp); canvas.height = light.height = Math.round((UP + DOWN) * sharp);
-    const step = 8.8 * size, old = seen; prints = []; let n = 0; cuts = spans.slice(1).map(([a], i) => (a + spans[i][1]) / 2 + SIDE);
+    const step = 8.8 * size, old = seen; prints = []; let n = 0;
     const put = (x, y, deep) => { n++; prints.push({ x, y, t: x <= old ? 9 : 0, deep }); };
     for (const [a, b] of spans) {
       if (b - a < 26) { put((a + b) / 2, n % 2 ? 4.6 : .6); continue; }
@@ -150,7 +150,7 @@ const CFTrail = (way, kind = 'snow', picture) => {
     });
     else if (ice) {
       // The ice she hasn't been on is darker. On a phone the dots of the scenes stand below it.
-      [ground, fresh] = [0, .42].map(dark => sheet(W, H, sharp, c => { const down = w > 520 ? 13.4 : 9.4; if (look) CFLooks.draw(kind, c, { x0: 8, x1: W - 11, y: UP, down, cuts }); else ice.slab(c, 8, W - 11, UP, { front: true, down }); c.globalCompositeOperation = 'source-atop'; c.fillStyle = `rgb(4 18 56/${dark})`; c.fillRect(0, 0, W, H); }));
+      [ground, fresh] = [0, .42].map(dark => sheet(W, H, sharp, c => { const down = w > 520 ? 13.4 : 9.4; if (look) CFLooks.draw(kind, c, { x0: 8, x1: W - 11, y: UP, down }); else ice.slab(c, 8, W - 11, UP, { front: true, down }); c.globalCompositeOperation = 'source-atop'; c.fillStyle = `rgb(4 18 56/${dark})`; c.fillRect(0, 0, W, H); }));
       sheen = sheet(W + 120, 12, sharp, c => ice.sheen(c, 0, W + 120, 0)); lamp = ice.lamps(size, sharp); marks ||= ice.marks(() => [-10, w + 7]);
     } else [ground, fresh] = [['#f4f9ff', '#d3e4fa', '128 164 220'], ['#a9c4ee', '#6f93cf', '64 98 168']].map(([light, mid, low]) => sheet(W, H, sharp, c => {
       const top = x => UP - 4.6 - wave(x / 21) * 2.6 - wave(x / 5.3) * .8, end = 1 / W;
@@ -196,7 +196,6 @@ const CFTrail = (way, kind = 'snow', picture) => {
     c.globalCompositeOperation = 'copy'; c.drawImage(ground, 0, 0, canvas.width, canvas.height); c.globalCompositeOperation = 'destination-in'; c.fillStyle = fade; c.fillRect(0, 0, light.width, light.height);
     ctx.globalAlpha = 1; ctx.drawImage(light, 0, 0, W, H);
   }
-  if (look) CFLooks.ready(kind, () => { if (w) { paint(); left = 1; } }, picture);
   const burst = (x, many) => { if (fire) for (let i = 0; i < many; i++) sparks.push({ x: x + (Math.random() - .5) * 12, y: -2 - Math.random() * 8, vx: (Math.random() - .6) * 22, vy: -14 - Math.random() * 26, r: .6 + Math.random() * .8, t: 0, long: .7 + Math.random() * .9 }); };
   return {
     measure,

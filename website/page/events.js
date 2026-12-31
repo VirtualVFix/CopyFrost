@@ -12,13 +12,13 @@ window.CFEvents = (() => {
   // line: what the small fox walks on, in the tour and on the rows of "How long a copy stays on ice", one of LINES.
   // extra: scripts that only this style loads, by their data-for in index.html.
   const STYLES = {
-    ice: { line: 'floe' },
+    ice: { line: 'melt' },
     snow: { line: 'snow', extra: ['caps'] },
   };
   const USUAL = 'ice';
-  // floe, glacier, melt, plates and rime are kinds of ice (ice-looks.js), and ice is the clear one. fire has steps of light. plain is the
+  // melt to blue are the kinds of melting ice (ice-looks.js), and ice is the flat clear one from before them. fire has steps of light. plain is the
   // line of frost from before the fox came, and fox the same with her. ?line= in the address shows any of them.
-  const LINES = ['floe', 'glacier', 'melt', 'plates', 'rime', 'ice', 'snow', 'fire', 'fox', 'plain'];
+  const LINES = ['melt', 'thaw', 'wet', 'smooth', 'clear', 'lake', 'cracked', 'cloudy', 'blue', 'ice', 'snow', 'fire', 'fox', 'plain'];
 
   const today = date => [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(part => String(part).padStart(2, '0')).join('-');
   // A day that is in the calendar. 02-29 alone is one, because an event may come every year.

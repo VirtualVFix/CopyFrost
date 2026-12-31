@@ -11,7 +11,7 @@ function load(today) {
 }
 module.exports = { load };
 
-const CF = load(), USUAL = { style: 'ice', extra: [], line: 'floe' }, SNOW = { style: 'snow', extra: ['caps'], line: 'snow' };
+const CF = load(), USUAL = { style: 'ice', extra: [], line: 'melt' }, SNOW = { style: 'snow', extra: ['caps'], line: 'snow' };
 const day = (year, month, date, hour = 12, minute = 0) => new Date(year, month - 1, date, hour, minute);
 // The page's objects are of another world than the test's, so they're copied before they're compared.
 const look = (address, date) => JSON.parse(JSON.stringify(CF.look(address, date)));

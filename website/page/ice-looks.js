@@ -1,200 +1,157 @@
 // Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Five kinds of ice for the line of the tour and for the rows of "How long a copy stays on ice". What they share: the ground she
-// stands on (y), how deep the block is, and the steps and scratches of trail.js. What differs is how the ice breaks at its edges.
+// Melting ice for the line of the tour and for the rows of "How long a copy stays on ice". All kinds have the same body: a wavy upper
+// side on which she walks, a round lip, and a front that hangs down in drops. What differs is in KINDS: its colors, how far it has
+// melted, and what is seen in it.
 const CFLooks = (() => {
   const { clamp, rnd, wave } = CFSnow, FAR = 5.6, NEAR = 6.5, TAU = 7;
-  // The ferns of the frosted ice are the ones on the buttons.
-  const art = new Image(); let source = '../shared/art/ice-bloom-dark.webp';
   /* A block: x0, x1: its ends. y: the ground she stands on. down: how far its front reaches below that. words: where words stand on it.
-     cuts: where it may be cut through. wet: it melts. open: its end isn't seen. */
-  const across = (c, y0, y1, ...tones) => { const g = c.createLinearGradient(0, y0, 0, y1); tones.forEach((tone, i) => Array.isArray(tone) ? g.addColorStop(...tone) : g.addColorStop(i / (tones.length - 1), tone)); return g; };
-  const shape = (c, points) => { c.beginPath(); points.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); };
-  const area = (c, points, tone) => { shape(c, points); c.fillStyle = tone; c.fill(); };
-  const line = (c, points, tone, wide) => { c.beginPath(); points.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.strokeStyle = tone; c.lineWidth = wide; c.stroke(); };
-  const within = (c, points, draw) => { c.save(); shape(c, points); c.clip(); draw(); c.restore(); };
-  // An edge that breaks in straight pieces: long ones, and short ones between them.
-  const broken = (x0, x1, y, long, rough, r, from) => {
-    const points = [[x0, y + (r(from) - .5) * rough]];
-    for (let x = x0, i = 1; ; i++) { x += long * (r(from + i) > .62 ? .22 + r(from + i + .3) * .3 : .7 + r(from + i + .3) * .9); if (x > x1 - long * .3) break; points.push([x, y + (r(from + i + .6) - .5) * rough]); }
-    return [...points, [x1, y + (r(from + .77) - .5) * rough]];
-  };
-  // A rim of crushed ice along an edge: a white line that is thick in some places and hardly there in others.
-  const rim = (c, points, wide, r, a = 1) => {
-    const under = []; let long = 0;
-    points.forEach(([x, y], i) => { if (i) long += Math.hypot(x - points[i - 1][0], y - points[i - 1][1]); under.push([x, y + wide * (.35 + 1.1 * r(i + 3.3))]); });
-    c.globalAlpha = a; area(c, [...points, ...under.reverse()], '#f2f9ff'); c.globalAlpha = 1;
-  };
-  const dots = (c, many, draw) => { for (let i = 0; i < many; i++) draw(i); c.globalAlpha = 1; };
-  const bubbles = (c, r, x0, x1, y0, y1, many, free) => { c.fillStyle = '#d9eeff'; dots(c, many, i => { const x = x0 + r(i + .11) * (x1 - x0); if (!free(x)) return; c.globalAlpha = .25 + r(i) * .4; c.beginPath(); c.arc(x, y0 + r(i + .37) * (y1 - y0), .35 + r(i + .59) ** 4 * 1.1, 0, TAU); c.fill(); }); };
-  const glare = (c, x0, x1, y) => { for (let x = x0, i = 0; x < x1 - 40; x += 70 + rnd(++i + x0) * 120) { const g = c.createLinearGradient(x, y, x + 24, y + 13); [0, .34, 0].forEach((a, k) => g.addColorStop(k / 2, `rgb(255 255 255/${a})`)); c.fillStyle = g; c.fillRect(x - 9, y, 60, 13); } };
-  const start = ({ x0, y, words = [] }) => { const at = x0 * 1.7 + y * 3.1; return { r: i => rnd(i + at), free: (x, room = 7) => words.every(([a, b]) => x < a - room || x > b + room) }; };
+     wet: it melts. open: its end isn't seen. */
+  const across = (c, y0, y1, tones) => { const g = c.createLinearGradient(0, y0, 0, y1); tones.forEach((tone, i) => Array.isArray(tone) ? g.addColorStop(...tone) : g.addColorStop(i / (tones.length - 1), tone)); return g; };
+  const path = (c, points) => { c.beginPath(); points.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); };
+  const area = (c, points, tone) => { path(c, points); c.closePath(); c.fillStyle = tone; c.fill(); };
+  const line = (c, points, tone, wide) => { path(c, points); c.strokeStyle = tone; c.lineWidth = wide; c.stroke(); };
+  const within = (c, points, draw) => { c.save(); path(c, points); c.closePath(); c.clip(); draw(); c.restore(); };
+  const light = a => `rgb(228 244 255/${a})`;
+  const haze = (c, x, y, wide, high, a) => { c.save(); c.translate(x, y); c.scale(wide / high, 1); const g = c.createRadialGradient(0, 0, 0, 0, 0, high); g.addColorStop(0, light(a)); g.addColorStop(.5, light(a * .55)); g.addColorStop(1, light(0)); c.fillStyle = g; c.fillRect(-high, -high, 2 * high, 2 * high); c.restore(); };
+  const dot = (c, x, y, w, h = w) => { c.beginPath(); c.ellipse(x, y, w, h, 0, 0, TAU); c.fill(); };
 
-  // The bottom of a block that melts: it hangs down in drops.
-  const drips = (r, x0, x1, y, long, gap) => {
+  // The lower edge: it hangs down in drops. long: how far, gap: how often.
+  const drips = (r, x0, x1, y, long, gap, sway) => {
     const points = []; let next = x0 + gap * (.35 + r(.21) * .5), high = 0, wide = 0, i = 0;
     for (let x = x0; x <= x1; x += .8) {
       if (x > next + wide) { i++; next = next + gap * (.55 + r(i + .4) * .95); high = 0; }
       if (!high) { high = long * (.3 + r(i + .8) ** 1.6 * .9); wide = 3.2 + high * .34; }
       const off = Math.abs(x - next) / wide, hang = off < 1 ? high * (1 - off) ** 2.1 + (1 - off) * 1.2 : 0;
-      points.push([x, y + wave((x + y) / 13) * 1.6 - .8 + hang * clamp(Math.min(x - x0, x1 - x) / 5)]);
+      points.push([x, y + (wave((x + y) / 13) * 1.6 - .8) * sway + hang * clamp(Math.min(x - x0, x1 - x) / 5) * (long > 0)]);
     }
     return points;
   };
 
-  const thaw = (c, r, x0, x1, low, tone) => { const drop = drips(r, x0, x1, low, 11, 36); area(c, [...drop, [x1, low - 1.6], [x0, low - 1.6]], across(c, low - 2, low + 11, tone, '#a9e0ff')); drop.forEach(([x, at], i) => { if (i > 2 && at > low + 7 && at >= drop[i - 1][1] && at > (drop[i + 1]?.[1] ?? 0)) { c.fillStyle = '#c9ecff'; c.beginPath(); c.ellipse(x, at + 4, 1.2, 1.8, 0, 0, TAU); c.fill(); } }); };
+  /* top, face: the tones from the back to the lip, and from there down. sway: how wavy it is. round: how round the ends are. long and gap: the drops
+     of the lower edge, for a row, for the one that melts, and for the line. On a narrow line they're short, because dots stand below it. lip, rim: how bright these edges are. runs: water runs down the
+     front. inside: what is seen in the ice, over: what is on it. */
+  const MELT = {
+    top: ['#c0def8', '#5f98d8', '#3069b2'], face: ['#3f82c8', '#1c4c8e', '#184583', [.7, '#1f5597'], '#9fdcff'],
+    sway: 1, round: 1, long: [8, 13, 5], gap: [46, 30, 34], lip: 1, rim: 1, runs: true, bubbles: 1 / 16,
+  };
+  // Cracks run from the lip into the ice, and over the upper side.
+  function crack(c, r, x, at, angle, long, n, wide, a) {
+    const points = [[x, at]];
+    for (let k = 1; k <= 4; k++) { angle += (r(n + k * .37) - .5) * .75; x += Math.cos(angle) * long / 4; at += Math.sin(angle) * long / 4; points.push([x, at]); if (wide > .8 && r(n + k * .71) > .5) crack(c, r, x, at, angle + (r(n + k) > .5 ? .75 : -.75), long * .45, n + k * 3.3, wide * .55, a * .8); }
+    c.globalAlpha = a; line(c, points, '#f2faff', wide); c.globalAlpha = 1; return points;
+  }
+  function cracks(c, { r, x0, e, edge, low, lip, free, big }) {
+    for (let x = x0 + 16 + r(61) * 22, i = 0; x < e - 10; x += (big ? 30 : 30) + r(++i + 62) * (big ? 62 : 46)) {
+      // Most of them lean, and a long one crosses the row from its lip to its foot.
+      const long = (low - edge) * (.75 + r(i + 63) * 1.5), way = 1.57 + (r(i + 64) > .5 ? 1 : -1) * (.12 + clamp(long / (low - edge) - 1) * .75), clean = free(x, 12) && free(x + Math.cos(way) * long, 12), points = crack(c, r, x, lip(x), way, long, i * 7.7 + 65, clean ? 1.15 : .6, clean ? .92 : .12), [tx, ty] = points.at(-1), to = (r(i + 66) - .5) * 46;
+      // A crack is a plane inside the ice: it mirrors the light, most of all next to its edge.
+      const g = c.createLinearGradient(x, 0, x + to, 0); g.addColorStop(0, light(clean ? .4 : .05)); g.addColorStop(.35, light(clean ? .16 : .02)); g.addColorStop(1, light(0)); c.beginPath(); points.forEach(([px, py], k) => k ? c.lineTo(px, py) : c.moveTo(px, py)); c.quadraticCurveTo(tx + to * .9, ty - 2, x + to, lip(x) + 1); c.closePath(); c.fillStyle = g; c.fill();
+    }
+  }
+  function cracksAbove(c, { r, x0, e, up, lip, big }) {
+    for (let x = x0 + 16 + r(61) * 22, i = 0; x < e - 14; x += (big ? 26 : 30) + r(++i + 62) * (big ? 44 : 46)) { const w = (r(i + 69) - .5) * 26, a = lip(x), b = up(x + w); line(c, [[x, a], [x + w * .3, a + (b - a) * .4], [x + w * .5 + 3, a + (b - a) * .55], [x + w, b]], light(.95), .9); if (r(i + 68) > .4) line(c, [[x + w * .3, a + (b - a) * .4], [x + w * .3 - 7, a + (b - a) * .62], [x + w * .3 - 10, a + (b - a) * .9]], light(.7), .6); area(c, [[x, a], [x + w * .3, a + (b - a) * .4], [x + w * .5 + 3, a + (b - a) * .55], [x + w, b], [x + w + 11, b], [x + 13, a]], light(.2)); }
+  }
 
-  const looks = {
-    // Broken by hand from a frozen lake: straight pieces and sharp corners everywhere, and facets like in broken glass.
-    floe(c, block) {
-      const { x0, x1, y, down, open, wet } = block, { r, free } = start(block), long = down > 20 ? 46 : 38, low = y + down, right = open ? x1 : x1 - 3 - r(.4) * 5;
-      const back = broken(x0 + 5 + r(.1) * 6, open ? x1 : x1 - 7 - r(.2) * 7, y - FAR, 60, 1.5, r, 10), front = broken(x0 + 4 + r(.3) * 5, right, y + NEAR, long, 2.6, r, 40);
-      const west = [[x0 + 1 + r(.5) * 2, y - 2.4], [x0, y + 1.6 + r(.6) * 2]], east = open ? [] : [[x1 - 1 - r(.7) * 2, y - 2.8 + r(.75) * 2], [x1, y + 2.4 + r(.8) * 1.6]];
-      const under = front.map(([x], i) => [clamp(x + (r(i + 70) - .5) * 15, x0 + 5, right - (open ? 0 : 3)), low + (r(i + 80) - .5) * (down > 20 ? 4.4 : 1.8) + (wet && i % 2 ? 3 : 0)]);
-      under[0][0] = x0 + 8 + r(.9) * 6; if (!open) under[under.length - 1][0] = right - 5 - r(.95) * 7; under[0][1] -= 2; under[under.length - 1][1] -= 2.4;
-      const top = [...back, ...east, ...front.slice().reverse(), ...west.slice().reverse()], face = [...front, ...under.slice().reverse()];
-      // The two broken ends, seen from the side: a facet that catches the light, and one that doesn't.
-      area(c, [west[1], front[0], under[0], [x0 + 4, low - down * .36]], across(c, y, low, '#a9d6fa', '#3f7fc4', '#234f92'));
-      if (!open) area(c, [east.at(-1), front.at(-1), under.at(-1), [x1 - 3, low - down * .42]], across(c, y, low, '#5b97d6', '#1d4584', '#123067'));
-      area(c, face, across(c, y + NEAR, low, '#2f6bb0', '#1c4a8c', '#163c78', '#3f8fd0'));
-      within(c, face, () => {
-        for (let i = 0; i < front.length - 1; i++) {
-          const tone = r(i + 120), [a, b, d, e] = [front[i], front[i + 1], under[i + 1], under[i]];
-          area(c, [a, b, d, e], tone > .5 ? `rgb(150 214 255/${(tone - .5) * .3})` : `rgb(2 14 48/${(.5 - tone) * .5})`);
-          if (i) { c.globalAlpha = free(a[0], 3) ? .7 : .25; line(c, [a, e], across(c, y + NEAR, low, 'rgb(214 240 255/.9)', 'rgb(160 214 255/.15)', 'rgb(214 240 255/.55)'), .7); c.globalAlpha = 1; }
-          // A crack inside the ice runs across a facet.
-          if (tone > .3 && b[0] - a[0] > 20) { const k = r(i + 130); area(c, [[a[0] + k * 8, a[1]], [b[0] - k * 10, a[1] + down * .2], [a[0] + (b[0] - a[0]) * k, low]], `rgb(190 230 255/${.05 + k * .07})`); }
-        }
-        c.globalCompositeOperation = 'lighter'; line(c, under, 'rgb(120 205 255/.75)', 1.6); c.globalCompositeOperation = 'source-over';
-      });
-      area(c, top, across(c, y - FAR, y + NEAR, '#a8cdf2', '#4c82c4', '#2a5a9e'));
-      within(c, top, () => {
-        glare(c, x0 + 12, x1, y - FAR);
-        for (let i = 1; i < front.length - 1; i++) if (r(i + 150) > .3) { const [x, at] = front[i], s = 5 + r(i + 160) * 9; area(c, [[x - s, at + 1], [x + s * .7, at + 1], [x + s * .3, at - .8 - r(i + 180) * 1.2], [x - s * .4, at - 1.3 - r(i + 185) * 1.6]], `rgb(208 235 255/${.22 + r(i + 190) * .3})`); }
-        for (const ends of [[x0, 1], ...open ? [] : [[x1, -1]]]) area(c, [[ends[0], y - 6], [ends[0] + ends[1] * (9 + r(ends[1] + 5) * 5), y - 7], [ends[0] + ends[1] * (5 + r(ends[1] + 6) * 4), y + NEAR + 2], [ends[0], y + NEAR]], 'rgb(224 242 255/.36)');
-      });
-      line(c, [west[1], west[0], ...back, ...east], 'rgb(232 245 255/.8)', .7); rim(c, [west[1], ...front, ...east.slice(-1)], 1.5, r);
-    },
-
-    // Torn off a glacier: rough all around, with crumbs of white along the break, the layers of many winters and a few deep cracks.
-    glacier(c, block) {
-      const { x0, x1, y, down, open, wet } = block, { r, free } = start(block), big = down > 20, low = y + down, edge = y + NEAR, e = open ? x1 + 12 : x1, k = big ? 1 : .5;
-      // A torn edge: short steps, and every now and then a larger piece is missing.
-      const torn = (from, to, y0, rough, n, bite, way) => { const points = []; for (let x = from, i = n; x < to; x += 2.2 + r(++i) * 5.4) { const hole = bite * Math.max(0, wave(x / 15 + n) - .62) * 2.6; points.push([x, y0 + (r(i + .5) - .5) * rough - way * hole]); } return [...points, [to, y0]]; };
-      const side = (x, way, n) => { const points = [], stepped = [0, .16, .3, .46, .6, .74, .88, 1]; for (const [i, t] of stepped.entries()) points.push([x + way * (r(n + i) * 4.2 + (t > .5 ? (t - .5) * 9 * r(n + 9) : t < .2 ? (.2 - t) * 16 * r(n + 10) : 0)) * (big ? 1 : .8), y - FAR + 1.2 + (down + FAR - 2) * t]); return points; };
-      const west = side(x0, 1, 20), east = open ? [[e, y], [e, low]] : side(e, -1, 40), back = torn(west[0][0] + 2, east[0][0] - 2, y - FAR, 1.5, 60, .8, -1), under = torn(west.at(-1)[0] + 3, east.at(-1)[0] - 3, low, 3.4 * k, 500, 5 * k * (wet ? .4 : 1), 1), lip = torn(x0, e, edge, 1.5, 900, 0, 1);
-      const whole = [...back, ...east, ...under.slice().reverse(), ...west.slice().reverse()];
-      area(c, whole, across(c, edge, low, '#3a8dc6', '#18549a', [.62, '#123f7c'], [.84, '#174c8c'], '#3fa6da'));
-      within(c, whole, () => {
-        // Layers: they lie a little aslant and follow each other.
-        for (let i = 0, at = edge + 2; at < low; i++) { const thick = (1.2 + r(i + 70) * 3.6) * (big ? 1 : .6), h = x => at + wave(x / 58 + i * .23) * 5 * k - 2.5 * k + (x - x0) * .004, line1 = [], line2 = []; for (let x = x0; x <= e; x += 4) { line1.push([x, h(x)]); line2.push([x, h(x) + thick * (.5 + wave(x / 31 + i) * .8)]); } area(c, [...line1, ...line2.reverse()], i % 2 ? 'rgb(6 38 92/.26)' : 'rgb(156 226 255/.13)'); at += thick + 1.4 * k + r(i + 80) * 2.4 * k; }
-        // Deep cracks, open at the edge and narrow inside
-        for (let x = x0 + 30 + r(5) * 40, i = 0; x < e - 12; x += 38 + r(++i + 90) * 84) { const up = r(i + 91) > .5, long = (down - NEAR) * (.45 + r(i + 92) * .45), w = 1 + r(i + 93) * 1.6, lean = (r(i + 94) - .5) * 12, from = up ? edge : low + 1, to = up ? edge + long : low - long; if (big && !free(x, 6)) continue; area(c, [[x - w, from], [x + w, from], [x + lean * .5 + .5, (from + to) / 2], [x + lean, to], [x + lean * .5 - .7, (from + to) / 2]], 'rgb(3 24 66/.62)'); line(c, [[x + w, from], [x + lean * .5 + .5, (from + to) / 2], [x + lean, to]], 'rgb(196 240 255/.75)', .6); }
-        const top = [[x0 - 1, y - FAR - 3], [e + 1, y - FAR - 3], ...lip.slice().reverse()]; area(c, top, across(c, y - FAR, edge, '#b9dcf4', '#5c9fd6', '#2c6cb0'));
-        within(c, top, () => { glare(c, x0 + 14, e, y - FAR); c.fillStyle = '#eef8ff'; dots(c, (e - x0) * .5, i => { c.globalAlpha = .1 + r(i + .13) * .3; c.fillRect(x0 + r(i) * (e - x0), y - FAR + r(i + .41) ** 2 * (FAR + NEAR), .5 + r(i + .7), .6); }); });
-        // The break is lighter than the rest: a soft white band inside the outline, and crumbs on it.
-        for (const [points, tones] of [[west, .5], ...open ? [] : [[east, .34]], [under, .4]]) for (const [wide, a] of [[7 * k + 1, .1], [4 * k + .8, .22], [1.6, .75]]) line(c, points, `rgb(200 240 255/${a * tones * 2})`, wide);
-      });
-      within(c, whole, () => rim(c, lip, 1.3, r, .95)); line(c, back, 'rgb(238 249 255/.9)', .8);
-      // Crumbs of ice that hang on the edges
-      c.fillStyle = '#f3fbff'; for (const points of [west, ...open ? [] : [east], under, back]) points.forEach(([x, at], i) => { if (r(x + at) > .42) { const s = .5 + r(x + i) ** 2 * 1.5; c.globalAlpha = .55 + r(at + i) * .45; c.beginPath(); c.moveTo(x - s, at); c.lineTo(x + s * .2, at - s); c.lineTo(x + s, at + s * .3); c.lineTo(x, at + s); c.fill(); } }); c.globalAlpha = 1;
-      if (wet) thaw(c, r, x0 + 9, e - 9, low - 1.4, '#3fa6da');
-    },
-
+  const KINDS = {
     // Left in the sun for a while: no straight line is left. Water runs over the edge and has frozen again as small icicles.
-    melt(c, block) {
-      const { x0, x1, y, down, open, wet } = block, { r, free } = start(block), big = down > 20, low = y + down - (big ? 1.5 : 2.6), e = open ? x1 + 12 : x1;
-      const soft = (x, a, b) => { const from = clamp((x - x0) / a), to = clamp((e - x) / b); return [1 - Math.sqrt(1 - (1 - from) ** 2), 1 - Math.sqrt(1 - (1 - to) ** 2)]; }, [p, q] = [7 + r(1) * 7, 6 + r(2) * 9];
-      const up = x => { const [a, b] = soft(x, p, q); return y - FAR + 1.1 - wave((x + y) / 24) * 2 - wave((x + y) / 7) * .5 + (a + b) * (7 + r(3) * 1.6); }, lip = x => { const [a, b] = soft(x, 5, 6); return y + NEAR - .8 + wave((x + y) / 17 + 9) * 2.2 - (a + b) * 3; };
-      const bottom = drips(r, x0 + 1.5, e - 1.5, low, big ? (wet ? 13 : 8) : 5.4, big ? (wet ? 30 : 46) : 34).map(([x, at]) => { const [a, b] = soft(x, 8, 9); return [x, at - (a + b) * down * .3]; });
-      const xs = []; for (let x = x0; x <= e; x += .8) xs.push(x);
-      const whole = [...xs.map(x => [x, up(x)]), ...bottom.slice().reverse()], ledge = xs.map(x => [x, lip(x)]);
-      area(c, whole, across(c, y + 2, low + 9, '#3f82c8', '#1c4c8e', '#184583', [.7, '#1f5597'], '#9fdcff'));
-      within(c, whole, () => {
-        area(c, [...xs.map(x => [x, up(x)]), ...ledge.slice().reverse()], across(c, y - FAR, y + NEAR, '#c0def8', '#5f98d8', '#3069b2'));
-        glare(c, x0 + 8, e, y - FAR);
-        // The lip is round, so it has no line: a broad light, and a dark one below it.
-        for (const [wide, a] of [[3.4, .22], [2.3, .5], [1.2, .9]]) line(c, ledge, `rgb(236 248 255/${a})`, wide); line(c, ledge.map(([x, at]) => [x, at + 2.4]), 'rgb(10 40 96/.35)', 2);
-        // Water runs down the front.
-        for (let x = x0 + 12 + r(5) * 20, i = 0; x < e - 8; x += 13 + r(++i + 60) * 32) { const long = (down - NEAR) * (.3 + r(i + 70) * .7), a = free(x, 5) ? .5 : .16, g = across(c, lip(x), lip(x) + long, `rgb(214 240 255/${a})`, 'rgb(214 240 255/0)'); line(c, [[x, lip(x)], [x + (r(i + 80) - .5) * 2, lip(x) + long]], g, 1 + r(i + 90) * 1.6); }
-        for (const [wide, a] of [[5, .2], [3, .4], [1.4, .7]]) line(c, bottom, `rgb(170 226 255/${a})`, wide);
-        for (const [x, way] of [[x0, 1], ...open ? [] : [[e, -1]]]) { const g = c.createLinearGradient(x, 0, x + way * 9, 0); g.addColorStop(0, 'rgb(190 232 255/.7)'); g.addColorStop(1, 'rgb(190 232 255/0)'); c.fillStyle = g; c.fillRect(Math.min(x, x + way * 9), y - FAR, 9, down + 9); }
-      });
-      line(c, xs.map(x => [x, up(x)]), 'rgb(240 250 255/.75)', .7); bubbles(c, r, x0 + 9, e - 9, y + NEAR + 4, low - 3, (e - x0) / 16, free);
-      // The drop at the end of a long icicle
-      c.fillStyle = '#c9ecff'; bottom.forEach(([x, at], i) => { if (i > 2 && at > low + (big ? 5.4 : 3.4) && at >= bottom[i - 1][1] && at > (bottom[i + 1]?.[1] ?? 0)) { c.beginPath(); c.arc(x, at - 1.2, 1.15, 0, TAU); c.fill(); if (wet) { c.beginPath(); c.ellipse(x, at + 4.6, 1.1, 1.6, 0, 0, TAU); c.fill(); } } });
+    melt: {},
+
+    // Clear as water: the night is seen through it. Only its edges are bright, and the light that it bends.
+    clear: {
+      top: ['rgb(206 234 255/.62)', 'rgb(120 178 240/.3)', 'rgb(74 134 214/.3)'], face: ['rgb(70 136 214/.42)', 'rgb(20 58 124/.4)', 'rgb(12 42 100/.42)', [.72, 'rgb(34 92 164/.5)'], 'rgb(196 238 255/.95)'],
+      long: [6, 11, 4], gap: [74, 34, 60], lip: .8, rim: 1.5, runs: false, bubbles: 1 / 34,
+      inside(c, { r, x0, e, edge, low, down, ledge, bottom, free, open }) {
+        // The edge at the back is seen through the front.
+        line(c, bottom.map(([x, at]) => [x + 5, at - down * .2]), light(.07), .8); line(c, ledge.map(([x, at]) => [x + 3, at + 3.2]), light(.16), 1.2);
+        for (const [x, way] of [[x0, 1], ...open ? [] : [[e, -1]]]) { c.beginPath(); c.moveTo(x + way * 5, edge + 2); c.quadraticCurveTo(x + way * 2.2, (edge + low) / 2, x + way * 8, low - 2.6); c.strokeStyle = light(.85); c.lineWidth = 1.3; c.stroke(); c.beginPath(); c.moveTo(x + way * 9, edge + 4); c.quadraticCurveTo(x + way * 6.4, (edge + low) / 2, x + way * 12, low - 5); c.strokeStyle = light(.3); c.lineWidth = 2.4; c.stroke(); }
+        // The sky in it: broad slanted lights, each with a narrow one beside it
+        for (let x = x0 + 22 + r(41) * 30, i = 0; x < e - 20; x += 44 + r(++i + 42) * 88) { const wide = 7 + r(i + 43) * 13, lean = 9, a = free(x + wide / 2, wide / 2 + 9) ? .3 : .07; for (const [from, to, k] of [[0, wide, 1], [wide + 3, wide + 4.6, 1.5]]) area(c, [[x + from + lean, edge + 1], [x + to + lean, edge + 1], [x + to - lean, low], [x + from - lean, low]], across(c, edge, low, [light(a * k), light(a * k * .16)])); }
+      },
     },
 
-    // Black ice of a lake that has cracked into plates. They still fit together. On the line of the tour each scene has its own plate.
-    plates(c, block) {
-      const { x0, x1, y, down, open, wet } = block, { r, free } = start(block), big = down > 20, low = y + down, cuts = block.cuts || [];
-      if (!block.cuts) for (let x = x0 + 58 + r(1) * 46, i = 0; x < x1 - 34; x += 66 + r(++i) * 96) { let at = x; while (!free(at, 9) && at < x1 - 34) at += 6; if (at < x1 - 34 && at - (cuts.at(-1) ?? x0) > 44) cuts.push(at); x = Math.max(x, at); }
-      // One crack runs over the top and down the front. Both of its plates have the same line. The plates of a phone are small, so there a crack leans less.
-      const tight = clamp((x1 - x0) / (cuts.length + 1) / 60, .3), half = .7 + .6 * tight, crack = (x, i) => { const lean = (r(i + 30) - .5) * 15 * tight; return [[x + lean, y - FAR], [x + lean * .2 + (r(i + 31) - .5) * 7 * tight, y - 1.6 + r(i + 32) * 2], [x, y + NEAR], [x + (r(i + 33) - .5) * 5 * tight, y + NEAR + (down - NEAR) * .45], [x + (r(i + 34) - .5) * 7 * tight, low]]; };
-      const end = (x, way, i) => [[x + way * (5 + r(i) * 6), y - FAR], [x + way * r(i + 1) * 2, y - 1 + r(i + 2) * 2], [x + way * (2 + r(i + 3) * 4), y + NEAR], [x + way * (1 + r(i + 4) * 3), y + NEAR + (down - NEAR) * .5], [x + way * (6 + r(i + 5) * 5), low - 1]];
-      const lines = [end(x0, 1, 50), ...cuts.map(crack), open ? [0, 0, 0, 0, 0].map((_, k) => [x1 + 6, [y - FAR, y, y + NEAR, y + down / 2, low][k]]) : end(x1, -1, 57)];
-      for (let i = 0; i < lines.length - 1; i++) {
-        // A plate has sunk a little, or it stands a little higher.
-        const gap = [i ? half : 0, i < lines.length - 2 ? -half : 0], lift = big ? (r(i + 90) - .5) * 2.2 : (r(i + 90) - .5) * 1.2, [a, b] = [0, 1].map(k => lines[i + k].map(([x, at], j) => [x + gap[k] * (j === 1 ? 1.25 : 1), at + (j ? lift : lift * .6)])), tone = r(i + 95);
-        const mid = [(a[4][0] + b[4][0]) / 2 + (r(i + 96) - .5) * 30, low + lift + (r(i + 97) - .3) * (big ? 3 : 1.4) + (wet ? 3 : 0)], top = [a[0], b[0], b[1], b[2], a[2], a[1]], face = [a[2], b[2], b[3], b[4], mid, a[4], a[3]];
-        area(c, face, across(c, y + NEAR, low, `hsl(214 ${66 - tone * 8}% ${26 + tone * 7}%)`, '#0f2f66', '#0c2857', '#2f78b8'));
-        within(c, face, () => {
-          const s = r(i + 98), wide = b[2][0] - a[2][0]; area(c, [[a[2][0] + wide * s * .6, y], [a[2][0] + wide * (s * .6 + .22), y], [a[4][0] + wide * (s * .5 + .4), low + 4], [a[4][0] + wide * s * .5, low + 4]], 'rgb(150 210 255/.09)');
-          for (const [side, way] of [[a, 1], [b, -1]]) area(c, [side[2], side[3], side[4], [side[4][0] + way * 3.4, side[4][1]], [side[3][0] + way * 4.6, side[3][1]], [side[2][0] + way * 2.6, side[2][1]]], 'rgb(158 218 255/.42)');
-          line(c, [a[4], mid, b[4]], 'rgb(130 208 255/.9)', 1.8);
-        });
-        area(c, top, across(c, y - FAR, y + NEAR, `hsl(212 72% ${73 + tone * 6}%)`, `hsl(214 52% ${46 + tone * 7}%)`, `hsl(215 58% ${32 + tone * 6}%)`));
-        within(c, top, () => {
-          glare(c, a[2][0] + 9 + tone * 20, b[2][0], y - FAR + lift);
-          // White cracks that haven't gone through
-          for (let k = 0, x = a[2][0] + 12 + r(i + 40) * 24; x < b[2][0] - 9; x += 24 + r(i * 7 + ++k) * 48) { const w = (r(i * 5 + k + .4) - .5) * 26; c.globalAlpha = .4; line(c, [[x, y + NEAR + 1], [x + w * .5, y + 1], [x + w * .4 + 4, y - 2], [x + w, y - FAR]], '#f0f9ff', .55); line(c, [[x + w * .5, y + 1], [x + w * .5 + 9, y - 2.4]], '#f0f9ff', .4); c.globalAlpha = 1; }
-          for (const side of [a, b]) line(c, [side[0], side[1], side[2]], 'rgb(240 249 255/.95)', 1.7);
-        });
-        line(c, [a[0], b[0]], 'rgb(230 244 255/.75)', .7); rim(c, [a[2], [(a[2][0] + b[2][0]) / 2, (a[2][1] + b[2][1]) / 2 + (r(i + 99) - .5) * 1.4], b[2]], 1.2, j => r(j + i));
-      }
+    // Polished by the water: no icicle and no crack, only a round body and the long lights on it.
+    smooth: {
+      top: ['#d4eaff', '#7db2ea', '#4a86cc'], face: ['#4a86cc', '#255a9f', '#184583', [.74, '#1c4f91'], '#6fb6ea'], sway: .28, round: 1.9, long: [0, 0, 0], lip: .22, rim: .8, runs: false, bubbles: 0,
+      over(c, { r, x0, e, y, edge, low, down, free }) {
+        const bar = (x, wide, at, high, a) => { const g = c.createLinearGradient(x, 0, x + wide, 0); [0, a, a, 0].forEach((v, i) => g.addColorStop([0, .16, .7, 1][i], light(v))); c.fillStyle = g; c.beginPath(); c.roundRect(x, at, wide, high, high / 2); c.fill(); };
+        for (let x = x0 + 9, i = 0; x < e - 20; i++) { const wide = Math.min(e - 10 - x, 46 + r(i + 51) * 120); bar(x, wide, y - 3.8, 2.6, .85); bar(x + 6, wide * .7, y + .4, 1.2, .3); x += wide + 12 + r(i + 52) * 26; }
+        for (let x = x0 + 10, i = 0; x < e - 20; i++) { const wide = Math.min(e - 12 - x, 60 + r(i + 53) * 150); bar(x, wide, low - down * .1 - 1.4, 1.5, .55); x += wide + 16 + r(i + 54) * 30; }
+        if (down > 20) for (let x = x0 + 16 + r(55) * 20, i = 0; x < e - 30; x += 60 + r(++i + 56) * 130) if (free(x + 12, 16)) { const g = c.createLinearGradient(x, 0, x + 26, 9); [0, .2, 0].forEach((v, k) => g.addColorStop(k / 2, light(v))); c.fillStyle = g; c.fillRect(x - 4, edge + 1, 40, low - edge - 4); }
+      },
     },
 
-    // Frost has grown over the edges, as on the buttons: ferns creep in from the ends, and hoar stands on every edge.
-    rime(c, block) {
-      const { x0, x1, y, down, open, wet } = block, { r } = start(block), big = down > 20, low = y + down, edge = y + NEAR, e = open ? x1 + 12 : x1, words = block.words || [];
-      const back = broken(x0 + 2, e - 2, y - FAR, 9, 1.2, r, 10), under = broken(x0 + 3, e - 3, low, 9, big ? 1.7 : 1, r, 400), whole = [[x0, y - 1], ...back, [e, y - 1], [e, low - 3], ...under.slice().reverse(), [x0, low - 3]];
-      area(c, whole, across(c, y - FAR, low, [0, '#94bdeb'], [(FAR + NEAR) / (down + FAR) * .98, '#30639f'], [(FAR + NEAR) / (down + FAR), '#2c62a6'], [.62, '#163c76'], [1, '#2f70b2']));
-      const haze = (x, at, size, a, flat = 1) => { c.save(); c.translate(x, at); c.scale(1, flat); const g = c.createRadialGradient(0, 0, 0, 0, 0, size); g.addColorStop(0, `rgb(226 241 255/${a})`); g.addColorStop(1, 'rgb(226 241 255/0)'); c.fillStyle = g; c.fillRect(-size, -size, 2 * size, 2 * size); c.restore(); };
-      within(c, whole, () => {
-        glare(c, x0 + 16, e, y - FAR); c.fillStyle = 'rgb(238 248 255/.6)'; c.fillRect(x0, edge - .4, e - x0, .8);
-        // The ferns of the page's own picture, from both ends and now and then from below. Behind the words they are thin, and on the top, too.
-        if (art.naturalWidth) {
-          const high = down + FAR, part = big ? 128 : 74, tall = part * .53, sheet = CFSnow.sheet(e - x0, high, 2, f => {
-            f.globalCompositeOperation = 'lighten';
-            f.drawImage(art, 0, 190, 470, 249, 0, high - tall * .94, part, tall); f.drawImage(art, 0, 0, 690, 366, -8, -6, part * 1.1, tall * 1.1);
-            for (let x = part * .8 + r(61) * 60, i = 0; x < e - x0 - part * .7; x += 90 + r(++i + 62) * 150) { const s = part * (.55 + r(i + 63) * .4); f.save(); f.translate(x, high); if (r(i + 64) > .5) f.scale(-1, 1); f.drawImage(art, 830, 592, 755, 400, -s / 2, -s * .53, s, s * .53); f.restore(); }
-            if (!open) { f.drawImage(art, 830, 592, 755, 400, e - x0 - part, high - tall, part, tall); f.drawImage(art, 1130, 140, 455, 241, e - x0 - part * .8, -2, part * .8, tall * .8); }
-            // The dark ground of the picture has to go, or its corners would be seen.
-            f.globalCompositeOperation = 'destination-over'; f.fillStyle = '#071f44'; f.fillRect(0, 0, e - x0, high); f.globalCompositeOperation = 'difference'; f.fillRect(0, 0, e - x0, high);
-            f.globalCompositeOperation = 'multiply'; f.drawImage(f.canvas, 0, 0, e - x0, high); f.globalCompositeOperation = 'lighter'; f.drawImage(f.canvas, 0, 0, e - x0, high);
-            f.globalCompositeOperation = 'source-over'; f.fillStyle = 'rgb(0 0 0/.3)'; f.fillRect(0, 0, e - x0, FAR + NEAR);
-            f.fillStyle = 'rgb(0 0 0/.3)'; for (const [a, b] of words) for (let k = 0; k < 5; k++) f.fillRect(a - x0 - k * 2, FAR + NEAR + 5 - k, b - a + k * 4, down - NEAR - 14 + 2 * k);
-          });
-          c.globalCompositeOperation = 'screen'; c.drawImage(sheet, x0, y - FAR, e - x0, high); c.globalCompositeOperation = 'source-over';
-        }
-        for (let x = x0, i = 0; x < e; x += 7 + r(++i) * 8) { haze(x, low + 1, 7 + r(i + .3) * 7, .3, big ? .8 : .4); haze(x, y - FAR, 6 + r(i + .4) * 6, .32, .5); }
-        for (const [x, on] of [[x0, 1], [e, !open]]) if (on) { haze(x, y, big ? 15 : 12, .55); haze(x, low, big ? 18 : 9, .5); haze(x, (y + low) / 2, big ? 12 : 7, .35, 1.8); }
-      });
-      /* Hoar: short fine needles, close together. Here and there a tuft is longer, most of all at the corners, and there the needles spread out
-         like the rays of a star. */
-      const needle = (x, at, angle, long, a) => { c.globalAlpha = a; line(c, [[x, at], [x + Math.cos(angle) * long, at + Math.sin(angle) * long]], '#e4f1ff', .34); c.globalAlpha = 1; };
-      const hoar = (points, out, first) => {
-        for (let i = 1, n = first, left = 0; i < points.length; i++) { const [a, b] = [points[i - 1], points[i]], long = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let k = left; k < long; k += .6 + r(++n) * .5) { const x = a[0] + (b[0] - a[0]) * k / long, at = a[1] + (b[1] - a[1]) * k / long, tuft = wave(x / 6.3 + first) ** 3, end = open ? x - x0 : Math.min(x - x0, e - x), near = clamp(1 - end / 26); needle(x, at, out + (r(n + .3) - .5) * 1.5 + near * (x - x0 < e - x ? -1 : 1) * (out < 0 ? .55 : -.55), (.5 + r(n + .6) * 1 + tuft * 2.6 + near * 1.3) * (big ? 1 : .8), .4 + r(n + .8) * .5); } }
-      };
-      hoar(back, -1.57, 500); hoar(under, 1.57, 900);
-      for (const [x, way, on] of [[x0, Math.PI, 1], [e, 0, !open]]) if (on) for (let at = y - FAR + 1, n = way + 1300; at < low - 1; at += .5 + r(++n) * .4) { const k = (at - y + FAR) / (down + FAR), corner = Math.abs(k - .5) * 2; needle(x, at, way + (way ? -1 : 1) * (k - .5) * 1.7 + (r(n + .2) - .5) * 1.1, (.6 + r(n + .5) * 1.3 + corner ** 3 * 2 + (r(n + .7) > .9 ? 1.6 : 0)) * (big ? 1 : .85), .5 + r(n + .9) * .5); }
-      if (wet) thaw(c, r, x0 + 9, e - 9, low - .8, '#5a9fd6');
+    // Warm water on cold ice: it's round outside, and inside it has cracked.
+    cracked: {
+      long: [7, 12, 4], gap: [58, 32, 48], runs: false, bubbles: 1 / 40,
+      inside: cracks, over: cracksAbove,
+    },
+
+    // The two together: a clear lake in winter, with white cracks deep in it.
+    lake: { copy: 'clear', long: [4, 9, 3], gap: [90, 36, 70], inside(c, it) { KINDS.clear.inside(c, it); cracks(c, it); }, over: cracksAbove },
+
+    // Ice from a tray: clear at its edges, and white in the middle, where the air was caught while it froze from outside.
+    cloudy: {
+      top: ['#d3eafc', '#86b8e6', '#4d88c8'], face: ['#4a8ccb', '#235799', '#1a4a8a', [.72, '#2a659f'], '#b4e6ff'], long: [6, 11, 4], gap: [64, 32, 52], runs: false, bubbles: 0,
+      inside(c, { r, x0, e, edge, low, free, big }) {
+        const mid = (edge + low) / 2 + .5, high = (low - edge) * .46;
+        for (let x = x0 + 12, i = 0; x < e - 10; x += 5) { const a = free(x, 13) ? 1 : .1, thick = high * (.62 + .38 * wave(x / 23 + 3)); i++; haze(c, x, mid + (wave(x / 17) - .5) * 3, 15, thick * 1.25, .13 * a); haze(c, x + r(i + 81) * 4, mid + (r(i + 82) - .5) * high * .7, 5 + r(i + 83) * 6, thick * (.3 + r(i + 84) * .4), .34 * a); }
+        // Fine air around it
+        c.fillStyle = '#fff'; for (let i = 0; i < (e - x0) * (big ? .9 : .3); i++) { const x = x0 + 7 + r(i + .13) * (e - x0 - 14), off = (r(i + .3) + r(i + .5) - 1) * high * 1.5; if (!free(x, 4)) continue; c.globalAlpha = .2 + r(i + .9) * .5; dot(c, x, mid + off, .25 + r(i + .6) ** 3 * .6); } c.globalAlpha = 1;
+      },
+      over(c, { r, x0, e, y }) { for (let x = x0 + 14, i = 0; x < e - 12; x += 13 + r(++i + 85) * 17) haze(c, x, y + .4 + r(i + 86) * 2, 12 + r(i + 87) * 14, 3.4, .75 * wave(x / 31 + 9) + .1); },
+    },
+
+    // Wet all over: beads of water stand on the front, and some of them have begun to run.
+    wet: {
+      long: [10, 15, 6], gap: [34, 24, 24], lip: 1.1, bubbles: 0, runs: false,
+      over(c, { r, x0, e, y, edge, low, free, big }) {
+        const bead = (x, y, s) => {
+          c.fillStyle = 'rgb(6 26 74/.5)'; dot(c, x + s * .12, y + s * .34, s * 1.02, s * 1.08); const g = c.createLinearGradient(0, y - s, 0, y + s * 1.1); g.addColorStop(0, '#2a62a6'); g.addColorStop(.55, '#5e9fdc'); g.addColorStop(1, '#d9f2ff'); c.fillStyle = g; dot(c, x, y, s * .94, s);
+          c.fillStyle = '#fff'; dot(c, x - s * .32, y - s * .42, s * .24, s * .2);
+        };
+        for (let i = 0; i < (e - x0) / (big ? 4.6 : 9); i++) { const s = (big ? .7 : .5) + r(i + .23) ** 3 * (big ? 2.7 : 1.1), x = x0 + 7 + r(i + .11) * (e - x0 - 14), y = edge + 2.6 + s + r(i + .37) * (low - edge - 5 - 2 * s); if (free(x, 3 + s)) bead(x, y, s); }
+        // Puddles on the upper side
+        for (let x = x0 + 20 + r(96) * 30, i = 0; x < e - 24; x += 34 + r(++i + 97) * 62) { const wide = 7 + r(i + 98) * 12, at = y + (r(i + 99) - .4) * 3.4; c.fillStyle = 'rgb(18 62 132/.55)'; dot(c, x, at, wide, 2.1); c.fillStyle = 'rgb(140 200 250/.55)'; dot(c, x + 1, at + .5, wide * .86, 1.4); c.strokeStyle = light(.9); c.lineWidth = .7; c.beginPath(); c.ellipse(x, at, wide, 2.1, 0, .2, 2.7); c.stroke(); c.fillStyle = '#fff'; dot(c, x - wide * .45, at - .5, wide * .22, .5); }
+        // The large ones run down and leave a trace.
+        if (big) for (let x = x0 + 18 + r(91) * 30, i = 0; x < e - 10; x += 26 + r(++i + 92) * 52) if (free(x, 7)) { const to = edge + (low - edge) * (.45 + r(i + 93) * .5); line(c, [[x, edge + 1], [x + (r(i + 94) - .5) * 1.4, (edge + to) / 2], [x, to]], across(c, edge, to, [light(.1), light(.5)]), 2.2); bead(x, to, 2.3 + r(i + 95) * .9); }
+      },
+    },
+
+    // Nearly gone: it sags, its edges are washed away, and water runs down everywhere.
+    thaw: { top: ['#d2ecff', '#79b4ea', '#3c7cc4'], face: ['#4a90d0', '#1d5298', '#184583', [.66, '#2466a8'], '#bdeaff'], sway: 2, round: 1.7, long: [13, 17, 7], gap: [27, 21, 19], rim: 1.2 },
+
+    // Old ice, pressed until no air was left in it. It lets only the blue through, and where it's thin it glows.
+    blue: {
+      top: ['#c4f1ff', '#4cb2e2', '#1585c4'], face: ['#1f9ad6', '#0b63a8', '#08508f', [.68, '#0a69ae'], '#8df0ff'], long: [9, 14, 5], gap: [40, 28, 32], rim: 1.3, bubbles: 1 / 22,
+      inside(c, { r, x0, e, edge, low, down, free }) { for (let x = x0 + 20 + r(111) * 40, i = 0; x < e; x += 50 + r(++i + 112) * 90) { const a = free(x, 24) ? .5 : .12, wide = 26 + r(i + 113) * 30, g = c.createRadialGradient(x, low, 0, x, low, wide); g.addColorStop(0, `rgb(96 232 255/${a})`); g.addColorStop(1, 'rgb(96 232 255/0)'); c.fillStyle = g; c.fillRect(x - wide, edge, 2 * wide, down); } },
     },
   };
-  return {
-    has: name => Object.hasOwn(looks, name),
-    draw: (name, c, block) => looks[name](c, block),
-    // Calls back when a picture that this kind needs is here. at: its address, for a page in another folder
-    ready(name, then, at) { if (name !== 'rime') return; if (at) source = at; if (!art.src) art.src = source; art.decode().then(then, () => {}); },
-  };
+
+  function draw(name, c, block) {
+    const how = { ...MELT, ...KINDS[KINDS[name].copy], ...KINDS[name] }, { x0, x1, y, down, open, wet, words = [] } = block, at = x0 * 1.7 + y * 3.1, r = i => rnd(i + at), big = down > 20, kind = !big ? 2 : wet ? 1 : 0, long = how.long[kind] * (down < 10 ? .4 : 1);
+    const low = y + down - (big ? 1.5 : 2.6), e = open ? x1 + 12 : x1, edge = y + NEAR, free = (x, room = 5) => words.every(([a, b]) => x < a - room || x > b + room);
+    const soft = (x, a, b) => { const from = clamp((x - x0) / a), to = clamp((e - x) / b); return 2 - Math.sqrt(1 - (1 - from) ** 2) - Math.sqrt(1 - (1 - to) ** 2); }, p = (7 + r(1) * 7) * how.round, q = (6 + r(2) * 9) * how.round;
+    const up = x => y - FAR + 1.1 - (wave((x + y) / 24) * 2 + wave((x + y) / 7) * .5) * how.sway + soft(x, p, q) * (7 + r(3) * 1.6), lip = x => edge - .8 + wave((x + y) / 17 + 9) * 2.2 * how.sway - soft(x, 5 * how.round, 6 * how.round) * 3;
+    const bottom = drips(r, x0 + 1.5, e - 1.5, low, long, how.gap[kind], how.sway).map(([x, at]) => [x, at - soft(x, 8 * how.round, 9 * how.round) * down * .3 * Math.min(1.25, how.round)]);
+    const xs = []; for (let x = x0; x <= e; x += .8) xs.push(x);
+    const back = xs.map(x => [x, up(x)]), ledge = xs.map(x => [x, lip(x)]), whole = [...back, ...bottom.slice().reverse()], it = { r, free, x0, e, y, edge, low, down, up, lip, ledge, bottom, big, open };
+    area(c, whole, across(c, y + 2, low + 9, how.face));
+    within(c, whole, () => {
+      how.inside?.(c, it);
+      area(c, [...back, ...ledge.slice().reverse()], across(c, y - FAR, edge, how.top));
+      for (let x = x0 + 8, i = 0; x < e - 40; x += 70 + rnd(++i + x0) * 120) { const g = c.createLinearGradient(x, y - FAR, x + 24, y - FAR + 13); [0, .34, 0].forEach((a, k) => g.addColorStop(k / 2, `rgb(255 255 255/${a})`)); c.fillStyle = g; c.fillRect(x - 9, y - FAR, 60, 13); }
+      // The lip is round, so it has no line: a broad light, and a dark one below it.
+      for (const [wide, a] of [[3.4, .22], [2.3, .5], [1.2, .9]]) line(c, ledge, `rgb(236 248 255/${Math.min(1, a * how.lip)})`, wide); line(c, ledge.map(([x, at]) => [x, at + 2.4]), 'rgb(10 40 96/.35)', 2);
+      if (how.runs) for (let x = x0 + 12 + r(5) * 20, i = 0; x < e - 8; x += 13 + r(++i + 60) * 32) { const to = (down - NEAR) * (.3 + r(i + 70) * .7), a = free(x) ? .5 : .16; line(c, [[x, lip(x)], [x + (r(i + 80) - .5) * 2, lip(x) + to]], across(c, lip(x), lip(x) + to, [light(a), light(0)]), 1 + r(i + 90) * 1.6); }
+      for (const [wide, a] of [[5, .2], [3, .4], [1.4, .7]]) line(c, bottom, `rgb(170 226 255/${Math.min(1, a * how.rim)})`, wide);
+      for (const [x, way] of [[x0, 1], ...open ? [] : [[e, -1]]]) { const g = c.createLinearGradient(x, 0, x + way * 9, 0); g.addColorStop(0, 'rgb(190 232 255/.7)'); g.addColorStop(1, 'rgb(190 232 255/0)'); c.fillStyle = g; c.fillRect(Math.min(x, x + way * 9), y - FAR, 9, down + 9); }
+      how.over?.(c, it);
+    });
+    line(c, back, 'rgb(240 250 255/.75)', .7);
+    c.fillStyle = '#d9eeff'; for (let i = 0; i < (e - x0) * how.bubbles; i++) { const x = x0 + 9 + r(i + .11) * (e - x0 - 18); if (!free(x, 7)) continue; c.globalAlpha = .25 + r(i) * .4; dot(c, x, edge + 4 + r(i + .37) * (low - edge - 7), .35 + r(i + .59) ** 4 * 1.1); } c.globalAlpha = 1;
+    // The drop at the end of a long icicle
+    c.fillStyle = '#c9ecff'; if (long) bottom.forEach(([x, at], i) => { if (i > 2 && at > low + (big ? 5.4 : 3.4) && at >= bottom[i - 1][1] && at > (bottom[i + 1]?.[1] ?? 0)) { dot(c, x, at - 1.2, 1.15); if (wet) dot(c, x, at + 4.6, 1.1, 1.6); } });
+  }
+  return { has: name => Object.hasOwn(KINDS, name), draw };
 })();
