@@ -20,9 +20,11 @@
 
 /* Snow on the buttons (snow-caps.js). It lies on the upper edge, so a button no longer cuts off what is outside it. */
 .snowed :is(.rimed,.onward,.pause){overflow:visible}
-.snowed .rimed::after{inset:0;border-radius:inherit}
 .snowed .rimed canvas{border-radius:inherit}
 .snowed .cap{position:absolute;inset:auto;z-index:1;border-radius:0;pointer-events:none}
+/* Water runs down behind the words (dew.js). */
+.damp :is(.store,.go,.to-top,.onward,.pause,[role=tab]){isolation:isolate}
+.damp .cap{z-index:-1}
 
 /* The line made of her steps (trail.js). She is smaller there, and stands in the middle of it. */
 .tread .track{display:none}
@@ -55,6 +57,7 @@
 .ice.bare>div:nth-child(n){background:none;clip-path:none}
 /* On ice her mirror image lies below her paws. */
 .pup .flip{position:absolute;left:calc(-400*var(--u));top:0;width:calc(800*var(--u));height:var(--low,13px);overflow:hidden;opacity:.4;pointer-events:none;mask:linear-gradient(#000 20%,transparent)}
+[data-over=snow] .pup .flip svg{opacity:.2}
 .pup .flip svg{left:0;top:calc(-460*var(--u));transform:scaleY(-.7);transform-origin:50% calc(460*var(--u));filter:none}
 .bare .pup{animation:snowfall .3s ease-out}
 @media (prefers-reduced-motion:reduce){.pup.asleep .curl{animation:none}}

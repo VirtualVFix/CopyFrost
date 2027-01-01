@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // node tools/fox.cjs [SEED]     plays the small fox (pup.js) on the line, on the rows and on a button, with a clock of its own, so an hour of her
 // takes seconds: each act, each act cut off, and many situations in a random order. She looks to the right (1) or to the left (-1), and between
-// them she's thin only for the moment of a turn. A fault names what she did before it. The same SEED plays the same again.
+// them she's thin only for the moment of a turn. After each act her joints come back. A fault names what she did before it. The same SEED plays
+// the same again. Once more with the acts of each style that brings its own (CFPup.more): only one of them can be there, so each gets a run.
 const { chromium } = require('playwright-core'), { exe, gpu } = require('./browser.cjs'), { readFileSync } = require('node:fs'), path = require('node:path');
 const seed = +process.argv[2] || 1, page = file => readFileSync(path.join(process.env.PAGE || path.join(__dirname, '../page'), file), 'utf8');
 
@@ -27,9 +28,18 @@ function play([ground, seed, rounds]) {
     }
   }
   const come = () => { pup.show(false); pup.show(true); pup.place(middle, 0); was = null; }, mouse = (x, y) => dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, pointerType: 'mouse' }));
+  // The angles of her legs, her back and her neck, which don't sway, and how she stands, a moment into listening.
+  const angles = () => Object.fromEntries([...turn.querySelectorAll('[data-j]')].filter(g => /^([fh]|root|chest|neck)/.test(g.dataset.j)).map(g => [g.dataset.j, +g.getAttribute('transform').match(/rotate\((.*)\)/)?.[1]]));
+  const listens = () => { pup.act('listen'); run(.45); return { joints: angles(), shape: turn.getAttribute('transform').match(/scale\((.*)\)/)[1].split(' ').map(by => Math.abs(by)) }; };
+  come(); pup.face(-1); run(.4); const still = listens(), own = Object.keys(CFPup.more?.({}) || {});
+  for (const act of own) if (!pup.acts.includes(act)) fault('she doesn\'t know an act of the style', act);
   for (const act of pup.acts) for (const cut of ground === 'button' ? [9, .2, .5, .8, 1.1, 1.4, 2] : [9]) {
     come(); pup.face(-1); run(.4); log.push(`${act}${cut < 9 ? ` for ${cut} s` : ''}`); pup.act(act); run(Math.min(cut, 5)); if (cut < 9) { log.push('listen'); pup.act('listen'); run(1.2); }
     if (ground === 'button' && pup.to !== -1) fault('she looks the other way after an act', pup.to);
+    const is = listens(), off = Object.keys(still.joints).filter(id => !(Math.abs(is.joints[id] - still.joints[id]) <= 1.5));
+    if (off.length) fault('her joints don\'t come back after an act', off.map(id => `${id} ${is.joints[id]} and not ${still.joints[id]}`).slice(0, 3).join(', '));
+    if (is.shape.some((by, i) => !(Math.abs(by - still.shape[i]) <= .05))) fault('she stays squeezed after an act', `${is.shape} and not ${still.shape}`);
+    run(.75);
   }
   const deeds = {
     act: () => { const act = pick(pup.acts); pup.act(act); return act; }, go: () => { const to = Math.round(random() * wide); pup.go(to, random() < .3); return `go to ${to}`; }, mouse: () => { const x = Math.round(random() * wide); mouse(100 + x, 280 + random() * 30); return `pointer at ${x}`; }, off: () => { mouse(5, 5); return 'pointer away'; },
@@ -42,7 +52,7 @@ function play([ground, seed, rounds]) {
 }
 (async () => {
   const browser = await chromium.launch({ executablePath: exe, args: gpu });
-  const faults = (await Promise.all(['button', 'line', 'rows'].map(async ground => {
+  const faults = (await Promise.all([null, 'dust.js', 'water.js'].flatMap(more => ['button', 'line', 'rows'].map(ground => [more, ground])).map(async ([more, ground]) => {
     const tab = await browser.newPage({ viewport: { width: 1200, height: 600 } }), errors = []; tab.on('pageerror', error => errors.push(error.message)); tab.on('console', line => { if (line.type() === 'error') errors.push(line.text()); });
     await tab.evaluate(() => {
       let time = 0, count = 0; const calls = new Map(); performance.now = () => time;
@@ -50,8 +60,10 @@ function play([ground, seed, rounds]) {
       // One picture. Says if she's still moving.
       window.tick = ms => { time += ms; const now = [...calls.values()]; calls.clear(); for (const call of now) call(time); return calls.size; };
     });
-    await tab.addStyleTag({ content: page('pup.css') }); for (const file of ['pup.js', 'pup-looks.js']) await tab.addScriptTag({ content: page(file) });
-    return [...await tab.evaluate(play, [ground, seed, 1500]), ...errors.slice(0, 1).map(text => `error ${text}`)].map(text => `${ground}: ${text}`);
+    await tab.addStyleTag({ content: page('pup.css') }); for (const file of ['pup.js', ...more ? ['trail.js', more] : [], 'pup-looks.js']) await tab.addScriptTag({ content: page(file) });
+    // An error inside one of her pictures ends the play.
+    const found = await tab.evaluate(play, [ground, seed, 1500]).catch(error => [`error ${error.message.split('\n')[0]}`]);
+    return [...found, ...errors.slice(0, 1).map(text => `error ${text}`)].map(text => `${ground}${more ? ` with ${more}` : ''}: ${text}`);
   }))).flat();
   await browser.close(); console.log(faults.join('\n') || `the fox, seed ${seed}: no faults`); process.exit(faults.length ? 1 : 0);
 })();

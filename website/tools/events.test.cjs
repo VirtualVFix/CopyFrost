@@ -11,6 +11,7 @@ function load(today) {
 }
 
 const CF = load(), USUAL = { style: 'ice', line: 'ice' }, SNOW = { style: 'snow', line: 'snow' };
+const LIGHT_SNOW = { style: 'light-snow', line: 'ice', over: 'snow' }, WET = { style: 'wet', line: 'ice', over: 'water' };
 const day = (year, month, date, hour = 12, minute = 0) => new Date(year, month - 1, date, hour, minute);
 // The page's objects are of another world than the test's, so they're copied before they're compared.
 const look = (address, date) => JSON.parse(JSON.stringify(CF.look(address, date)));
@@ -75,6 +76,17 @@ test('?style=snow shows the snow on any day', () => wears('?style=snow', [[july,
 test('?style=ice shows the usual ice on an event day', () => wears('?style=ice', [[christmas, USUAL]]));
 test('?line= on an event day shows the usual style with that line', () => wears('?line=fire', [[christmas, { style: 'ice', line: 'fire' }]]));
 test('?style= and ?line= together show that style with that line', () => wears('?style=snow&line=fire', [[july, { style: 'snow', line: 'fire' }], [christmas, { style: 'snow', line: 'fire' }]]));
+test('?style=light-snow shows the usual ice with a little snow on it, and ?style=wet with water, on any day', () => {
+  wears('?style=light-snow', [[july, LIGHT_SNOW], [christmas, LIGHT_SNOW]]); wears('?style=wet', [[july, WET], [christmas, WET]]);
+});
+test('?line= drops what lies on the ice, also when it asks for the ice', () => {
+  for (const style of ['light-snow', 'wet']) for (const line of CF.LINES) assert.deepEqual(look(`?style=${style}&line=${line}`, july), { style, line }, `${style} with the line ${line}`);
+  // An event with such a style, and somebody who asks for a line: they see the usual style.
+  withEvents([event('07-01', '07-03', 'wet')], () => { wears('', [[july, WET]]); wears('?line=ice', [[july, USUAL]]); });
+});
+test('nothing lies on the usual ice or on the snow', () => {
+  for (const address of ['', '?style=ice', '?style=snow', '?line=ice']) for (const date of [july, christmas]) assert.equal(CF.look(address, date).over, undefined, `${address || 'a plain address'} on ${date.toDateString()}`);
+});
 test('a line that was asked for stays with that visit', () => { CF.look('?style=snow&line=fire', july); wears('?style=snow', [[july, SNOW]]); });
 test('?date=12-25 shows Christmas in July, and ?date=07-01 the usual page at Christmas', () => { wears('?date=12-25', [[july, SNOW]]); wears('?date=07-01', [[christmas, USUAL]]); });
 test('?date= with a year shows an event that comes only once', () => withEvents([event('2027-03-01', '2027-03-05')], () => {
@@ -109,7 +121,16 @@ test('the usual style exists, and the line of every style is one of the lines', 
 test('a script for one style names a style or a line that exists', () => {
   const only = [...read('index.html').matchAll(/<script type="text\/plain"[^>]*?\sdata-only="([^"]*)"[^>]*?\sdata-src="([^"]+)">/g)];
   assert.ok(only.length, 'no script is for one style');
-  for (const [, name, file] of only) { assert.ok(Object.hasOwn(CF.STYLES, name) || CF.LINES.includes(name), `${file} is for ${name}`); assert.ok(existsSync(path.join(__dirname, '../page', file)), `${file} is missing`); }
+  for (const [, names, file] of only) { for (const name of names.split(' ')) assert.ok(Object.hasOwn(CF.STYLES, name) || CF.LINES.includes(name), `${file} is for ${name}`); assert.ok(existsSync(path.join(__dirname, '../page', file)), `${file} is missing`); }
+});
+test('each style loads the script for its ice and for what lies on it, and no style loads another one', () => {
+  const only = Object.fromEntries([...read('index.html').matchAll(/<script type="text\/plain"[^>]*?\sdata-only="([^"]*)"[^>]*?\sdata-src="([^"]+)">/g)].map(([, names, file]) => [file, names.split(' ').sort()]));
+  const styles = test => Object.keys(CF.STYLES).filter(name => test(CF.STYLES[name])).sort();
+  assert.ok(styles(({ over }) => over).length, 'no style has anything on the ice');
+  for (const [name, { over }] of Object.entries(CF.STYLES)) assert.ok([undefined, 'snow', 'water'].includes(over), `${name} has ${over} on the ice`);
+  assert.deepEqual(only['ice-looks.js'], styles(({ line }) => line === 'ice'), 'ice-looks.js');
+  assert.deepEqual(only['dust.js'], styles(({ over }) => over === 'snow'), 'dust.js');
+  assert.deepEqual(only['water.js'], styles(({ over }) => over === 'water'), 'water.js');
 });
 test('events.js stands before take.js in the page', () => {
   const html = read('index.html'), events = html.indexOf('<script src="events.js" defer>'), take = html.indexOf('<script src="take.js" defer>');

@@ -219,7 +219,8 @@ WORDS = (
 )
 KILOBYTE = 1000
 ADDRESSES = ("src", "href", "poster", "srcset", "data-src", "data-srcset", "data-small", "data-large", "data-tall")  # a name with data- loads later, or when it's needed
-LIMITS = {"image": 500, "film": 15000, "code": 155, "fonts": 260, "start": 1800}
+USUAL_STYLE = "ice"  # USUAL in events.js
+LIMITS = {"image": 500, "film": 15000, "code": 155, "dressed": 165, "fonts": 260, "start": 1800}
 # The page sends and asks for nothing. The one exception are its own films: opening.js gets each of them whole before it plays.
 FILMS = "await fetch(address, { signal: stop.signal })"
 # The first that fits the end of the address. opening/ has the parts of the motion behind the first words.
@@ -397,13 +398,15 @@ def weigh(site, pages):
         limit = next((limit for name, limit in LOOPS if re.search(name, "%s/%s" % (path.parent.name, path.name))), LIMITS["film"])
         if size(path) > limit:
             found.append("%s has %d KB, the limit is %d" % (path.name, size(path), limit))
-    # Code counts as it travels: for one page, zipped, and without what only another style loads (data-only).
+    # Code counts as it travels: for one page, zipped, and without what only another style loads (data-only). A style for some
+    # days may weigh a little more, because its scripts come last.
     for path, page in pages.items():
-        only = {(site / attributes["data-src"]).resolve(): attributes["data-only"] for _, attributes, _, _ in page.tags if attributes.get("data-only")}
+        only = {(site / attributes["data-src"]).resolve(): attributes["data-only"].split() for _, attributes, _, _ in page.tags if attributes.get("data-only")}
         code = {file: len(gzip.compress(travels(file.name, file.read_text("utf-8")).encode())) for file in reachable(site, {path: page}) if file.suffix in (".css", ".js")}
-        total = max(sum(weight for file, weight in code.items() if only.get(file, style) == style) for style in {None, *only.values()}) / KILOBYTE
-        if total > LIMITS["code"]:
-            found.append("%s loads %d KB of zipped code, the limit is %d" % (path.name, total, LIMITS["code"]))
+        for style in sorted({USUAL_STYLE, *(name for names in only.values() for name in names)}):
+            total, limit = sum(weight for file, weight in code.items() if style in only.get(file, [style])) / KILOBYTE, LIMITS["code" if style == USUAL_STYLE else "dressed"]
+            if total > limit:
+                found.append("%s loads %d KB of zipped code%s, the limit is %d" % (path.name, total, " in the style %s" % style if only else "", limit))
     if sum(map(size, kind(".woff2"))) > LIMITS["fonts"]:
         found.append("fonts: %d KB together, the limit is %d" % (sum(map(size, kind(".woff2"))), LIMITS["fonts"]))
     if kind(".woff", ".ttf", ".otf"):

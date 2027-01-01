@@ -1,31 +1,31 @@
 // Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Snow on the buttons, for the style snow (events.js). It settles when a button comes into view. The pointer, a finger or the focus shakes it off,
+// Snow on the buttons, for the styles snow and light-snow (events.js). It settles when a button comes into view. The pointer, a finger or the focus shakes it off,
 // and some time after it has snowed again. The chosen tab stays clear, as with the frost (rime.js).
 // On the button Top the small fox walks in it (perch.js), and there it gives way: CFCaps has the snow of that button.
 const CFCaps = new Map();
 {
-  const { clamp, ease, wave, sheet, cover } = CFSnow, calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const { clamp, ease, wave, sheet, bend, cover } = CFSnow, calm = matchMedia('(prefers-reduced-motion: reduce)');
   const FALL = 30, HANG = 14; // the canvas reaches so far below a button, and the snow so far below its upper edge
   const SETTLE = 1.5, AGAIN = 2400;
   // Under her paws so much of its height is left. After FILL seconds new snow has filled a print.
-  const FLOOR = .3, FILL = 26;
+  const THIN = document.documentElement.dataset.style === 'light-snow', FLOOR = THIN ? .06 : .3, FILL = 26;
   function cap(button, n) {
     // soft: the fox walks here. Then there's room for what she throws up, it slides off in finer slices, and top and hang say for each px of its length how much of the snow
-    // is left, above the edge and hanging over it. high and low: how far it reached there.
+    // is left, above the edge and hanging over it. high and low: how far it reached there. edge: where the button begins, lower at its round corners.
     const canvas = Object.assign(document.createElement('canvas'), { className: 'cap' }), c = canvas.getContext('2d'), soft = button.matches('.to-top'), SIDE = soft ? 18 : 7, OVER = soft ? 32 : 13, SLICE = soft ? 1 : 2;
-    let top = [], hang = [], high = [], low = [], trodden = false, loose = 0, flew = true;
+    let top = [], hang = [], high = [], low = [], edge = [], trodden = false, loose = 0, flew = true;
     let w = 0, h = 0, sharp = 1, snow = null, lies = 0, comes = false, slices = [], flakes = [], last = 0, frame = 0, wait = 0, over = false, warm = false, seen = false;
     canvas.setAttribute('aria-hidden', 'true'); button.append(canvas);
     function measure() {
       const wide = button.offsetWidth, tall = button.offsetHeight, fine = Math.min(3, devicePixelRatio || 1); if (!wide || wide === w && tall === h && fine === sharp) return;
       w = wide; h = tall; sharp = fine;
-      Object.assign(canvas.style, { left: -SIDE + 'px', top: -OVER + 'px', width: w + 2 * SIDE + 'px', height: h + OVER + FALL + 'px' }); canvas.width = (w + 2 * SIDE) * sharp; canvas.height = (h + OVER + FALL) * sharp;
+      Object.assign(canvas.style, { left: -SIDE - button.clientLeft + 'px', top: -OVER - button.clientTop + 'px', width: w + 2 * SIDE + 'px', height: h + OVER + FALL + 'px' }); canvas.width = (w + 2 * SIDE) * sharp; canvas.height = (h + OVER + FALL) * sharp;
       // A small button carries less.
-      const size = clamp(h / 50, .6, 1); snow = sheet(w + 2 * SIDE, OVER + HANG, sharp, s => cover(s, { x0: SIDE, x1: SIDE + w, y: OVER, high: soft ? 1.1 : size, hang: size * .8, over: 1.5, turn: 10, at: n * 37 }, sharp));
+      const size = clamp(h / 50, .6, 1), corner = THIN ? parseFloat(getComputedStyle(button).borderTopLeftRadius) : 0; snow = sheet(w + 2 * SIDE, OVER + HANG, sharp, s => cover(s, { x0: SIDE, x1: SIDE + w, y: OVER, high: (soft ? 1.1 : size) * (THIN ? .62 : 1), hang: size * (THIN ? .3 : .8), over: THIN ? -corner * .2 : 1.5, turn: 10, at: soft && THIN ? 185 : n * 37, thin: THIN, corner }, sharp)); // 185: a place where some lies, also on the narrow button of a phone
       if (soft) {
-        const { data, width, height } = snow.getContext('2d').getImageData(0, 0, snow.width, snow.height), filled = (x, y) => data[(y * width + Math.floor((x + .5) * sharp)) * 4 + 3] > 200, edge = Math.round(OVER * sharp);
-        const reach = way => Array.from({ length: w + 2 * SIDE }, (_, x) => { let y = edge; while (y >= 0 && y < height && filled(x, y)) y += way; return Math.abs(y - edge) / sharp; }); [high, low] = [reach(-1), reach(1)]; level();
+        const { data, width, height } = snow.getContext('2d').getImageData(0, 0, snow.width, snow.height), filled = (x, y) => data[(y * width + Math.floor((x + .5) * sharp)) * 4 + 3] > 200; edge = Array.from({ length: w + 2 * SIDE }, (_, x) => OVER + bend(x + .5, SIDE, SIDE + w, corner));
+        const reach = way => Array.from({ length: w + 2 * SIDE }, (_, x) => { const from = Math.round(edge[x] * sharp); let y = [0, 1, 2].map(i => from + way * i).find(y => filled(x, y)); /* A point that is only partly covered isn't the end of it. */ if (y === undefined) return 0; while (y >= 0 && y < height && filled(x, y)) y += way; return Math.abs(y - from) / sharp; }); [high, low] = [reach(-1), reach(1)]; level();
       }
       draw();
     }
@@ -37,9 +37,9 @@ const CFCaps = new Map();
     };
     // The snow she has walked in: its outline as it is now, filled with the snow that lay there. The trench is in the shade.
     function worn(deep) {
-      const from = high.findIndex(up => up > .5), to = high.findLastIndex(up => up > .5), above = x => OVER - high[x] * top[x] * deep, shape = new Path2D(), floor = new Path2D(); shape.moveTo(from, OVER);
-      for (let x = from; x <= to; x++) { shape.lineTo(x + .5, above(x)); if (top[x] < .8) floor[top[x - 1] < .8 ? 'lineTo' : 'moveTo'](x + .5, above(x) + .5); } shape.lineTo(to + 1, OVER);
-      for (let x = to; x >= from; x--) shape.lineTo(x + .5, OVER + Math.max(.8, low[x] * hang[x] * deep)); shape.closePath();
+      const from = high.findIndex(up => up > .5), to = high.findLastIndex(up => up > .5), above = x => edge[x] - high[x] * top[x] * deep, shape = new Path2D(), floor = new Path2D(); shape.moveTo(from, edge[from] + .8);
+      for (let x = from; x <= to; x++) { shape.lineTo(x + .5, above(x)); if (top[x] < .8) floor[top[x - 1] < .8 ? 'lineTo' : 'moveTo'](x + .5, above(x) + .5); } shape.lineTo(to + 1, edge[to] + .8);
+      for (let x = to; x >= from; x--) shape.lineTo(x + .5, edge[x] + Math.max(.8, low[x] * hang[x] * deep)); shape.closePath();
       c.save(); c.shadowColor = 'rgb(14 48 120/.6)'; c.shadowBlur = 5 * sharp; c.shadowOffsetY = 2 * sharp; c.fillStyle = '#f1f7ff'; c.fill(shape); c.restore();
       c.save(); c.clip(shape); c.drawImage(snow, 0, 0, w + 2 * SIDE, OVER + HANG); c.strokeStyle = 'rgb(96 138 204/.6)'; c.lineWidth = 1.8; c.stroke(floor); c.restore();
     }
@@ -85,8 +85,10 @@ const CFCaps = new Map();
     }
     // She stands at touches (pup.js), and moves with speed. The snow there goes down, some of it to both sides, and some of it flies. Returns how
     // high she stands on it. hangs: she holds on to the edge, and the snow under her paws comes down.
-    function press(touches, dt, speed, hangs) {
+    function press(touches, dt, speed, hangs, how) {
       if (!lies || !touches.length) { flew = true; return 0; }
+      // Her tail sweeps some of it away.
+      if (how?.wag > .9 && Math.random() < dt * 14) fly({ x: SIDE + touches[0][0] - how.dir * (17 + Math.random() * 5), y: OVER - 2, vx: -how.dir * (20 + Math.random() * 34), vy: -22 - Math.random() * 30, g: 270, end: 999, t: .6 });
       const lands = flew, before = loose; let stands = 0; flew = false;
       for (const [at, half] of touches) {
         const mid = SIDE + at; let gone = 0;
@@ -100,7 +102,7 @@ const CFCaps = new Map();
         for (loose += gone * (lands ? .34 : .16) + Math.abs(speed) * dt * .16; loose > 1; loose--) { const to = Math.random() < .5 ? -1 : 1; fly({ x: mid + to * half, y: OVER - 3 - Math.random() * 2, vx: to * (6 + Math.random() * (lands ? 46 : 20)) - speed * .45, vy: -24 - Math.random() * (lands ? 62 : 34), g: 270, end: 999, t: .55 }); }
         const x = clamp(Math.round(mid), 0, high.length - 1); stands += high[x] * top[x]; if (gone) trodden = true;
       }
-      if (!frame && (trodden || loose !== before)) { last = performance.now(); go(); }
+      if (!frame && (trodden || flakes.length || loose !== before)) { last = performance.now(); go(); }
       return stands / touches.length * ease(lies);
     }
     if (soft) CFCaps.set(button, press);
