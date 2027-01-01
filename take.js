@@ -9,8 +9,8 @@
   const mix = (a, b, t) => a + (b - a) * t;
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), root = document.documentElement;
   const asked = new URLSearchParams(location.search), held = asked.get('style') === 'simplify' ? '' : /^\d*$/.test(asked.get('simple') ?? 'no') ? asked.get('simple') : null;
-  const { style, line: ground } = window.CFEvents?.look(location.search) || { style: 'ice', line: 'ice' };
-  Object.assign(root.dataset, { style, line: ground });
+  const { style, line: ground, over = '' } = window.CFEvents?.look(location.search) || { style: 'ice', line: 'ice' };
+  Object.assign(root.dataset, { style, line: ground, over });
   if (!/plain|fox|snow/.test(ground) || asked.get('cursor') === 'chase') root.dataset.chase = 'yes';
   root.classList.toggle('pale', ground !== 'ice');
   const touring = () => root.classList.contains('moves');

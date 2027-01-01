@@ -16,9 +16,10 @@
 .pup.deep svg{clip-path:inset(-50% -50% calc(60*var(--u)) -50%)}
 
 .snowed :is(.rimed,.onward,.pause){overflow:visible}
-.snowed .rimed::after{inset:0;border-radius:inherit}
 .snowed .rimed canvas{border-radius:inherit}
 .snowed .cap{position:absolute;inset:auto;z-index:1;border-radius:0;pointer-events:none}
+.damp :is(.store,.go,.to-top,.onward,.pause,[role=tab]){isolation:isolate}
+.damp .cap{z-index:-1}
 
 .tread .track{display:none}
 @keyframes snowfall{0%{opacity:0;translate:0 -7px}}
@@ -43,6 +44,7 @@
 .bed{position:absolute;z-index:-1;pointer-events:none}
 .ice.bare>div:nth-child(n){background:none;clip-path:none}
 .pup .flip{position:absolute;left:calc(-400*var(--u));top:0;width:calc(800*var(--u));height:var(--low,13px);overflow:hidden;opacity:.4;pointer-events:none;mask:linear-gradient(#000 20%,transparent)}
+[data-over=snow] .pup .flip svg{opacity:.2}
 .pup .flip svg{left:0;top:calc(-460*var(--u));transform:scaleY(-.7);transform-origin:50% calc(460*var(--u));filter:none}
 .bare .pup{animation:snowfall .3s ease-out}
 @media (prefers-reduced-motion:reduce){.pup.asleep .curl{animation:none}}

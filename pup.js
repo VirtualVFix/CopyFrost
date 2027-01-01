@@ -88,13 +88,14 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
       caught: [['splat', .55], ['stand', .5, { shake: 1 }], ['watch', .5, { prick: 1 }], ['sit', 2.6, { face: 1, wag: 2 }]],
     });
   }
+  Object.assign(ACTS, CFPup.more?.(POSES));
   const now = Object.fromEntries(joints.map(j => [j.id, STAND[j.id] || 0])), GAIT = { trot: [30, 26], run: [44, 46], skate: [52, 38] };
   let x = 0, goal = 0, dir = 1, turned = 1, up = 0, phase = 0, speed = 0, leap = null, act = null, face = 0, asleep = false, drowsy = 0, rested = 0, wink = 2, shown = false;
   let playing = false, frame = 0, last = 0, clock = 0, size = 1, wide = 1, mouse = null, moved = 0, wag = 0;
   let home = 0, astray = false, game = null, tired = 0, sunk = 0, found = false, tongue = 0, trod = 0, reach = -30, spot = null, held = false, hurry = false;
   let ground = 0, zone = null;
   let spent = 0, weary = 0, away = false;
-  let grasp = 0, rolled = 1, snowy = false;
+  let grasp = 0, rolled = 1, snowy = false, stood = new Map(), flew = 0, was = 0;
   let mode = '', since = 0, grip = 0, mark = 0, other = false, slips = false, whirl = 0, round = 0, after = null, rim = null, bored = 0;
   const slides = () => ice && !!(speed || mode), rims = () => rim || [-10, wide + 7];
 
@@ -132,8 +133,8 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
   }
   function touches() {
     if (up > .6 || leap && leap.t > .15) return [];
-    const paws = grasp > .5 ? PAWS.slice(0, 2) : PAWS, low = sole(paws); if (asleep || rolled < .5 || grasp < .5 && low < 56 * Math.cos(now.root * Math.PI / 180) + 4) return [[x, 130 * size]];
-    return paws.filter(id => spots[id][1] > low - 24).map(id => [x + turned * spots[id][0] * size, 28 * size]);
+    const paws = grasp > .5 ? PAWS.slice(0, 2) : PAWS, low = sole(paws); if (asleep || rolled < .5 || grasp < .5 && low < 56 * Math.cos(now.root * Math.PI / 180) + 4) return [[x, 130 * size, 'all']];
+    return paws.filter(id => spots[id][1] > low - 24).map(id => [x + turned * spots[id][0] * size, 28 * size, id]);
   }
   const puff = () => snowy || flakes.forEach((flake, i) => {
     const to = (i - 2) * 6;
@@ -278,7 +279,8 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
       if (act.t >= seconds) { if (hop) ice ? trail.land(x) : puff(); act.t = 0; if (++act.i >= act.list.length) { const { then } = act; dir = act.dir; act = null; then?.(); } }
     } else {
       speed = 0; rested += dt;
-      if (ice && !weary && (bored += dt) > 4 && (playing ? !close : drowsy > 2 && drowsy < 4)) { bored = -6 * Math.random(); start(['mirror', 'loose', 'lick'][Math.floor(Math.random() * 3)]); }
+      const wish = !weary && trail?.wants?.(rested), idle = [...trail?.likes?.(x) || [], 'mirror', 'loose', 'lick'];
+      if (wish) start(wish); else if (ice && !weary && (bored += dt) > 4 && (playing ? !close : drowsy > 2 && drowsy < 4)) { bored = -6 * Math.random(); start(idle[Math.floor(Math.random() * idle.length)]); }
       if (playing && !found) { pose = rested > 2.6 ? POSES.gaze : POSES.watch; if (close) look = 1; }
       else {
         if (!weary && (close || clock - moved < .3)) drowsy = Math.min(drowsy, 1.5);
@@ -303,7 +305,8 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
     face += ((look && dir * turned > 0 ? 1 : 0) - face) * (hold ? 1 - Math.exp(-dt * 26) : k2); turned = round || turned + (dir - turned) * (1 - Math.exp(-dt * (slides() ? 13 : 20))); round = 0;
     grasp += ((hold ? 1 : 0) - grasp) * (1 - Math.exp(-dt * 16)); rolled += ((roll ? -1 : 1) - rolled) * k2;
     wink = wink < 0 ? 2.5 + (clock * 7919 % 3) : wink - dt;
-    draw(shut || (wink < .13 && wink > 0), close, asleep); snowy = !!feel?.(touches(), dt);
+    draw(shut || (wink < .13 && wink > 0), close, asleep);
+    const at = touches(); flew = at.length ? Math.max(0, flew - dt * 1.4) : Math.min(.2, flew + dt); snowy = !!(feel || trail?.feel)?.(at, dt, { fresh: at.filter(([, , id]) => !stood.has(id)), slides: at.map(([x, , id]) => [x, x - stood.get(id)]).filter(([, by]) => Math.abs(by) > 45 * dt && Math.abs(by) < 30), speed: dt ? (x - was) / dt : 0, shake, tongue, wag, dir, lands: flew > .08 }); stood = new Map(at.map(([x, , id]) => [id, x])); was = x;
     if (!asleep && shown && !held) frame ||= requestAnimationFrame(step); else halt();
   }
   const given = new Map();
