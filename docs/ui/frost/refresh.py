@@ -590,7 +590,7 @@ def summary(index):
 
 
 def gallery():
-    """Bring the counts and dates of the four gallery blocks up to date."""
+    """Bring the counts and dates of the gallery blocks up to date."""
     text = (UI / "compare.html").read_text(encoding="utf-8")
     index = json.JSONDecoder().raw_decode(text.split('<script id="index" type="application/json">')[1])[0]
     english = [e for e in index["entries"] if not e["language"]]

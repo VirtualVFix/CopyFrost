@@ -26,6 +26,7 @@ When two documents disagree, the code wins for what the app does today, and the 
 | Document | Answers |
 |---|---|
 | [ui/README.md](ui/README.md) | What the design studio and the gallery show, how to open them, and pictures of the main screens |
+| [ui/gallery-guide.md](ui/gallery-guide.md) | How the gallery is built, and what to add to it when a design, a style or a kind of ice changes |
 | [ui/studio/updates.md](ui/studio/updates.md) | What changed in the design, and why |
 | [specs](specs) | What each part has to do, its limits, and the code and tests behind it |
 | [engineering/spec-maintenance.md](engineering/spec-maintenance.md) | How to change the studio and the specifications together |

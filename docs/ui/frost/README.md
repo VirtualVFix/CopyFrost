@@ -14,7 +14,7 @@ The [original HTML](accepted/copyfrost.html.txt), [stylesheet](accepted/brand-pr
 | `symbols.js` and `symbols.css` | Side-profile Fox, Paws and Clipboard, both preview sizes and the eleven-action motion sheets |
 | `examples.json` | Stable links for the 28 additional CopyFrost examples |
 | `compare.*` and `design-compare.*` | Page templates, CSS and controllers. Each board loads only the local packs listed in its index. |
-| `test_gallery.py` | Checks the four gallery blocks, their dates and links, and the way back from every page |
+| `test_gallery.py` | Checks the gallery blocks, their dates and links, the way back from every page, and that the page about the website shows every style, act of the fox and kind of ice |
 | `repack.py` and `verify.py` | Reconstruct the display files from the original screenshots and check the coverage |
 
 ## Refresh design vs native
@@ -49,7 +49,7 @@ python3 -B docs/ui/frost/refresh.py studio
 
 ## The gallery page
 
-[gallery.html](../gallery.html) is written by hand. It has four blocks: the design studio with the specification, the design vs. native comparison, the CopyFrost artwork and icons, and the initial design. Each block has a date, a short description and a picture from `docs/ui/assets/gallery/`. `refresh.py gallery` fills in the comparison counts and the dates of the blocks from the comparison page and from git. The first CopyFrost screens and the Swift design of 20 December are in [initial-design.html](../initial-design.html), and their old gallery addresses still open there. A new page needs a link back to the gallery. Run `python3 -B docs/ui/frost/test_gallery.py` after a change.
+[gallery.html](../gallery.html) is written by hand, and [Changing the design gallery](../gallery-guide.md) has the form of its blocks and pages. `refresh.py gallery` fills in the comparison counts and the dates of the blocks from the comparison page and from git. The first CopyFrost screens and the Swift design of 20 December are in [initial-design.html](../initial-design.html), and their old gallery addresses still open there. Run `python3 -B docs/ui/frost/test_gallery.py` after a change.
 
 `compare.html` no longer holds the index that `build-copyfrost.py` reads to put thumbnails into `activities.html`. Rebuild that file with `--capture-source`. The studio doesn't read it: its source is `docs/ui/studio/base.html`. The `--check` commands and `verify-comparison.py` below describe the archived comparison. They need both `activities` pages in `docs/ui`, which git doesn't hold.
 

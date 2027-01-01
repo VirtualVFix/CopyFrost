@@ -221,7 +221,7 @@ The brief numbers what has to be true and marks each point. A **rule** is someth
 2. **Red.** The site manager starts the test writer, who returns tests that fail for the right reason.
 3. **Green.** The curator gets these tests with the brief, writes the text, then the page, then looks at its own pictures and fixes them.
 4. **Simplify.** The whole diff is read once more, and what isn't needed goes.
-5. **Match.** The slides, the still pictures, the first look without scripts, the guides and `scripts/branch-files.json` say the same as the page.
+5. **Match.** The slides, the still pictures, the first look without scripts, the guides and `scripts/branch-files.json` say the same as the page. So does the [design gallery](../ui/gallery-guide.md), when the fox, the ice, the buttons or a style changed.
 6. **Commit and check.** `check.cjs full` runs on the commit. Its last line goes into the handoff.
 7. **Review.** One pass. The reviewer looks as a visitor first, then compares the facts, then reads the diff. A HOLD comes back with a test that shows the fault, or a picture when it's a look, is fixed in a new commit, and only that part is looked at once more.
 8. **Show.** The owner gets one address, the drafts page, with links to the places that changed. Only the owner accepts a look, so a change with a look in it waits here for their yes. A change that has only rules goes on.
