@@ -614,9 +614,10 @@ async function run(browser, size, what) {
       await page.emulateMedia({ reducedMotion: 'no-preference' });
     }
     if (what === 'clock') {
+      // The pictures are counted here, because on a busy Mac two of them can come with the same time. This one asked first, so it's first in each.
       await page.addInitScript(() => {
-        const ask = window.requestAnimationFrame.bind(window), last = new WeakMap(); window.twice = {};
-        window.requestAnimationFrame = call => { const where = new Error().stack.match(/[\w-]+\.js/g)?.[0]; return ask(time => { if (last.get(call) === time) twice[`${where} ${call.name}`] = (twice[`${where} ${call.name}`] || 0) + 1; last.set(call, time); call(time); }); };
+        const ask = window.requestAnimationFrame.bind(window), last = new WeakMap(); let picture = 0; window.twice = {}; (function next() { picture++; ask(next); })();
+        window.requestAnimationFrame = call => { const where = new Error().stack.match(/[\w-]+\.js/g)?.[0]; return ask(time => { if (last.get(call) === picture) twice[`${where} ${call.name}`] = (twice[`${where} ${call.name}`] || 0) + 1; last.set(call, picture); call(time); }); };
       });
       await open('?style=snow'); if (!await comes('loaded')) bad('it never is loaded');
       const go = to => page.evaluate(to => document.querySelector(to).scrollIntoView({ block: 'center', behavior: 'instant' }), to), move = async (many, ms) => { for (let i = 0; i < many; i++) { await page.mouse.move(width * (.2 + i % 6 * .1), height * (.4 + i % 4 * .1)); await wait(ms); } };
