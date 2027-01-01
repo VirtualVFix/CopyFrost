@@ -776,10 +776,10 @@ async function run(browser, size, what) {
         const read = (c, x, y, w, h) => { const { data } = c.getImageData(x * SHARP, y * SHARP, w * SHARP, h * SHARP), lights = []; for (let i = 0; i < data.length; i += 4) lights.push(.2126 * part(data[i]) + .7152 * part(data[i + 1]) + .0722 * part(data[i + 2])); return lights.sort((a, b) => a - b); };
         // How blue it is: 0 is gray. Young ice is thin, and the night makes it gray. Pale ice doesn't get lighter or darker with its age, only bluer.
         const tint = (c, x, y, w, h) => { const { data } = c.getImageData(x * SHARP, y * SHARP, w * SHARP, h * SHARP), sum = [0, 0]; for (let i = 0; i < data.length; i += 4) { sum[0] += data[i]; sum[1] += data[i + 2]; } return 1 - sum[0] / sum[1]; };
-        // Draws a block and says how much of it is cracked: the length of all cracks times how clear they are, for 100 px. Its blue tells a crack from the rest.
+        // Draws a block and says how much of it is cracked: the length of all cracks times how clear they are, for 100 px. A crack is a blue line and a white one.
         const draw = (c, block) => {
           let cracked = 0, last = null, long = 0; const { stroke, moveTo, lineTo, beginPath } = c;
-          Object.assign(c, { beginPath() { long = 0; beginPath.call(c); }, moveTo(x, y) { last = [x, y]; moveTo.call(c, x, y); }, lineTo(x, y) { long += Math.hypot(x - last[0], y - last[1]); last = [x, y]; lineTo.call(c, x, y); }, stroke() { if (c.strokeStyle === '#1852a4') cracked += long * c.globalAlpha; stroke.call(c); } });
+          Object.assign(c, { beginPath() { long = 0; beginPath.call(c); }, moveTo(x, y) { last = [x, y]; moveTo.call(c, x, y); }, lineTo(x, y) { long += Math.hypot(x - last[0], y - last[1]); last = [x, y]; lineTo.call(c, x, y); }, stroke() { if (/^#(1852a4|ffffff)$/.test(c.strokeStyle)) cracked += long * c.globalAlpha; stroke.call(c); } });
           Object.assign(block, CFLooks.draw(c, block)); return cracked / (block.x1 - block.x0) * 100;
         };
         const at = (lights, much) => lights[Math.floor((lights.length - 1) * much)], lamp = CFIce.lamps(1, SHARP), Y = 30;
@@ -818,8 +818,8 @@ async function run(browser, size, what) {
         return all;
       });
       const wide = await page.evaluate(() => ['.way', '.stairs'].map(place => parseFloat(getComputedStyle(document.querySelector(`${place} .pup svg`)).width))); if (!wide[0] || wide[0] !== wide[1]) bad(`the fox is ${wide[0]} px wide on the line and ${wide[1]} px on the rows`);
-      // How old a block looks is for the usual ice. The others have to be read and to show her steps.
-      const held = style === 'ice' ? found : found.filter(one => one.what === 'the words' || one.what === 'a step');
+      // How old a block looks is for the usual ice. The others have to be read and to show her steps. Wet ice has melted in all rows, but each keeps the color of its age.
+      const held = style === 'ice' ? found : found.filter(({ what }) => what === 'the words' || what === 'a step' || style === 'wet' && what.startsWith('how blue'));
       if (process.env.SAY) {
         for (const what of new Set(held.map(one => one.what))) { const [worst] = held.filter(one => one.what === what).sort((a, b) => a.most ? b.is - a.is : a.is - b.is); console.log(`${style}: ${what} ${(+worst.is).toFixed(2)} ${worst.most ? '%' : worst.least < 1 ? '' : 'to 1'} on ${worst.name}`); }
         for (const one of held) if (one.more) console.log(`the cracks on ${one.name}: ${one.more}`);
@@ -827,16 +827,17 @@ async function run(browser, size, what) {
       for (const { name, what, most, is } of held) if (most && !(is <= most)) bad(`${style}: ${what} on ${name} cover ${is} % of it, and ${most} % is the most`);
       for (const { name, what, least, is } of held) if (least && !(is >= least)) bad(`${style}: ${what} on ${name} is only ${(+is).toFixed(2)} to 1, and needs ${least}`);
       // And on the page itself: the words of its buttons as they are seen, with the frost and with what the style puts on them or runs behind them,
-      // and in the new styles the words of its rows. With reduced motion all of it stands still. The water is tried with three chances.
+      // and the words of its rows. With reduced motion all of it stands still. The water is tried with three chances.
       await page.emulateMedia({ reducedMotion: 'reduce' });
       for (const seed of style === 'wet' ? [0, 1, 2] : [0]) {
         await page.goto('about:blank'); await page.goto(`${address}?${style === 'ice' ? 'date=07-01' : `style=${style}`}&seed=${seed}`); if (!await comes('loaded')) bad(`${style}: it never is loaded`);
         const go = (to, block = 'center') => page.evaluate(([to, block]) => document.querySelector(to).scrollIntoView({ block, behavior: 'instant' }), [to, block]);
         await page.addStyleTag({ content: '.hush,.hush *{color:transparent!important;text-shadow:none!important;transition:none!important}.ice .pup{visibility:hidden!important}' });
-        if (!seed && style !== 'ice') {
-          await go('.ice'); await wait(1500); const found = await rows(page), [worst] = found.sort((a, b) => a.mostly - b.mostly);
-          if (process.env.SAY) console.log(name, `${style}: the words on the rows of the page ${worst.mostly.toFixed(2)} to 1 on "${worst.words}", at the weakest point ${Math.min(...found.map(one => one.contrast)).toFixed(2)}`);
-          for (const { words, mostly } of found) if (!(mostly >= 4.5)) bad(`${style}: "${words}" on the rows of the page is only ${mostly.toFixed(2)} to 1, and needs 4.5`);
+        if (!seed) {
+          // Single flakes and drops lie on the ice of the new styles. On the usual ice each point counts.
+          await go('.ice'); await wait(1500); const by = style === 'ice' ? 'contrast' : 'mostly', found = await rows(page), [worst] = found.sort((a, b) => a[by] - b[by]);
+          if (process.env.SAY) console.log(name, `${style}: the words on the rows of the page ${worst[by].toFixed(2)} to 1 on "${worst.words}", at the weakest point ${Math.min(...found.map(one => one.contrast)).toFixed(2)}`);
+          for (const one of found) if (!(one[by] >= 4.5)) bad(`${style}: "${one.words}" on the rows of the page is only ${one[by].toFixed(2)} to 1, and needs 4.5`);
         }
         const found = []; for (const [spot, block] of [['#top', 'start'], ['.show [role=tab]'], ['footer']]) { await go(spot, block); await wait(1200); found.push(...await buttons(page)); }
         if (process.env.SAY) console.log(name, `${style}, chance ${seed}: words on buttons: ${found.filter(one => one.contrast < 4.5).map(one => `${one.words} ${one.contrast.toFixed(2)}`).join(', ') || 'all 4.5 or more'}, the weakest ${Math.min(...found.map(one => one.contrast)).toFixed(2)} of ${found.length}`);

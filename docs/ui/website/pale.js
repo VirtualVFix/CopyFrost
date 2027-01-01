@@ -36,18 +36,18 @@ const CFLooks = (() => {
   };
 
   // A crack in pale ice is a blue line with a white one beside it, where the light catches its edge.
-  const both = (c, points, a, wide, much) => { line(c, points, shade(a * (1.1 - much * .55)), wide * .9); line(c, points.map(([x, y]) => [x - wide * .85, y - .2]), light(a * (.35 + much * .65)), wide); };
-  function crack(c, r, x, at, angle, long, n, wide, a, splits = .5) {
+  const both = (c, points, a, wide, much, blue) => { line(c, points, shade(blue * (1.1 - much * .55)), wide * .9); line(c, points.map(([x, y]) => [x - wide * .85, y - .2]), light(a * (.35 + much * .65)), wide); };
+  function crack(c, r, x, at, angle, long, n, wide, a, splits = .5, blue = a) {
     const points = [[x, at]];
-    for (let k = 1; k <= 4; k++) { angle += (r(n + k * .37) - .5) * .75; x += Math.cos(angle) * long / 4; at += Math.sin(angle) * long / 4; points.push([x, at]); if (wide > .4 && r(n + k * .71) > splits) crack(c, r, x, at, angle + (r(n + k) > .5 ? .75 : -.75), long * .45, n + k * 3.3, wide * .5, a * .8); }
-    both(c, points, a, wide, KIND.crack); return points;
+    for (let k = 1; k <= 4; k++) { angle += (r(n + k * .37) - .5) * .75; x += Math.cos(angle) * long / 4; at += Math.sin(angle) * long / 4; points.push([x, at]); if (wide > .4 && r(n + k * .71) > splits) crack(c, r, x, at, angle + (r(n + k) > .5 ? .75 : -.75), long * .45, n + k * 3.3, wide * .5, a * .8, .5, blue * .8); }
+    both(c, points, a, wide, KIND.crack, blue); return points;
   }
   // The warmer the ice, the more it has broken. After a hundred years most cracks have healed.
   const cracks = (c, { r, x0, e, edge, low, up, lip, free, big }, melted, old) => {
     const warm = melted ** .7, a = .62 + warm * .3 - old * .2, apart = (big ? 1 : .8) * (1 - warm * .62 + old * 1.9);
     for (let x = x0 + (16 + r(61) * 22) * Math.min(1, apart), i = 0; x < e - 9; x += (30 + r(++i + 62) * 62) * apart) {
-      const long = (low - edge) * (.75 + r(i + 63) * 1.5), way = 1.57 + (r(i + 64) > .5 ? 1 : -1) * (.12 + clamp(long / (low - edge) - 1) * .75), much = a * (free(x, 12) && free(x + Math.cos(way) * long, 12) ? 1 : .2 + warm ** 3 * .42);
-      const points = crack(c, r, x, lip(x), way, long, i * 7.7 + 65, .55 + a * .5, much, .5 - warm * .34), [tx, ty] = points.at(-1), to = (r(i + 66) - .5) * 46, g = c.createLinearGradient(x, 0, x + to, 0);
+      const long = (low - edge) * (.75 + r(i + 63) * 1.5), way = 1.57 + (r(i + 64) > .5 ? 1 : -1) * (.12 + clamp(long / (low - edge) - 1) * .75), open = free(x, 12) && free(x + Math.cos(way) * long, 12), much = a * (open ? 1 : .2 + warm ** 3 * .6), blue = a * (open ? 1 : .2 + warm * .16);
+      const points = crack(c, r, x, lip(x), way, long, i * 7.7 + 65, .55 + a * .5, much, .5 - warm * .34, blue), [tx, ty] = points.at(-1), to = (r(i + 66) - .5) * 46, g = c.createLinearGradient(x, 0, x + to, 0);
       g.addColorStop(0, light(much * .5)); g.addColorStop(.35, light(much * .2)); g.addColorStop(1, light(0)); path(c, points); c.quadraticCurveTo(tx + to * .9, ty - 2, x + to, lip(x) + 1); c.closePath(); c.fillStyle = g; c.fill();
       const w = (r(i + 69) - .5) * 26, y0 = lip(x), y1 = up(x + w), high = y1 - y0; line(c, [[x, y0], [x + w * .3, y0 + high * .4], [x + w * .5 + 3, y0 + high * .55], [x + w, y1]], shade(.2 + warm * .16), .6);
     }

@@ -33,21 +33,22 @@ const CFLooks = (() => {
     return points;
   };
 
-  // A crack in pale ice is a blue line with a white one beside it, where the light catches its edge.
-  const both = (c, points, a, wide) => { c.globalAlpha = a * .6; line(c, points, '#1852a4', wide * .9); c.globalAlpha = a * .93; line(c, points.map(([x, y]) => [x - wide * .85, y - .2]), '#fff', wide); c.globalAlpha = 1; };
-  function crack(c, r, x, at, angle, long, n, wide, a, splits = .5) {
+  // A crack in pale ice is a blue line with a white one beside it, where the light catches its edge. a: how clear it is, blue: the same, for its
+  // blue line alone.
+  const both = (c, points, a, wide, blue) => { c.globalAlpha = blue * .6; line(c, points, '#1852a4', wide * .9); c.globalAlpha = a * .93; line(c, points.map(([x, y]) => [x - wide * .85, y - .2]), '#fff', wide); c.globalAlpha = 1; };
+  function crack(c, r, x, at, angle, long, n, wide, a, splits = .5, blue = a) {
     const points = [[x, at]];
-    for (let k = 1; k <= 4; k++) { angle += (r(n + k * .37) - .5) * .75; x += Math.cos(angle) * long / 4; at += Math.sin(angle) * long / 4; points.push([x, at]); if (wide > .4 && r(n + k * .71) > splits) crack(c, r, x, at, angle + (r(n + k) > .5 ? .75 : -.75), long * .45, n + k * 3.3, wide * .5, a * .8); }
-    both(c, points, a, wide); return points;
+    for (let k = 1; k <= 4; k++) { angle += (r(n + k * .37) - .5) * .75; x += Math.cos(angle) * long / 4; at += Math.sin(angle) * long / 4; points.push([x, at]); if (wide > .4 && r(n + k * .71) > splits) crack(c, r, x, at, angle + (r(n + k) > .5 ? .75 : -.75), long * .45, n + k * 3.3, wide * .5, a * .8, .5, blue * .8); }
+    both(c, points, a, wide, blue); return points;
   }
   // Warm ice breaks: what has nearly melted is full of cracks, and they split again and again. After a hundred years most of them have healed.
   const cracks = (c, { r, x0, e, edge, low, up, lip, free, big }, melted, old) => {
     const warm = melted ** .7, a = .62 + warm * .3 - old * .2, apart = (big ? 1 : .8) * (1 - warm * .62 + old * 1.9);
     for (let x = x0 + (16 + r(61) * 22) * Math.min(1, apart), i = 0; x < e - 9; x += (30 + r(++i + 62) * 62) * apart) {
       // Most of them lean, and a long one crosses the row from its lip to its foot. It's a plane inside the ice, so one side of it mirrors the light.
-      // Behind words they're faint. In the youngest ice they stay clear there, because its words cover nearly all of it.
-      const long = (low - edge) * (.75 + r(i + 63) * 1.5), way = 1.57 + (r(i + 64) > .5 ? 1 : -1) * (.12 + clamp(long / (low - edge) - 1) * .75), much = a * (free(x, 12) && free(x + Math.cos(way) * long, 12) ? 1 : .2 + warm ** 3 * .42);
-      const points = crack(c, r, x, lip(x), way, long, i * 7.7 + 65, .55 + a * .5, much, .5 - warm * .34), [tx, ty] = points.at(-1), to = (r(i + 66) - .5) * 46, g = c.createLinearGradient(x, 0, x + to, 0);
+      // Behind words they're faint. Words cover nearly all of the youngest ice, so its cracks stay clear there, but only in white: a blue line makes dark words hard to read.
+      const long = (low - edge) * (.75 + r(i + 63) * 1.5), way = 1.57 + (r(i + 64) > .5 ? 1 : -1) * (.12 + clamp(long / (low - edge) - 1) * .75), open = free(x, 12) && free(x + Math.cos(way) * long, 12), much = a * (open ? 1 : .2 + warm ** 3 * .6), blue = a * (open ? 1 : .2 + warm * .16);
+      const points = crack(c, r, x, lip(x), way, long, i * 7.7 + 65, .55 + a * .5, much, .5 - warm * .34, blue), [tx, ty] = points.at(-1), to = (r(i + 66) - .5) * 46, g = c.createLinearGradient(x, 0, x + to, 0);
       g.addColorStop(0, light(much * .5)); g.addColorStop(.35, light(much * .2)); g.addColorStop(1, light(0)); path(c, points); c.quadraticCurveTo(tx + to * .9, ty - 2, x + to, lip(x) + 1); c.closePath(); c.fillStyle = g; c.fill();
       // Where she walks they're thin, so they don't look like steps.
       const w = (r(i + 69) - .5) * 26, y0 = lip(x), y1 = up(x + w), high = y1 - y0; line(c, [[x, y0], [x + w * .3, y0 + high * .4], [x + w * .5 + 3, y0 + high * .55], [x + w, y1]], shade(.2 + warm * .16), .6);

@@ -15,12 +15,13 @@ The gallery is [gallery.html](gallery.html), opened from the disk. It's the one 
 | A screen of the app | The modules of the studio, its record, [updates.md](studio/updates.md), and then `snapshot.js`, which `python3 -B docs/ui/studio/build.py` makes again. The studio page shows nothing new without it. The steps are in [spec maintenance](../engineering/spec-maintenance.md). |
 | An act of the small fox | Its button in `ACTS` in `website/gallery.js`, in the group where somebody would look for it |
 | A style of the webpage | A card in **The line of the tour**, one in **The rows**, one in **The buttons**, and a button with `data-style` in **What the fox does** and in **All kinds of ice** |
-| The ice of the webpage | The former ice becomes an old kind, and the new one is **On the page now** |
+| The ice of the webpage, for another kind | The former ice becomes an old kind, and the new one is **On the page now** |
+| The shape, the cracks or the drops of the ice | The same change in `website/pale.js`, which draws the other pale kinds, and their cards |
 | A button that freezes | The button in `buttons()` in `website/stage.js` |
 | The time rows | The same line in `ROWS` in `website/stage.js` |
 | Something new, such as a third kind of picture | Ask if it gets a block. The webpage has one block and no second one. |
 
-The stages run the scripts of `website/page/` itself. So how something moves or looks is right without any work, and only names, texts, cards and pictures need you.
+The stages run the scripts of `website/page/` itself. So how something on the page moves or looks is right without any work, and only names, texts, cards and pictures need you. The kinds of ice that aren't on the page have drawings of their own, in `website/pale.js` and `website/old/`.
 
 ## A block of the gallery
 All blocks have the same form, and the order is fixed: studio, comparison, artwork, initial design, webpage. Copy this one. `test_gallery.py` compares the tags of each block with the first one.
@@ -44,7 +45,7 @@ All blocks have the same form, and the order is fixed: studio, comparison, artwo
 - **Date:** the day of the last change, written as `1 Jan 2027`. `data-paths` names the files it comes from, and `refresh.py gallery` reads the day of their last commit. So commit the change first, then run the script and commit the date.
 - **Dates of another kind:** two blocks have no `data-paths`, and that's on purpose. The comparison has `id="compare-date"`, and the script takes that day from `compare.html`. The initial design has two fixed days, because a small fix in an old page doesn't make it new.
 - **Description:** plain words, no praise, no count that gets old. The count of the comparison is filled in by the same script.
-- **Links:** three to six, each with one or two words. They lead to a part of the page.
+- **Links:** three to six, each with one to three words. They lead to a part of the page.
 
 ## A page behind a block
 - It begins with **Back to the gallery**, then its title and one or two sentences.
@@ -87,7 +88,7 @@ When the owner chooses one for the webpage:
 ## Make the pictures
 | Command | Makes |
 |---|---|
-| `node docs/ui/website/pictures.cjs ice now-ice` | The card of this kind of ice. Without a name it makes all of them. |
+| `node docs/ui/website/pictures.cjs ice now-ice` | The card of this kind of ice. A new kind needs its name here. Without a name it makes all cards that are there already. |
 | `node docs/ui/website/pictures.cjs block` | The picture of the webpage's block. Look at it, because the fox is somewhere else each time. |
 | `python3 -B docs/ui/website/art.py` | The ferns of the frost as text, after a change of their picture |
 | `python3 -B docs/ui/frost/refresh.py gallery` | The dates of all blocks, and the counts of the comparison. It needs `compare.html`. |
