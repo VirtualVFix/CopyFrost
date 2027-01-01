@@ -3,7 +3,7 @@
 // words, the first picture, the opening and the tour are there, and how often a picture came late.
 //   node tools/slow.cjs [SIZES] [LINES] [OUT]      node tools/slow.cjs 390x664t slow3g out/slow
 // LINES: slow3g (400 kbit/s, 400 ms), mid (750 kbit/s, 200 ms), fast3g (1.6 Mbit/s, 150 ms), lte (9 Mbit/s, 60 ms), full. OUT gets a picture every few seconds.
-const { chromium } = require('playwright-core'), { exe, gpu } = require('./browser.cjs'), { mkdirSync } = require('node:fs');
+const { chromium } = require('playwright-core'), { exe, gpu, steady } = require('./browser.cjs'), { mkdirSync } = require('node:fs');
 const [sizes = '1440x900,390x664t', lines = 'slow3g,fast3g', out = '', long = '40'] = process.argv.slice(2);
 const LINES = { slow3g: [400, 400], mid: [750, 200], fast3g: [1600, 150], lte: [9000, 60], full: [0, 0] }, address = process.env.ADDRESS || 'http://127.0.0.1:8791/page/';
 if (out) mkdirSync(out, { recursive: true });
@@ -11,7 +11,7 @@ const wait = ms => new Promise(done => setTimeout(done, ms));
 
 async function run(browser, size, line) {
   const touch = size.endsWith('t'), [width, height] = size.replace('t', '').split('x').map(Number), [speed, latency] = LINES[line];
-  const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 2 : 1 }), page = await context.newPage(), said = [];
+  const context = await steady(await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 2 : 1 })), page = await context.newPage(), said = [];
   const cdp = await context.newCDPSession(page), files = new Map(), start = { at: 0 };
   await cdp.send('Network.enable');
   if (speed) await cdp.send('Network.emulateNetworkConditions', { offline: false, latency, downloadThroughput: speed * 125, uploadThroughput: speed * 125 });

@@ -308,10 +308,10 @@ async function season(browser, size, bad) {
     await visit(page, USUAL_DAY);
     if ((await page.evaluate(listed)).open || await button(page).getAttribute('aria-expanded') !== 'false') bad('the list is open before anyone asked for it');
     if (await button(page).getAttribute('aria-haspopup') !== 'menu' || await button(page).getAttribute('aria-controls') !== 'seasons') bad('the button does not say that it opens the menu #seasons');
-    const closed = async how => { await wait(300); const list = await page.evaluate(listed); if (list.open || list.expanded !== 'false') bad(`${how} the list stays open`); const at = await focused(page); if (at !== 'the button') bad(`${how} the focus is on ${at}, not on the button`); };
-    await open(page); await page.keyboard.press('Escape'); await closed('after Escape');
+    const closed = async how => { await wait(300); const list = await page.evaluate(listed); if (list.open || list.expanded !== 'false') bad(`${how} the list stays open`); };
+    await open(page); await page.keyboard.press('Escape'); await closed('after Escape'); const at = await focused(page); if (at !== 'the button') bad(`after Escape the focus is on ${at}, not on the button`);
     await open(page);
-    // A place with nothing to press on it.
+    // A place with nothing to press on it. The focus goes there and not back, because Space plays the tour again then.
     const spot = await page.evaluate(() => { for (let y = innerHeight - 4; y > 0; y -= 12) for (const x of [4, innerWidth - 4]) { const el = document.elementFromPoint(x, y); if (el && !el.closest('a,button,input,summary,.season,[role]')) return [x, y]; } });
     await (phone ? page.touchscreen.tap(...spot) : page.mouse.click(...spot)); await closed('after a click outside');
     await open(page); await press(page, button(page)); await wait(300); if ((await page.evaluate(listed)).open) bad('a second click on the button leaves the list open');
@@ -320,7 +320,8 @@ async function season(browser, size, bad) {
   // Point 7: Tab, the arrow keys, Enter and Space. The page also listens to the arrows and to Space, for its tour.
   await part('the list by keys', 0, desk, async page => {
     await visit(page, USUAL_DAY); await wait(1200);
-    let at; for (let i = 0; i < 14 && at !== 'the button'; i++) { await page.keyboard.press('Tab'); at = await focused(page); }
+    // In Safari Tab alone goes to fields only, unless the visitor has set it otherwise.
+    let at; for (let i = 0; i < 14 && at !== 'the button'; i++) { await page.keyboard.press(engine === 'webkit' ? 'Alt+Tab' : 'Tab'); at = await focused(page); }
     if (at !== 'the button') throw new Error('Tab never reaches the button');
     const still = async when => { await wait(700); const y = await page.evaluate(() => scrollY); if (y > 2) bad(`${when} the page has moved ${Math.round(y)} px`); };
     const into = async key => {
@@ -372,10 +373,10 @@ async function season(browser, size, bad) {
   });
   await part('the top of the page after a choice', 0, own, async page => {
     await visit(page, USUAL_DAY + '#privacy'); await wait(2000); await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' })); await wait(1500);
-    const was = await is(page); await open(page); await takes(page, 'wet'); await wait(1500);
+    await open(page); await takes(page, 'wet'); await wait(1500);
     const now = await is(page);
     if (now.y > 2) bad(`a choice at the top of the page leads ${Math.round(now.y)} px down`);
-    if (now.hash !== was.hash) bad(`a choice turns ${was.hash || 'no part'} of the address into ${now.hash || 'none'}`);
+    if (now.hash) bad(`at the top the address still names ${now.hash}`);
   });
   await part('a choice with reduced motion', 0, { ...own, reducedMotion: 'reduce' }, async page => {
     await visit(page, USUAL_DAY); const wrong = await page.evaluate(misplaced); if (wrong.length) bad(`with reduced motion ${wrong.slice(0, 3).join(', ')}`);
@@ -411,7 +412,7 @@ async function season(browser, size, bad) {
 }
 async function run(browser, size, what) {
   const touch = size.endsWith('t'), [width, height] = size.replace('t', '').split('x').map(Number), phone = touch && engine !== 'firefox', name = `${engine} ${size} ${what}`;
-  const context = await browser.newContext({ viewport: { width, height }, reducedMotion: what === 'calm' ? 'reduce' : 'no-preference', ...phone && { hasTouch: true, isMobile: true } }), page = (context.setDefaultTimeout(8000), await context.newPage()), errors = [], bad = text => faults.push(`${name}: ${text}`);
+  const context = await steady(await browser.newContext({ viewport: { width, height }, reducedMotion: what === 'calm' ? 'reduce' : 'no-preference', ...phone && { hasTouch: true, isMobile: true } })), page = (context.setDefaultTimeout(8000), await context.newPage()), errors = [], bad = text => faults.push(`${name}: ${text}`);
   const shot = async when => { if (out && engine !== 'firefox') await page.screenshot({ path: `${out}/${engine}-${size}-${what}-${when}.png` }); };
   page.on('pageerror', error => errors.push(error.message));
   // Without its scripts the page stays early. Without the picture of the big fox, which the tour waits for, it stays posing.
@@ -983,7 +984,7 @@ async function run(browser, size, what) {
     if (what === 'over') {
       // The water on the buttons keeps running, also after minutes: under each button in view drops still fall. The clock is the test's own, so
       // the minutes pass in seconds. A drop that falls is wider than it's high (water.js), and only water that has run down falls below a button.
-      const other = await browser.newContext({ viewport: { width, height }, ...phone && { hasTouch: true, isMobile: true } }), later = await other.newPage();
+      const other = await steady(await browser.newContext({ viewport: { width, height }, ...phone && { hasTouch: true, isMobile: true } })), later = await other.newPage();
       try {
         await later.addInitScript(() => {
           let seed = 1; Math.random = () => (seed = seed * 16807 % 2147483647) / 2147483647;

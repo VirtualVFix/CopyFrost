@@ -97,7 +97,7 @@ h1:focus,.more h2:focus,main>section:focus,#support:focus{outline:none}
 .moves .on nav{gap:18px}
 .on nav a{font-size:14px}
 .bar.on a{line-height:24px}
-.moves .on a:focus-visible{outline-width:2px;outline-offset:-1px}
+.moves .on :is(a,.season-button):focus-visible{outline-width:2px;outline-offset:-1px}
 .moves .on.big{height:38px}
 .big .brand,.big nav a{font-size:15.5px}
 .moves .tray{position:absolute;inset:0 calc(var(--side) - 8px) 0 auto;display:flex;align-items:center;gap:18px;font:500 13.5px/1 Albert,system-ui,sans-serif;color:#e8f1ff;opacity:0;transition:opacity .3s,font-size .5s}
@@ -105,6 +105,23 @@ h1:focus,.more h2:focus,main>section:focus,#support:focus{outline:none}
 .big .tray{font-size:15.5px}
 .early .tray{opacity:0}
 .tray time{white-space:nowrap;font-variant-numeric:tabular-nums}
+
+/* What the page wears (seasons.js). The place is kept from the beginning, so nothing moves when the button comes. In the tour it is the
+   last sign of the menu bar. */
+.season{position:relative;margin-left:auto;animation:snowfall .4s ease-out}
+.scripts .season[hidden]{display:block!important;visibility:hidden}
+.season svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.season-button{display:grid;place-items:center;width:42px;height:42px;padding:0;border:1px solid rgb(180 215 255/.24);border-radius:10px;background:rgb(13 34 74/.66);color:#e4effd;cursor:pointer;pointer-events:auto;transition:width .5s,height .5s,border-color .5s,background-color .2s}
+.season-button:hover,.season-button[aria-expanded=true]{background:#2a5596;color:#fff}
+#seasons{position:absolute;right:0;top:calc(100% + 7px);display:grid;width:196px;padding:6px;border:1px solid rgb(180 215 255/.24);border-radius:12px;background:#0b1d40;box-shadow:0 18px 44px -12px #000a1e;pointer-events:auto}
+#seasons button{display:flex;align-items:center;gap:12px;height:44px;padding:0 12px 0 10px;border:0;border-radius:7px;background:none;color:#e4effd;font:500 16px/1 Albert,system-ui,sans-serif;text-align:left;cursor:pointer}
+#seasons button:focus{background:#2a5596;color:#fff;outline-offset:-2px}
+#seasons [aria-checked=true]::after{content:"";width:6px;height:11px;margin:-4px 3px 0 auto;border:solid currentColor;border-width:0 2px 2px 0;rotate:40deg}
+.moves .on .season-button{width:30px;height:26px;border-color:transparent;background:none}
+.on .season-button:hover,.moves .on .season-button[aria-expanded=true]{background:#2a5596}
+.on .season svg{width:18px;height:18px}
+.on #seasons svg{width:22px;height:22px}
+.moves .season~.tray{right:calc(var(--side) + 36px)}
 
 /* The page without the take: the loop behind the first words, then one real picture beside each scene. */
 .take{position:relative}
@@ -466,8 +483,8 @@ html:not(.touring) .pointer{visibility:hidden}
   .doors{margin:8px 0 0;width:min(52vw,430px)}
   .store{padding:6px 14px 7px;font-size:14px;white-space:nowrap}
 }
-@media (max-width:430px){.bar{gap:10px}.bar nav{gap:12px;font-size:14px}.brand{gap:6px;font-size:15px}.brand img{width:24px;height:24px}}
-@media (max-width:389px){.bar nav{gap:10px;font-size:13.5px}.brand{gap:5px}.brand img{width:22px;height:22px}}
+@media (max-width:430px){.bar{gap:10px}.bar nav{gap:14px;font-size:14.5px}.scripts .brand{gap:0;font-size:0}.brand{gap:6px;font-size:15px}.brand img{width:28px;height:28px}}
+@media (max-width:389px){.bar nav{gap:11px;font-size:14px}}
 @media (max-width:759px) and (max-aspect-ratio:1079/1000){.take #customize{--low:.51}.moves #customize .pick li{padding:2px 0}}
 @media (max-width:759px) and (max-aspect-ratio:1079/1000) and (max-height:790px){.moves #customize .fine,.moves #find .caps+p{display:none}.moves #customize .pick li{padding:1px 0}.take #screenshot{--low:.57}}
 @media (max-width:759px) and (max-aspect-ratio:1079/1000) and (max-height:700px){
@@ -500,7 +517,7 @@ html:not(.touring) .pointer{visibility:hidden}
   .moves #views .pick span{display:none}
 }
 @media (max-width:370px){.bar nav{gap:9px;font-size:13px}.brand{font-size:14px}}
-@media (max-width:350px){.bar .brand{gap:0;font-size:0}.brand img{width:26px;height:26px}}
+@media (max-width:350px){.bar{gap:6px}.bar nav{gap:7px;font-size:12.5px}.bar .brand{gap:0;font-size:0}.brand img{width:25px;height:25px}.season-button{width:40px;height:40px}}
 @media (max-width:350px) and (max-height:660px){.take .hero .lead{font-size:14.2px}}
 @media (max-width:600px) and (max-height:340px) and (min-aspect-ratio:108/100){.take .hero .lead{font-size:13.4px}}
 /* Twelve names need room. In a narrow window they are dots, and only the scene that plays has its name. */
@@ -537,7 +554,7 @@ html:not(.touring) .pointer{visibility:hidden}
   :is(.to-top,.to-up,.to-down)::before{width:10px;height:10px}
   .moves .onward{width:92px;padding:0 8px 0 13px;gap:8px;font-size:15.5px}
 }
-@media (max-width:640px){.moves .bar.on{gap:14px}.moves .on nav{gap:13px}.big nav a,.big .brand,.moves .big .tray{font-size:14px}}
+@media (max-width:640px){.moves .on .season{display:none}.moves .season~.tray{right:calc(var(--side) - 8px)}.moves .bar.on{gap:14px}.moves .on nav{gap:13px}.big nav a,.big .brand,.moves .big .tray{font-size:14px}}
 /* The menu bar of a phone has the links, the fox and the time. The button Top leads to the first screen there. */
 @media (max-width:520px){
   .tray time span{display:none}

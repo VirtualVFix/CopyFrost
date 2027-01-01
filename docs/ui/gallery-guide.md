@@ -65,7 +65,7 @@ Each window is a stage, `website/stage.html`, and its address says what stands o
 | `ice=` | A kind of ice: `now-ice`, `pale-NAME`, or `FILE-NAME` for a file in `website/old/` |
 | `line=` | An older line of the tour: `fire`, `fox` or `plain` |
 
-The styles always stand in the order **Ice, Light snow, Wet, Snow**, with these names. Ice comes first, because it's the usual one. A card has a title, one sentence about what is special in it, and the stage.
+The styles always stand in the order **Ice, Light snow, Thaw, Snow**, the names and the order that a visitor sees in the list of the webpage (`STYLES` in `website/page/events.js`). Ice comes first, because it's the usual one. A card has a title, one sentence about what is special in it, and the stage.
 
 ## A kind of ice
 In **All kinds of ice** the ice of the webpage stands first, alone under **On the page now**. Below it are the other kinds, the newest group first. They stay there after a choice, so the owner can come back to one.

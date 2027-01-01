@@ -3,14 +3,14 @@
 //   node tools/swipe.cjs [ENGINE] [SIZES] [CASES] [OUT]      node tools/swipe.cjs webkit 390x664t tour out/swipe
 // CASES: tour, simple (while the tour shows slides), more, pick (after each choice the picture is in view: beside the list if the
 //        window is wider than high, else in the middle). In chromium the finger is a real one, the other two get the events of one.
-const playwright = require('playwright-core'), { exe, gpu } = require('./browser.cjs'), { mkdirSync } = require('node:fs');
+const playwright = require('playwright-core'), { exe, gpu, steady } = require('./browser.cjs'), { mkdirSync } = require('node:fs');
 const [engine = 'chromium', sizes = '390x664t,844x390t,820x1180t,1180x820t', cases = 'tour,simple,more,pick', out = ''] = process.argv.slice(2);
 const address = process.env.ADDRESS || 'http://127.0.0.1:8791/page/', wait = ms => new Promise(done => setTimeout(done, ms)), faults = [];
 if (out) mkdirSync(out, { recursive: true });
 
 async function run(browser, size, what) {
   const [width, height] = size.replace('t', '').split('x').map(Number), bad = text => faults.push(`${engine} ${size} ${what}: ${text}`);
-  const context = await browser.newContext({ viewport: { width, height }, ...engine !== 'firefox' && { hasTouch: true, isMobile: true } }), page = (context.setDefaultTimeout(9000), await context.newPage()), session = engine === 'chromium' && await context.newCDPSession(page);
+  const context = await steady(await browser.newContext({ viewport: { width, height }, ...engine !== 'firefox' && { hasTouch: true, isMobile: true } })), page = (context.setDefaultTimeout(9000), await context.newPage()), session = engine === 'chromium' && await context.newCDPSession(page);
   page.on('pageerror', error => bad('error ' + error.message));
   const send = (type, x, y) => session ? session.send('Input.dispatchTouchEvent', { type: { down: 'touchStart', move: 'touchMove', up: 'touchEnd' }[type], touchPoints: type === 'up' ? [] : [{ x, y }] })
     : page.evaluate(([type, x, y]) => { const at = type === 'down' ? window.under = document.elementFromPoint(x, y) : window.under; at.dispatchEvent(new PointerEvent('pointer' + type, { bubbles: true, isPrimary: true, pointerId: 7, pointerType: 'touch', clientX: x, clientY: y })); }, [type, x, y]);

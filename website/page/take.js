@@ -53,6 +53,7 @@
     root.classList.add('frosted');
     if (!window.CFLater) return;
     await part('frost', () => { opening?.rime(CFRime(one('.pause'), FERNS)); tour?.frost(); });
+    await part('season');
     await part('fox', tour?.fox);
     await part('style');
     if (tour) { await part('night', tour.night); await part('ice', tour.ice); await tour.setup(); }

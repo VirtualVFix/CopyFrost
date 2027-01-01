@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Does the tour play as it should in a real browser? The first scroll from the top starts it, the next one stops it at that scene.
 //   node tools/play.cjs [ENGINE] [notch,swipe,far,touch] [ADDRESS]      about a minute, one case after the other; touch needs chromium
-const pw = require('playwright-core'), { exe, gpu } = require('./browser.cjs');
+const pw = require('playwright-core'), { exe, gpu, steady } = require('./browser.cjs');
 const [engine = 'chromium', cases = engine === 'chromium' ? 'notch,swipe,far,touch' : 'notch,swipe,far', address = process.env.ADDRESS || 'http://127.0.0.1:8791/page/'] = process.argv.slice(2);
 const wait = ms => new Promise(done => setTimeout(done, ms));
 
 async function run(browser, name) {
   const touch = name === 'touch', faults = [];
-  const context = await browser.newContext({ viewport: touch ? { width: 390, height: 844 } : { width: 1280, height: 800 }, hasTouch: touch, ...(engine === 'firefox' ? {} : { isMobile: touch }) }), page = await context.newPage();
+  const context = await steady(await browser.newContext({ viewport: touch ? { width: 390, height: 844 } : { width: 1280, height: 800 }, hasTouch: touch, ...(engine === 'firefox' ? {} : { isMobile: touch }) })), page = await context.newPage();
   page.on('pageerror', error => faults.push('error: ' + error.message));
   await page.goto(address); await wait(1200);
   const state = () => page.evaluate(() => ({ at: location.hash.slice(1) || 'top', button: document.querySelector('.onward span').textContent }));

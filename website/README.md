@@ -100,8 +100,8 @@ This table repeats the headlines of `index.html`. No check compares them, so cha
 | What happens when in a scene | `page/take.js`, see the table in the [style guide](../docs/engineering/site-style.md) | `PAGE` and `FILMS` in `film/tour-film/timeline.cjs`, then both films and the songs again |
 | A part of the motion behind the first words | `film/opening/index.html`, the moments of that part | Its films and stills in both cuts, the numbers and the description on the page: see [film/README.md](film/README.md) |
 | Which part of the motion comes next | `CFOpening.next` in `page/opening.js` | `node tools/test.cjs`, and `node tools/swap.cjs chromium 1440x900 motion` |
-| What the page wears on some days, such as snow at Christmas | `EVENTS` in `page/events.js`: a name, the first and the last day, a style | A look with `?date=12-25`, and `node tools/test.cjs` |
-| A style, or what the page wears on all other days | `STYLES` and `USUAL` in `page/events.js`. A script for one style alone gets `data-only="NAME"` in `page/index.html`. | A look with `?style=NAME` |
+| How often each style comes | `CHANCES` in `page/events.js`. For some days, such as Christmas, a line in `EVENTS`: a name, the first and the last day, the chances with the main style first | `node tools/test.cjs` |
+| A style | `STYLES` in `page/events.js`, with the name that the visitor reads, and its sign in `page/seasons.js`. A script for one style alone gets `data-only="NAME"` in `page/index.html`. | A look with `?style=NAME`, and `node tools/swap.cjs chromium 1440x900,390x664t season` |
 | What the small fox does, and where | `ACTS` in `page/pup.js`, `TRICKS` in `page/take.js` for the tour, `page/stairs.js` for the time rows, `page/perch.js` for the button **Top** | `node tools/fox.cjs`, and large pictures of it. All she can do is under "What moves" in the [style guide](../docs/engineering/site-style.md). |
 | The ice, or the snow on the buttons | `page/ice-looks.js`, `page/snow-caps.js` | `node tools/swap.cjs chromium 1440x900 ice,caps,tread`, and a look with `?style=ice` and `?style=snow` |
 | Snow or water on the ice, or mist and water on the buttons | `page/dust.js`, `page/water.js`, `page/dew.js` | The same with `over,calm` added, and a look with `?style=light-snow` and `?style=wet` |
@@ -117,14 +117,14 @@ A visitor on a slow line sees the same page as slides first, so a change of the 
 After every change: `node website/tools/check.cjs`, and a look at 1440 and 390 px, once more with `?style=simplify` in the address. Everything larger than a correction goes the way in the [guide](../docs/engineering/site.md): a brief, tests first, the change, a review by somebody else.
 
 ## Words for the address
-They work on the public website, too, and change nothing for other visitors.
+They work on the public website, too, and change nothing for other visitors. Without `?style=` each visit gets a style by chance. The checks always get the main style of the day, by `steady()` in `tools/browser.cjs`.
 
 | Behind the address | Shows |
 |---|---|
 | `?style=snow`, `?style=ice` | The page in this style, whatever the day is |
 | `?style=light-snow`, `?style=wet` | The usual ice with a little snow on it, or melting, with puddles, drops and misted buttons |
 | `?style=simplify` | The page as a very slow line shows it: still pictures and slides, no frost and no fox. The rest is never loaded, except the film of the preview **Video**, when you pick it. |
-| `?date=12-25` | The page as it is on that day. With a year, too: `?date=2027-03-01`. |
+| `?date=12-25` | The page with the chances of that day. With a year, too: `?date=2027-03-01`. |
 | `?line=NAME` | Another ground for the small fox. The names are in `LINES` of `page/events.js`. |
 | `?cursor=chase` | The fox runs to the pointer on snow, too, where she hunts it otherwise |
 | `?simple=10` | The slides for ten seconds, then the moving page |

@@ -3,13 +3,13 @@
 // errors of scripts, broken pictures, requests to other places and pages that are too wide.
 //   node tools/visit.cjs [ENGINE] [SIZES] [ADDRESS]      node tools/visit.cjs chromium 1440x900,390x664t
 // ENGINE is chromium, webkit or firefox. t after a size means a touch screen.
-const pw = require('playwright-core'), { exe, gpu } = require('./browser.cjs');
+const pw = require('playwright-core'), { exe, gpu, steady } = require('./browser.cjs');
 const [engine = 'chromium', sizes = '1440x900,390x664t', address = process.env.ADDRESS || 'http://127.0.0.1:8791/page/'] = process.argv.slice(2);
 const wait = ms => new Promise(done => setTimeout(done, ms));
 
 async function visit(browser, size) {
   const touch = size.endsWith('t'), [width, height] = size.replace('t', '').split('x').map(Number);
-  const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, ...(engine === 'firefox' ? {} : { isMobile: touch }) }), page = await context.newPage();
+  const context = await steady(await browser.newContext({ viewport: { width, height }, hasTouch: touch, ...(engine === 'firefox' ? {} : { isMobile: touch }) })), page = await context.newPage();
   const bad = new Set(), asked = new Set(), origin = new URL(address).origin;
   page.on('response', reply => { asked.add(reply.url()); if (reply.status() >= 400) bad.add(`${reply.status()} ${reply.url()}`); });
   page.on('requestfailed', request => { const why = request.failure()?.errorText || ''; if (!/abort|cancel/i.test(why)) bad.add(`did not load: ${request.url()} ${why}`); });

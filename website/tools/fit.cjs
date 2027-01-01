@@ -6,7 +6,7 @@
 //                                                          npx playwright-core install webkit firefox (without that it deletes other versions)
 // Needs the page at ADDRESS, http://127.0.0.1:8791/page/ if it isn't set. On a phone the scene Edit moves the window
 // past the edge on purpose. Without a screen Firefox draws 7 pictures a second, so it waits longer.
-const pw = require('playwright-core');
+const pw = require('playwright-core'), { steady } = require('./browser.cjs');
 const [,, out, engine = 'chrome', list = '1440x790,390x664t'] = process.argv, SLOW = engine === 'firefox' ? 2.6 : 1;
 const ADDRESS = process.env.ADDRESS || 'http://127.0.0.1:8791/page/';
 require('fs').mkdirSync(out, { recursive: true });
@@ -41,7 +41,7 @@ function look(id) {
   try {
     for (const size of list.split(',')) {
       const touch = size.endsWith('t'), [width, height] = size.replace('t', '').split('x').map(Number), said = [];
-      const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch && engine === 'chrome' }), page = await context.newPage();
+      const context = await steady(await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch && engine === 'chrome' })), page = await context.newPage();
       page.on('pageerror', error => said.push('ERROR ' + error.message));
       await page.goto(ADDRESS, { waitUntil: 'load' }); await page.waitForTimeout(700);
       const ids = await page.evaluate(() => [...document.querySelectorAll('.scene')].map(scene => scene.id));

@@ -20,3 +20,12 @@ exports.exe = find();
 // The night and the ice are drawn by the graphics chip, as in the browser of a visitor. Without this the processor draws them, and
 // every check takes many times as long.
 exports.gpu = process.platform === 'darwin' ? ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-webgl'] : [];
+// Without a style in its address the page wears one by chance (page/events.js), and a check has to see the same page each time. After this all
+// pages of the context get the main style of the day. With another luck, from 0 to 1, they get another one.
+exports.steady = async (context, luck = 0) => {
+  await context.addInitScript(luck => {
+    let events;
+    Object.defineProperty(window, 'CFEvents', { configurable: true, get: () => events, set({ look, ...rest }) { events = { ...rest, look: (address, date = new Date(), by = luck) => look(address, date, by) }; } });
+  }, luck);
+  return context;
+};

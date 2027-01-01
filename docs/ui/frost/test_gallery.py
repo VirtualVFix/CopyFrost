@@ -234,7 +234,7 @@ class WebsiteTests(unittest.TestCase):
         first = Outline(read("gallery.html")).cards["studio"]
         plain = lambda card: [t for t in card["tags"] if t not in ("a", "span", "time")]
         self.assertEqual(plain(block), plain(first))
-        for style in ("Ice", "Light snow", "Wet", "Snow"):
+        for style in ("Ice", "Light snow", "Thaw", "Snow"):
             self.assertRegex(read("website.html"), rf'data-style="[a-z-]+">{style}</button>')
 
     def test_it_works_from_the_disk(self):
