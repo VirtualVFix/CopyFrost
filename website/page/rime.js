@@ -8,7 +8,8 @@
 const CFRime = (button, source) => {
   const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true }), art = new Image();
   const GROW = 2.6, MELT = 1.25, SOFT = .16, calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const wet = () => document.documentElement.dataset.style === 'wet';
+  // after: ms. One button freezes after the other, because the first ferns of each are much work, and the picture of them comes for all at once.
+  const wet = () => document.documentElement.dataset.style === 'wet', after = 60 * ((CFRime.many = (CFRime.many || 0) + 1) % 8);
   // frozen: the button is cold. icy: so there's frost on it, or it's just coming.
   let icy = false, w = 0, h = 0, size = 0, thick, grows, holds, melts, touch = null, warmth = null, now, picture, frozen = false, from = 0, frame = 0;
   const soft = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -64,10 +65,10 @@ const CFRime = (button, source) => {
   }
   const go = () => { from = 0; if (!frame && art.onload) frame = requestAnimationFrame(draw); };
   const turn = () => { const is = frozen && !wet(); if (is !== icy) { icy = is; go(); } };
-  const ferns = () => { if (art.onload || wet()) return; art.onload = go; art.src = source; button.prepend(canvas); };
+  const ferns = () => { if (art.onload || wet()) return; art.onload = () => { if (icy) setTimeout(go, after); }; art.src = source; button.prepend(canvas); };
   button.classList.add('rimed'); ferns();
   addEventListener('resize', go);
-  document.addEventListener('season', () => { ferns(); if (wet() && icy) { warmth = null; if (w) spread(); } turn(); });
+  document.addEventListener('season', () => { ferns(); if (wet() && icy) { warmth = null; if (w) spread(); } setTimeout(turn, after); });
   // Before the others hear of it, so the frost knows where the warmth is when it has to go. The keyboard has no place: it melts from the middle.
   for (const name of ['pointerenter', 'pointerdown', 'click']) button.addEventListener(name, event => { if (name === 'click' && !event.detail) return; const box = button.getBoundingClientRect(); touch = [event.clientX - box.left, event.clientY - box.top]; }, true);
   button.addEventListener('pointerleave', () => { touch = null; });

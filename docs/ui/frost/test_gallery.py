@@ -198,6 +198,15 @@ class WebsiteTests(unittest.TestCase):
         # Parts of other acts: the end of a fall, of the dive, and how she comes out of the snow again
         self.assertEqual(acts - shown - {"drop", "caught"}, set())
 
+    def test_her_ways_along_a_button_are_shown_on_a_long_one(self):
+        ways = re.findall(r"(\w+): \(\) =>", re.search(r"const WAYS = \{(.*?)\};", (PAGE / "perch.js").read_text(encoding="utf-8"))[1])
+        self.assertGreater(len(ways), 2)
+        stage = read("website/stage.js")
+        self.assertEqual(re.findall(r"'(\w+)'", re.search(r"const WAYS = \[(.*?)\]", stage)[1]), ways)
+        for way in ways:
+            self.assertRegex(self.controls, r"\b%s: '" % way)
+        self.assertIn('data-show="store"', read("website.html"))
+
     def test_every_kind_of_ice_has_its_file_and_its_picture(self):
         kinds = re.search(r"const ICE = \[(.*?)\n  \];", self.controls, re.S)[1]
         names = []

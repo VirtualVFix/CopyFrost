@@ -30,7 +30,8 @@ const CFSnow = (() => {
   };
   /* Snow that lies on an edge: a soft top, and a lower edge that hangs over. x0, x1: the ends of what it lies on, y: its upper edge.
      high: how much of it there is, hang: how far it hangs down, turn: how round the ends are, at: a number, so no two look the same.
-     thin: only a little has fallen, and in some places nearly none. corner: how round the corners below it are. It follows them down, and over says how far. */
+     thin: only a little has fallen, and in some places nearly none. corner: how round the corners below it are. It follows them down, and over says how far.
+     Returns how far it reaches above that edge at x, and how far below it. */
   const bend = (x, x0, x1, r) => r - Math.sqrt(r * r - (r - clamp(Math.min(x - x0, x1 - x), 0, r)) ** 2);
   const cover = (c, { x0, x1, y, high = 1, hang = 1, over = 4, turn = 7, at = y * 3.7, thin, corner = 0 }, sharp) => {
     const much = x => thin ? clamp(wave((x + at) / 27 + 5) * 1.9 - .35, .1) : 1;
@@ -44,6 +45,7 @@ const CFSnow = (() => {
     const g = c.createLinearGradient(0, y - 7, 0, y + 11); g.addColorStop(0, '#fff'); g.addColorStop(.42, '#eef5ff'); g.addColorStop(.72, '#cfe1f9'); g.addColorStop(1, '#a3c3ec');
     c.save(); c.shadowColor = 'rgb(14 48 120/.6)'; c.shadowBlur = 5 * sharp; c.shadowOffsetY = 2 * sharp; c.fillStyle = g; c.fill(); c.restore();
     c.save(); c.clip(); grain(c, from, y - 7, to - from, 17, to - from); c.restore();
+    return x => x < from || x > to ? [0, 0] : [ground(x) - top(x), low(x) - ground(x)];
   };
   return { clamp, ease, rnd, wave, sheet, paw, print, grain, glow, bend, cover };
 })();
@@ -125,7 +127,9 @@ const CFTrail = (way, kind = 'snow', went = -99) => {
   // the canvas reaches so far over the line, under it and past its ends
   const UP = 34, DOWN = ice ? 20 : 14, SIDE = 18, LIFE = fire || ice ? 3 : .25;
   const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d'), light = document.createElement('canvas');
-  canvas.className = 'trail'; canvas.style.height = UP + DOWN + 'px'; canvas.setAttribute('aria-hidden', 'true'); way.prepend(canvas); way.classList.add('tread'); if (went > -99) canvas.style.animation = 'none';
+  canvas.className = 'trail'; canvas.style.height = UP + DOWN + 'px'; canvas.setAttribute('aria-hidden', 'true'); way.classList.add('tread');
+  // Deep snow rises over the ground that was there. Every other ground lies below it already, and comes out when it fades.
+  const was = kind === 'snow' && way.querySelector('.trail'); if (was) was.after(canvas); else way.prepend(canvas); if (went > -99) canvas.style.animation = was ? 'rise 1.1s ease-out' : 'none';
   let w = 0, sharp = 0, key = '', prints = [], loose = [], sparks = [], ground = null, fresh = null, curtain = null, clock = 0, left = 1, seen = went, fox = Math.max(0, went), slides = false, sheen, lamp, marks;
 
   function measure(spans) {
@@ -155,7 +159,7 @@ const CFTrail = (way, kind = 'snow', went = -99) => {
       const block = { x0: 8, x1: W - 11, y: UP, down: w > 520 ? 13.4 : 9.4, ...over?.ice(.5) };
       ground = sheet(W, H, sharp, c => Object.assign(block, CFLooks.draw(c, block))); over?.lay([block], W, H, sharp, 0, 0);
       sheen = sheet(W + 120, 12, sharp, c => ice.sheen(c, 0, W + 120, 0)); lamp = ice.lamps(1, sharp); marks ||= ice.marks(() => [-10, w + 7]);
-    } else [ground, fresh] = [['#f4f9ff', '#d3e4fa', '128 164 220'], ['#a9c4ee', '#6f93cf', '64 98 168']].map(([light, mid, low]) => sheet(W, H, sharp, c => {
+    } else [ground, fresh] = [['#f4f9ff', '#d3e4fa', '128 164 220'], ['#dbe8fc', '#9dbbe8', '80 116 184']].map(([light, mid, low]) => sheet(W, H, sharp, c => {
       const top = x => UP - 4.6 - wave(x / 21) * 2.6 - wave(x / 5.3) * .8, end = 1 / W;
       c.beginPath(); c.moveTo(0, H); for (let x = 0; x <= W; x += 1.5) c.lineTo(x, top(x)); c.lineTo(W, H); c.closePath();
       const g = c.createLinearGradient(0, UP - 8, 0, UP + 12); g.addColorStop(0, light); g.addColorStop(.3, mid); g.addColorStop(.74, `rgb(${low}/.72)`); g.addColorStop(1, `rgb(${low}/0)`);
@@ -199,7 +203,7 @@ const CFTrail = (way, kind = 'snow', went = -99) => {
   function drifts(W, H) {
     const lit = clamp(seen + SIDE + 6, 0, W);
     // Where she hasn't been yet it's darker, and the light part fades out around her.
-    ctx.globalAlpha = .8; ctx.drawImage(fresh, 0, 0, W, H);
+    ctx.globalAlpha = .88; ctx.drawImage(fresh, 0, 0, W, H);
     const c = light.getContext('2d'), fade = c.createLinearGradient((lit - 22) * sharp, 0, (lit + 14) * sharp, 0); fade.addColorStop(0, '#000'); fade.addColorStop(1, 'transparent');
     c.globalCompositeOperation = 'copy'; c.drawImage(ground, 0, 0, canvas.width, canvas.height); c.globalCompositeOperation = 'destination-in'; c.fillStyle = fade; c.fillRect(0, 0, light.width, light.height);
     ctx.globalAlpha = 1; ctx.drawImage(light, 0, 0, W, H);
@@ -230,7 +234,7 @@ const CFTrail = (way, kind = 'snow', went = -99) => {
     drop(x, to) { loose.push({ x, y: loose.length % 2 ? 4.6 : .8, t: .01, to }); if (loose.length > 60) loose.shift(); burst(x, 3); },
     land(x) { burst(x, 9); },
     slide(a, b, hard) { slides = true; marks?.slide(a, b, 0, hard); }, spray(x, v, many) { over ? over.kick(0, x + SIDE, v, many) : marks?.spray(x, 1, v, many); },
-    // It lies over the ground of the next season and fades.
-    end() { const gone = () => canvas.remove(); alone?.end(); canvas.animate([{ opacity: 1 }, { opacity: 0 }], 1400).finished.then(gone, gone); },
+    // It lies over the ground of the next season and fades. Deep snow sinks.
+    end() { const gone = () => canvas.remove(); alone?.end(); canvas.animate([{}, { offset: .3, opacity: 1 }, { opacity: 0, translate: kind === 'snow' ? '0 8px' : 'none' }], 1600).finished.then(gone, gone); },
   };
 };

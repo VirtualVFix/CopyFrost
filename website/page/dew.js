@@ -3,7 +3,7 @@
 // Water on the buttons, for the style wet (events.js), as on a cold glass in a warm room. It mists over, and beads sit in the mist. One of
 // them gets too heavy, runs down, takes the others on its way along and leaves a clear path, hangs at the lower edge and falls. On the upper
 // edge stands a thin puddle. The pointer, a finger or the focus warms the button: the mist goes from there, the water runs off, and some
-// time after it's wet again. The chosen tab stays dry. When another season comes, all of it runs off.
+// time after it's wet again. The chosen tab stays dry. When another season comes, all of it freezes as it is, and fades under the frost.
 // On Top and on the first button of the page the small fox walks through the puddle (perch.js): CFCaps has their water, as it has the snow (snow-caps.js).
 window.CFCaps ||= new Map();
 // Without the water this is lost as well, and comes again with it (later.js).
@@ -11,8 +11,10 @@ if (typeof CFWater === 'undefined') document.currentScript.onerror?.(); else {
   const { clamp, ease, rnd, sheet } = CFSnow, { pool, spray, coat, force, FALL } = CFWater, calm = matchMedia('(prefers-reduced-motion: reduce)'), root = document.documentElement, mild = () => root.dataset.style === 'wet';
   // the canvas reaches so far beside a button. A bead of this size runs.
   const SIDE = 16, AGAIN = 2000, HEAVY = 2.5;
-  // seconds until a button is misted, until it's clear, and until a path in the mist has closed
-  const COMES = 3.4, GOES = .8, CLOSES = 7;
+  // seconds until a button is misted, until it's clear, and until a path in the mist has closed. ms until the snow has melted (snow-caps.js), and until the frozen water has faded
+  const COMES = 3.4, GOES = .8, CLOSES = 7, MELTS = 1900, FADES = 1500;
+  // When the snow has melted. On the first thaw of a visit this file comes just before the change, and the buttons are seen just after it.
+  let melted = 0;
   // The mist: a pale breath in soft clouds, and in it more fine drops than can be counted. Behind the words it's thinner.
   const breath = (c, w, h, r, n, words) => {
     c.beginPath(); c.roundRect(0, 0, w, h, r); c.clip();
@@ -25,8 +27,8 @@ if (typeof CFWater === 'undefined') document.currentScript.onerror?.(); else {
   };
   function dew(button, n) {
     const canvas = Object.assign(document.createElement('canvas'), { className: 'cap dew' }), c = canvas.getContext('2d'), top = button.matches('.to-top,.hero .store'), OVER = top ? 34 : 8, drops = spray(), fur = coat(drops);
-    // full: how much of the puddle is there. words: where they stand
-    let w = 0, h = 0, sharp = 1, beads = [], pools = [], hang = [], last = 0, frame = 0, wait = 0, over = false, warm = false, near = false, seen = false, wet = false, her = 0, dry = false, full = 1, words = [];
+    // full: how much of the puddle is there. words: where they stand. iced: it's frozen, and nothing moves
+    let w = 0, h = 0, sharp = 1, beads = [], pools = [], hang = [], last = 0, frame = 0, wait = 0, over = false, warm = false, near = false, seen = false, wet = false, her = 0, dry = false, full = 0, iced = false, words = [];
     // fog: how much of the mist has come, gone: how much of it warmth has taken. paths: where it's clear. warmth: where the button was touched
     let mist = null, fog = 0, gone = 0, paths = [], warmth = 0;
     canvas.setAttribute('aria-hidden', 'true'); button.append(canvas);
@@ -80,7 +82,7 @@ if (typeof CFWater === 'undefined') document.currentScript.onerror?.(); else {
       if (top && fur.wet > .03 && busy && full) fur.tick(dt, her, 0, { shake: 0 });
       draw(); if (busy) go(); else if (dry) { wet = false; draw(); settle(AGAIN); }
     }
-    const go = () => { if (!frame && near) { last = performance.now(); frame = requestAnimationFrame(tick); } };
+    const go = () => { if (!frame && near && !iced) { last = performance.now(); frame = requestAnimationFrame(tick); } };
     const fill = () => { while (beads.length < w * h / 170) beads.push(bead()); };
     // One bead gets too heavy, and then it takes a while until the next one does. Some of the fine ones dry away, so there's room for new ones that grow.
     function rain() {
@@ -91,11 +93,11 @@ if (typeof CFWater === 'undefined') document.currentScript.onerror?.(); else {
     }
     function settle(after) {
       clearTimeout(wait); if (!mild() || warm || !seen || button.getAttribute('aria-selected') === 'true') return;
-      wait = setTimeout(() => { if (!button.offsetWidth) return; measure(); if (gone) fog = gone = 0; wet = true; dry = false; fill(); if (calm.matches) { fog = 1; for (const one of beads) one.r = one.full; return draw(); } go(); rain(); }, after);
+      wait = setTimeout(() => { if (!button.offsetWidth) return; measure(); if (gone) fog = gone = 0; wet = true; dry = false; own(); fill(); if (calm.matches) { fog = full = 1; for (const one of beads) one.r = one.full; return draw(); } go(); rain(); }, Math.max(0, melted - performance.now()) + after);
     }
     // She stands at touches (pup.js) and moves with speed. She stands in the water, not on it, so she's never lifted.
     function press(touches, dt, speed, hangs, how) {
-      if (!wet || dry || !pools[0] || !dt || !how) return 0; const [water] = pools, fast = Math.abs(speed); let moves = false;
+      if (!wet || dry || iced || !pools[0] || !dt || !how) return 0; const [water] = pools, fast = Math.abs(speed); let moves = false;
       for (const [at] of how.fresh) if (at > 1 && at < w - 1) {
         const hard = force(how); water.hit(at, hard, false); drops.burst(at, -1, -speed * .25, hard * 4, 32 + fast * .22 + how.lands * 80, 0); fur.soak(hard * .05); moves = true;
         // Some of it spills over the edge and runs down the glass, but never in many places at once.
@@ -107,7 +109,8 @@ if (typeof CFWater === 'undefined') document.currentScript.onerror?.(); else {
       if (moves) go(); return 0;
     }
     press.wants = () => fur.wet > .42 ? 'dry' : '';
-    const own = () => { if (!top) return; if (mild()) CFCaps.set(button, press); else if (CFCaps.get(button) === press) CFCaps.delete(button); }; own();
+    // Until it's wet, the last of the snow may be there.
+    const own = () => { if (!top) return; if (mild()) CFCaps.set(button, press); else if (CFCaps.get(button) === press) CFCaps.delete(button); };
     const heat = on => event => { if (event.type.startsWith('pointer')) over = on; warm = over || button.matches(':focus-visible'); if (calm.matches) { if (!warm) return settle(0); clearTimeout(wait); wet = false; draw(); } else if (warm) { if (!dry) warmth = event.offsetX ?? w / 2; dry = true; clearTimeout(wait); if (wet) go(); } else if (!wet) settle(AGAIN); };
     for (const name of ['pointerenter', 'pointerdown', 'focus']) button.addEventListener(name, heat(true));
     for (const name of ['pointerleave', 'pointercancel', 'blur']) button.addEventListener(name, heat(false));
@@ -116,12 +119,13 @@ if (typeof CFWater === 'undefined') document.currentScript.onerror?.(); else {
     // Out of view it stands still. In view it goes on, and mist comes when most of it is there.
     new IntersectionObserver(news => { const { isIntersecting, intersectionRatio } = news.at(-1); near = isIntersecting; seen = intersectionRatio > .69; if (!near) { cancelAnimationFrame(frame); frame = 0; } else if (wet) go(); if (!seen) clearTimeout(wait); else if (wet) { if (!dry) rain(); } else settle(300 + 70 * (n % 8)); }, { threshold: [0, .7] }).observe(button);
     // Another season
-    return () => {
-      own(); if (mild()) return settle(calm.matches ? 0 : 900); clearTimeout(wait);
-      if (near && !calm.matches) { if (wet && !dry) { warmth = w / 2; dry = true; go(); } } else if (wet) { wet = false; beads = []; hang = []; paths = []; draw(); }
+    return after => {
+      clearTimeout(wait); if (mild()) return settle(after); own(); if (iced || !wet && !drops.any) return;
+      const clear = () => { iced = wet = dry = false; fog = gone = full = 0; beads = []; hang = []; paths = []; drops.clear(); draw(); };
+      if (!near || calm.matches) return clear(); cancelAnimationFrame(frame); frame = 0; iced = true; canvas.animate([{}, { opacity: 0 }], FADES).finished.then(clear, clear);
     };
   }
   root.classList.add('snowed', 'damp');
   const dews = [...document.querySelectorAll('.store,.go,.to-top,.onward,.pause,.show [role=tab]')].map(dew);
-  document.addEventListener('season', () => { for (const turn of dews) turn(); });
+  document.addEventListener('season', () => { melted = mild() && !calm.matches ? performance.now() + MELTS : 0; dews.forEach((turn, n) => turn(60 * (n % 8))); });
 }

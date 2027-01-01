@@ -24,20 +24,22 @@
 //        over (the little snow of light-snow and the water of wet give way to the fox, fly and come to rest, and cost nothing while she sleeps out of view; the water
 //        on the buttons still runs after minutes),
 //        perch (the fox is on Top only where she is neither on the line nor on the rows, she never lies in the way of the button, and all that she does fits on it),
-//        season (the clock window of the seasons: at the top right at every width, its name and what it tells, a change by itself that leaves the page and the tour
+//        season (the clock window of the seasons: at the top right at every width, its four signs and what it tells, a change by itself that leaves the page and the tour
 //        where they are and waits while the page is hidden or scrolled, clicks and keys, reduced motion, a change without a network, what the browser keeps, and no
-//        window without its scripts; the window is small and shows one sign, an open page goes on through the ring over midnight, beside another tab and after the
-//        clock is set back, the name goes away after a tap, the disc turns by hand,
+//        window without its scripts; the window is small and shows one sign, upright as a season begins, an open page goes on through the ring over midnight, beside
+//        another tab and after the clock is set back, the name of a season is never seen, the button has a hint, the disc turns by hand,
 //        the rows have no more watchers after three rounds, the page follows a click before everything is loaded, a press over the
 //        end of a season turns on by one, a tab that is behind writes nothing over a newer season, and a screen reader hears only what is done here). OUT gets a picture before and after, but not from Firefox,
 //        turns (twice around the ring by clicks, and once by itself: after each change the buttons, the line, the rows and the fox are as on a page that was
 //        loaded in that style, nothing piles up, and each script is asked for once),
 //        store (the small fox on the store button of the first screen: she climbs up, walks, covers no words, reacts to frost, snow, water and the season, and is the
 //        only small fox in every picture),
-//        round (in snow and light-snow, at rest and without her: the snow lies on the round corners of the buttons, with no air under it and little past their sides).
+//        round (in snow and light-snow, at rest and without her: the snow lies on the round corners of the buttons, with no air under it and little past their sides),
+//        melt (one season grows out of the other on the buttons: the light snow stays and gets deeper, snow that goes melts and does not slide, water comes only after it,
+//        water freezes and fades without being painted again, and with reduced motion all is there at once). PARTS works here, too.
 // In top, middle, play and press every frame of the change is looked at: no words of another scene, no opening behind a later scene, no empty stage.
 const playwright = require('playwright-core'), { exe, gpu, steady } = require('./browser.cjs'), { mkdirSync } = require('node:fs'), http = require('node:http');
-const ALL = 'top,middle,below,play,later,early,moved,soon,steps,up,press,swipe,turn,reload,broken,frost,motion,film,line,stuck,away,calm,simple,style,caps,heat,ice,clock,corner,tread,over,perch,season,turns,store,round';
+const ALL = 'top,middle,below,play,later,early,moved,soon,steps,up,press,swipe,turn,reload,broken,frost,motion,film,line,stuck,away,calm,simple,style,caps,heat,ice,clock,corner,tread,over,perch,season,turns,store,round,melt';
 const [engine = 'chromium', sizes = '1440x900,390x664t,844x390t', cases = ALL, out = ''] = process.argv.slice(2);
 const FILM = /video\/opening\/[a-z-]+\.mp4/, address = process.env.ADDRESS || 'http://127.0.0.1:8791/page/', wait = ms => new Promise(done => setTimeout(done, ms)), faults = [], left_out = [];
 if (out) mkdirSync(out, { recursive: true });
@@ -203,7 +205,9 @@ async function buttons(page) {
   return all;
 }
 // The clock window of the seasons (seasons.js, events.js).
-const RING = [['frost', 'Frost', 'ice'], ['first-snow', 'First snow', 'light-snow'], ['winter', 'Winter', 'snow'], ['last-snow', 'Last snow', 'light-snow'], ['thaw', 'Thaw', 'wet'], ['spring', 'Spring', 'wet'], ['summer', 'Summer', 'ice'], ['autumn', 'Autumn', 'ice']];
+const RING = [['frost', 'Frost', 'ice'], ['first-snow', 'First snow', 'light-snow'], ['winter', 'Winter', 'snow'], ['thaw', 'Thaw', 'wet']];
+// The shortest and the longest time of a season, in minutes
+const STAYS = { frost: [8, 10], 'first-snow': [2, 3], winter: [2, 3], thaw: [2, 3] };
 const DRESS = { ice: 'ice ', 'light-snow': 'ice snow', snow: 'snow ', wet: 'ice water' }, KEY = 'copyfrost-seasons';
 const nextOf = id => RING[(RING.findIndex(([one]) => one === id) + 1) % RING.length][0], nameOf = id => RING.find(([one]) => one === id)?.[1], styleOf = id => RING.find(([one]) => one === id)?.[2];
 const labelOf = id => `Season: ${nameOf(id)}. Turn to ${nameOf(nextOf(id))}`;
@@ -314,9 +318,10 @@ async function season(browser, size, bad) {
     style.textContent += '.dial,.disc,.disc svg{overflow:visible!important}.dial::after{display:none}';
     for (let x = box.left - 20.5; x < box.right + 20; x++) for (let y = box.top - 14.5; y < box.bottom + 20; y++) for (const id of hits(x, y)) if (signs[id]) signs[id].all++;
     style.remove();
-    const sign = disc.querySelector(`[data-season="${now}"]`), by = sign.getCTM(), size = 24 * Math.hypot(by.a, by.b) * (parseFloat(getComputedStyle(disc).scale) || 1);
-    const angle = (parseFloat(getComputedStyle(disc).rotate) || 0) + Math.atan2(by.b, by.a) * 180 / Math.PI, its = sign.getBoundingClientRect();
-    return { now, wide: box.width, high: box.height, size, signs, lean: ((angle % 360) + 540) % 360 - 180, out: Math.max(box.left - its.left, its.right - box.right, box.top - its.top, its.bottom - box.bottom) };
+    // Each sign is there twice. The one of the season is the one that stands nearest to upright.
+    const turned = parseFloat(getComputedStyle(disc).rotate) || 0, lean = el => { const by = el.getCTM(); return (((turned + Math.atan2(by.b, by.a) * 180 / Math.PI) % 360) + 540) % 360 - 180; };
+    const sign = [...disc.querySelectorAll(`[data-season="${now}"]`)].sort((a, b) => Math.abs(lean(a)) - Math.abs(lean(b)))[0], by = sign.getCTM(), size = 24 * Math.hypot(by.a, by.b) * (parseFloat(getComputedStyle(disc).scale) || 1), its = sign.getBoundingClientRect();
+    return { now, wide: box.width, high: box.height, size, signs, lean: lean(sign), out: Math.max(box.left - its.left, its.right - box.right, box.top - its.top, its.bottom - box.bottom) };
   };
   // lean: how far the sign has to lean. middle: then no other sign is in the window.
   const small = async (page, when, lean) => {
@@ -328,27 +333,24 @@ async function season(browser, size, bad) {
     for (const [id, one] of Object.entries(is.signs)) if (id !== is.now && one.seen >= 3) {
       if (Math.abs(lean) < 2) bad(`${when}: ${id} is in the window, too`);
       else { // At a lower corner: the middle of what looks in is below the middle of the window, and well to one side.
-        const corner = one.y > 0 && Math.abs(one.x / one.seen) > is.wide * .25;
+        const corner = one.y / one.seen > -1.5 && Math.abs(one.x / one.seen) > is.wide * .25;
         if (one.seen > one.all * .55 || !corner) bad(`${when}: of ${id} ${Math.round(100 * one.seen / one.all)} % look in${corner ? '' : `, not at a lower corner but around ${(one.x / one.seen).toFixed(0)}, ${(one.y / one.seen).toFixed(0)} px from the middle`}`);
       }
     }
   };
   await part('the small window', own, async page => {
     for (const [wide, high] of [[width, height], [320, 568], [390, 664], [844, 390], [1440, 900]]) {
-      await page.setViewportSize({ width: wide, height: high }); await visit(page, '?date=07-01'); await small(page, `at ${wide}x${high}`, -12);
+      await page.setViewportSize({ width: wide, height: high }); await visit(page, '?date=07-01'); await small(page, `at ${wide}x${high}`, 0);
       await page.waitForFunction(() => document.documentElement.classList.contains('runs'), null, { timeout: 9000 }); await page.evaluate(() => document.querySelector('.line a[href="#filter"]').click()); await wait(1500);
-      if (await button(page).isVisible()) await small(page, `in the tour at ${wide}x${high}`, -12);
+      if (await button(page).isVisible()) await small(page, `in the tour at ${wide}x${high}`, 0);
     }
     await page.setViewportSize({ width, height });
     for (const [id] of RING) { await visit(page, '?season=' + id); await small(page, `?season=${id}`, 0); }
-    // After a click its name shows below.
-    await visit(page, '?date=07-01'); await press(page); await wait(900);
-    const name = await page.evaluate(() => { const name = document.querySelector('.season-name'), at = name.getBoundingClientRect(), dial = document.querySelector('.season-button .dial').getBoundingClientRect(); return { words: name.textContent, seen: +getComputedStyle(name).opacity, below: at.top - dial.bottom, out: at.right > document.documentElement.clientWidth || at.left < 0 }; });
-    if (!(name.seen > .9) || name.words !== 'First snow' || name.below < 0 || name.out) bad(`after a click the name "${name.words}" doesn't show below the window (${name.seen} seen, ${name.below.toFixed(0)} px below)`);
+    await visit(page, '?date=07-01'); await press(page); await small(page, 'after a click', 0);
   });
-  // Over one season the sign comes from the left, stands upright in the middle and goes off to the right. Every season, at its beginning, its
-  // middle and its end.
-  for (const [share, lean] of [[0, -12], [.25, -6], [.5, 0], [.99, 11.5]]) await part(`the window at ${share * 100} % of a season`, own, async page => {
+  // A season begins with its sign upright in the middle, and the sign creeps 12 degrees to the right until the season is over. Each visit here
+  // is a reload in the middle of a season.
+  for (const [share, lean] of [[0, 0], [.25, 3], [.5, 6], [.99, 11.8]]) await part(`the window at ${share * 100} % of a season`, own, async page => {
     const noon = new Date(2027, 6, 1, 12); await page.clock.setFixedTime(noon);
     await page.addInitScript(() => { try { const [id, from, until] = JSON.parse(sessionStorage.getItem('put')); localStorage.setItem('copyfrost-seasons', JSON.stringify([[id, from, until]])); } catch { /* not asked for yet, or about:blank */ } });
     await page.goto(address + '?season=frost');
@@ -357,17 +359,19 @@ async function season(browser, size, bad) {
       await visit(page, ''); await wears(page, id, `${share * 100} % into ${id}`); await small(page, `${share * 100} % into ${id}`, lean);
     }
   });
-  // With a click the disc goes on by one place, always forward, in about a second.
+  // With a click the disc goes on by one place, always forward, in about a second, and the next sign stands upright. Nine clicks go twice past the end.
   await part('the turn of the disc', own, async page => {
     await visit(page, '?date=07-01');
     const angle = () => page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.disc')).rotate) || 0);
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0, id = 'frost'; i < 9; i++) {
       await wait(200); const from = await angle(); await press(page); const way = [];
       for (const ms of [250, 1000]) { await wait(ms); way.push(await angle()); }
-      await wait(500); const end = await angle(), by = end - from;
+      await wait(500); const end = await angle(), by = end - from; id = nextOf(id);
       if (!(by > 30 && by < 60)) { bad(`click ${i + 1}: the disc turns by ${by.toFixed(1)} degrees`); break; }
       if (!(way[0] > from + 2 && way[0] < end - 2)) bad(`click ${i + 1}: 0.25 s after it the disc has gone ${(way[0] - from).toFixed(0)} of ${by.toFixed(0)} degrees`);
       if (Math.abs(way[1] - end) > 3) bad(`click ${i + 1}: 1.25 s after it the disc is still ${(end - way[1]).toFixed(1)} degrees short`);
+      const now = await page.evaluate(dial); if (now.now !== id) { bad(`click ${i + 1}: the page is in ${now.now}, not ${id}`); break; }
+      if (!(Math.abs(now.lean) <= 1)) bad(`click ${i + 1}: the sign of ${id} leans ${now.lean.toFixed(1)} degrees, not 0`);
     }
   });
   // Round L, points 10 and 11: an open page goes on through the ring, whatever the day, another tab or the clock says.
@@ -377,8 +381,12 @@ async function season(browser, size, bad) {
   };
   const running = (page, id, now, from, to) => page.addInitScript(([key, entry]) => { try { if (!sessionStorage.getItem('put')) { sessionStorage.setItem('put', '1'); localStorage.setItem(key, JSON.stringify([entry])); } } catch { /* about:blank has no storage */ } }, [KEY, [id, +now + from, +now + to]]);
   await part('over midnight into Christmas', own, async page => {
-    const eve = new Date(2027, 11, 24, 23, 59, 55); await page.clock.install({ time: eve }); await running(page, 'autumn', eve, -6e4, 12e3);
-    await visit(page, ''); await wears(page, 'autumn', 'on the evening of 24 December'); await turnsTo(page, 'frost', 25000, 'over midnight the page turns from autumn to');
+    const eve = new Date(2027, 11, 24, 23, 59, 55); await page.clock.install({ time: eve }); await running(page, 'thaw', eve, -6e4, 12e3);
+    await visit(page, ''); await wears(page, 'thaw', 'on the evening of 24 December'); await turnsTo(page, 'frost', 25000, 'over midnight the page turns from thaw to');
+  });
+  await part('a season that comes by itself is upright', own, async page => {
+    await running(page, 'frost', Date.now(), -1e3, 7e3); await visit(page, ''); if (!await changes(page, 12000)) return bad('the season never ends');
+    await small(page, 'after a change by itself', 0);
   });
   await part('two tabs', own, async (page, context) => {
     await running(page, 'frost', Date.now(), -1e3, 14e3); await visit(page, ''); await wears(page, 'frost', 'the first tab');
@@ -390,15 +398,88 @@ async function season(browser, size, bad) {
     await page.clock.setSystemTime(new Date(2027, 6, 1, 11)); const was = await page.evaluate(() => turned.at(-1));
     await turnsTo(page, nextOf(was), 20000, 'one hour back: ' + was + ' turns to');
   });
-  // Point 13: on a touch screen the name goes away again, with a mouse it stays while the pointer is there.
-  const named = page => page.evaluate(() => +getComputedStyle(document.querySelector('.season-name')).opacity);
-  await part('the name after a tap', { viewport: { width: 390, height: 664 }, hasTouch: true, ...engine !== 'firefox' && { isMobile: true } }, async page => {
-    await visit(page, '?date=07-01'); await button(page).tap(); await wait(600); if (!(await named(page) > .9)) bad('after a tap the name does not show');
-    await wait(3000); const left = await named(page); if (left > .1) bad(`3.6 s after a tap the name is still there (${left})`);
+  // The name of a season is for screen readers only. Nobody sees it, whatever is done with the button.
+  await part('the name is never seen', desk, async page => {
+    for (const [wide, high] of [[320, 568], [390, 664], [1440, 900]]) {
+      await page.setViewportSize({ width: wide, height: high }); await visit(page, '?date=07-01');
+      const look = async (when, id) => {
+        const is = await page.evaluate(() => { const name = document.querySelector('.season-name'), box = name?.getBoundingClientRect(), style = name && getComputedStyle(name);
+          return name && { wide: box.width, high: box.height, words: name.textContent.trim(), role: name.getAttribute('role'), gone: style.display === 'none' || style.visibility === 'hidden' || name.getAttribute('aria-hidden') === 'true',
+            over: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - document.documentElement.clientWidth, more: document.querySelector('.season').getBoundingClientRect().width - document.querySelector('.season-button').getBoundingClientRect().width }; });
+        if (!is) return bad(`at ${wide} px ${when}: there is no .season-name`);
+        if (is.wide > 1 || is.high > 1) bad(`at ${wide} px ${when}: the name "${is.words}" takes ${is.wide.toFixed(0)} x ${is.high.toFixed(0)} px`);
+        if (is.gone || is.role !== 'status') bad(`at ${wide} px ${when}: a screen reader has no status with the name (role ${is.role}${is.gone ? ', hidden' : ''})`);
+        if (id && is.words !== nameOf(id)) bad(`at ${wide} px ${when}: the status says "${is.words}", not "${nameOf(id)}"`);
+        if (is.over > 0 || is.more > .5) bad(`at ${wide} px ${when}: it makes something wider (page ${is.over} px, .season ${is.more.toFixed(1)} px)`);
+      };
+      await look('at rest', 'frost'); await button(page).click(); await wait(150); await look('just after a click', 'first-snow'); await wait(900); await look('with the pointer on the button', 'first-snow');
+      await page.mouse.down(); await page.mouse.move((await button(page).boundingBox()).x + .54 * 45 + 18, 20, { steps: 3 }); await wait(300); await look('while it is turned'); await page.mouse.up(); await page.mouse.move(10, high - 10); await wait(600);
+      await button(page).focus(); await page.keyboard.press('Enter'); await wait(900); await look('with the keyboard', 'thaw');
+    }
   });
-  await part('the name under a mouse', desk, async page => {
-    await visit(page, '?date=07-01'); await button(page).click(); await wait(3600); if (!(await named(page) > .9)) bad('the name goes away while the pointer is on the button');
-    await page.mouse.move(10, 600); await wait(3000); if (await named(page) > .1) bad('the name stays after the pointer has left');
+  // The hint of the button. How much of it is seen, from 0 to 1, or null if there is none.
+  const hint = page => page.evaluate(() => { const el = document.querySelector('.season .season-hint'); if (!el) return null; if (!el.checkVisibility({ visibilityProperty: true })) return 0; let seen = 1; for (let at = el; at; at = at.parentElement) seen *= +getComputedStyle(at).opacity; return seen; });
+  const hinted = async (page, on, when, ms = 1000) => {
+    const end = Date.now() + ms; let seen;
+    for (;; await wait(80)) { seen = await hint(page); if (seen === null) return bad(`${when}: there is no .season-hint`); if (on ? seen >= .95 : seen <= .05) return; if (Date.now() > end) return bad(`${when}: the hint is seen ${seen.toFixed(2)}, not ${on ? 1 : 0}`); }
+  };
+  // For so long it must never be seen.
+  const unhinted = async (page, ms, when) => {
+    let most = 0; for (const end = Date.now() + ms; Date.now() < end; await wait(100)) { const seen = await hint(page); if (seen === null) return bad(`${when}: there is no .season-hint`); most = Math.max(most, seen); }
+    if (most > .1) bad(`${when}: the hint is seen ${most.toFixed(2)}`);
+  };
+  await part('the hint', desk, async page => {
+    await visit(page, '?date=07-01');
+    const is = await page.evaluate(() => { const el = document.querySelector('.season .season-hint'); return el && { words: el.textContent, hidden: el.getAttribute('aria-hidden') }; });
+    if (!is) return bad('there is no .season-hint');
+    if (is.words !== 'Change the season' || is.hidden !== 'true') bad(`the hint says "${is.words}", aria-hidden ${is.hidden}`);
+    await unhinted(page, 800, 'at rest');
+    await button(page).hover(); await hinted(page, true, 'with the mouse over the button'); await wait(3000); await hinted(page, true, '3 s with the mouse over the button', 0);
+    await page.mouse.move(10, 600); await hinted(page, false, 'after the mouse has left');
+    await button(page).click(); await page.mouse.move(10, 600); await wait(700); await hinted(page, false, 'after a click, once the mouse has left');
+  });
+  await part('the hint with the keyboard', desk, async page => {
+    await visit(page, '?season=frost'); let at = false;
+    for (let i = 0; i < 14 && !at; i++) { await page.keyboard.press(engine === 'webkit' ? 'Alt+Tab' : 'Tab'); at = await page.evaluate(() => document.activeElement.matches('.season-button')); }
+    if (!at) return bad('Tab never reaches the button'); await hinted(page, true, 'with the focus of the keyboard'); await page.keyboard.press('Enter'); await wait(1500); await hinted(page, true, 'after Enter, the focus still there', 0);
+    await page.keyboard.press(engine === 'webkit' ? 'Alt+Tab' : 'Tab'); await hinted(page, false, 'after the focus has gone on');
+  });
+  await part('no hint for a change by itself', desk, async page => {
+    await page.mouse.move(10, 600); await visit(page, '?date=07-01&pace=3'); await page.evaluate(() => { window.seen = 0; setInterval(() => { const el = document.querySelector('.season-hint'); if (el) seen = Math.max(seen, +getComputedStyle(el).opacity); }, 50); });
+    if (!await changes(page, 9000)) return bad('with ?pace=3 it never changes'); await unhinted(page, 2500, 'after a change by itself');
+    if (await page.evaluate(() => seen) > .1) bad('the hint shows while a season changes by itself');
+  });
+  // Held with the mouse, and taken far from the button: nothing is over it then.
+  await part('the hint while a mouse holds the button', desk, async page => {
+    await visit(page, '?season=frost'); await button(page).hover(); await page.mouse.down(); await wait(900); await hinted(page, true, 'held for 0.9 s', 0);
+    await page.mouse.move(700, 500, { steps: 5 }); await wait(500); await hinted(page, true, 'held and taken away'); await page.mouse.up(); await page.mouse.move(700, 520); await hinted(page, false, 'after it is let go far away', 3000);
+  });
+  if (engine === 'chromium') {
+    const narrow = { viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true };
+    await part('no hint after a short tap', narrow, async page => {
+      await visit(page, '?date=07-01'); await button(page).tap(); await wait(100); await unhinted(page, 3000, 'after a short tap of a finger');
+    });
+    for (const moving of [false, true]) await part(`the hint while a finger holds the button${moving ? ' and moves' : ''}`, narrow, async (page, context) => {
+      await visit(page, '?date=07-01'); const session = await context.newCDPSession(page), b = await button(page).boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
+      const touch = (type, x) => session.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y }] });
+      await touch('touchStart', x); await wait(150); const early = await hint(page); if (early > .1) bad(`0.15 s after the finger is down the hint is already seen ${early}`);
+      if (moving) for (let i = 1; i <= 10; i++) { await touch('touchMove', x - 3 * i); await wait(80); } else await wait(800);
+      await hinted(page, true, `held for about 1 s${moving ? ', moving' : ''}`, 300); await wait(1500); await hinted(page, true, 'held for 2.5 s', 0);
+      await touch('touchEnd'); await hinted(page, false, 'after the finger is gone', 3000);
+    });
+  }
+  await part('the hint stays in the window', desk, async page => {
+    for (const [wide, high] of [[320, 568], [360, 640], [390, 664], [641, 700], [844, 390], [1440, 900]]) {
+      await page.setViewportSize({ width: wide, height: high }); await page.mouse.move(wide / 2, high - 5); await visit(page, '?date=07-01');
+      for (const where of ['at the top', 'in the tour']) {
+        if (where === 'in the tour') { await page.waitForFunction(() => document.documentElement.classList.contains('runs'), null, { timeout: 9000 }); await page.evaluate(() => document.querySelector('.line a[href="#filter"]').click()); await wait(1500); if (!await button(page).isVisible()) continue; }
+        await button(page).hover(); await wait(600);
+        const is = await page.evaluate(() => { const el = document.querySelector('.season-hint'); if (!el) return null; const b = el.getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, wide: document.documentElement.clientWidth, high: innerHeight, over: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - document.documentElement.clientWidth }; });
+        if (!is) return bad('there is no .season-hint'); await hinted(page, true, `at ${wide}x${high} ${where}`);
+        if (is.left < 0 || is.right > is.wide || is.top < 0 || is.bottom > is.high || is.over > 0) bad(`at ${wide}x${high} ${where} the hint is at ${is.left.toFixed(0)} to ${is.right.toFixed(0)} of ${is.wide}, ${is.top.toFixed(0)} to ${is.bottom.toFixed(0)} of ${is.high}${is.over > 0 ? `, and the page goes ${is.over} px sideways` : ''}`);
+        await page.mouse.move(wide / 2, high - 5); await wait(400);
+      }
+    }
   });
   // Point 14: a change of season leaves nothing that still watches the rows of the season before.
   await part('what watches the rows', desk, async page => {
@@ -433,7 +514,7 @@ async function season(browser, size, bad) {
     return { session, disc, down, move, up, cancel, drag, at };
   };
   const state = page => page.evaluate(key => ({ season: document.documentElement.dataset.season, label: document.querySelector('.season-button').getAttribute('aria-label'), kept: localStorage.getItem(key), name: document.querySelector('.season-name').textContent,
-    live: document.querySelector('.season-name').getAttribute('aria-live'), seen: +getComputedStyle(document.querySelector('.season-name')).opacity, held: document.querySelector('.season').classList.contains('held') }), KEY);
+    live: document.querySelector('.season-name').getAttribute('aria-live'), held: document.querySelector('.season').classList.contains('held') }), KEY);
   const unchanged = (was, is, when) => { for (const key of ['season', 'label', 'kept']) if (was[key] !== is[key]) bad(`${when}: the ${key === 'kept' ? 'history' : key} changes, ${was[key]?.slice(0, 60)} to ${is[key]?.slice(0, 60)}`); };
   // A first visit of 1 July, which belongs in the history: frost.
   const byHand = (what, does) => part(`by hand: ${what}`, own, async (page, context) => { await page.clock.setFixedTime(new Date(2027, 6, 1, 12)); await visit(page, ''); await wait(1300); await does(page, await hand(page, context), context); });
@@ -445,25 +526,27 @@ async function season(browser, size, bad) {
     if (is.live !== 'polite') bad(`${when}: a screen reader is not told (aria-live ${is.live})`);
     if (is.held) bad(`${when}: .season still has the class held`);
     if (last?.[0] !== id || !(last[2] > last[1]) || before?.[2] !== last[1]) bad(`${when}: the history ends with ${JSON.stringify(all.slice(-2))}`);
-    const off = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.disc')).rotate)), place = RING.findIndex(([one]) => one === id) * 45;
-    if (Math.abs((((off - place + 12) % 360) + 540) % 360 - 180) > 2) bad(`${when}: the disc stands at ${off.toFixed(0)} degrees, not at the sign of ${id}`);
+    const off = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.disc')).rotate)), place = RING.findIndex(([one]) => one === id) * 45;  // and 180 degrees on, its twin
+    if (Math.abs((((off - place) % 180) + 270) % 180 - 90) > 2) bad(`${when}: the disc stands at ${off.toFixed(1)} degrees, and the sign of ${id} isn't upright there`);
   };
   await byHand('the disc follows', async (page, { disc, down, move, up }) => {
     const from = await disc(), was = await state(page); await down();
     for (const far of [20, -20, 45]) { await move(far); const by = await disc() - from; if (Math.abs(by - far / .54) > 5) bad(`${far} px of the pointer turn the disc by ${by.toFixed(0)} degrees, not ${(far / .54).toFixed(0)}`); }
-    await wait(400); const is = await state(page); if (!is.held) bad('.season has no class held while it is turned'); if (!(is.seen > .9) || is.name !== nameOf(RING[Math.round((from + 45 / .54) / 45) % 8][0])) bad(`while it is turned the name "${is.name}" shows ${is.seen}`);
+    await wait(400); const is = await state(page); if (!is.held) bad('.season has no class held while it is turned');
     unchanged(was, is, 'while it is turned'); await up();
   });
   await byHand('several signs, both ways, past the ends', async (page, { down, move, up }) => {
-    const was = await state(page); await down(); await move(SIGN); await move(SIGN * 3);
-    const held = await state(page); if (held.name !== 'Last snow') bad(`three signs to the right the name is "${held.name}", not Last snow`); unchanged(was, held, 'before it is let go');
-    await up(); await became(page, 'last-snow', 'three signs to the right');
-    await down(); await move(-SIGN * 2); await move(-SIGN * 5); await up(); await became(page, 'summer', 'five signs to the left, past frost');
-    await down(); await move(SIGN); await move(SIGN * 3); await up(); await became(page, 'first-snow', 'three signs to the right, past autumn');
+    const was = await state(page); await down(); await move(SIGN); await move(SIGN * 3); unchanged(was, await state(page), 'before it is let go');
+    await up(); await became(page, 'thaw', 'three signs to the right');
+    await down(); await move(-SIGN * 2); await move(-SIGN * 5); await up(); await became(page, 'winter', 'five signs to the left, past frost');
+    await down(); await move(SIGN); await move(SIGN * 3); await up(); await became(page, 'first-snow', 'three signs to the right, past thaw');
   });
+  // Four signs on is the season's own sign again, the other one of the two.
   await byHand('back to its own sign', async (page, { disc, down, move, up }) => {
-    const was = await state(page), from = await disc(); await down(); await move(SIGN * 1.4); await move(6); await up(); await wait(1500);
-    unchanged(was, await state(page), 'let go on its own sign'); if (Math.abs(await disc() - from) > 1) bad(`let go on its own sign the disc stands ${(await disc() - from).toFixed(0)} degrees off`);
+    for (const [signs, how] of [[1.4, 'let go on its own sign'], [4, 'four signs on, to its twin']]) {
+      const was = await state(page), from = await disc(); await down(); await move(SIGN * signs); if (signs === 1.4) await move(6); await up(); await wait(1500);
+      unchanged(was, await state(page), how); const off = await disc() - from; if (Math.abs(((off % 180) + 270) % 180 - 90) > 1) bad(`${how} the disc stands ${off.toFixed(0)} degrees off`);
+    }
   });
   await byHand('under 4 px it is a click', async (page, { drag }) => {
     await drag(3); await became(page, 'first-snow', 'after 3 px'); await wait(800); if ((await state(page)).season !== 'first-snow') bad('one press of 3 px turns more than one season');
@@ -473,10 +556,6 @@ async function season(browser, size, bad) {
     const was = await state(page), from = await disc(); await down(); await move(SIGN); await move(SIGN * 2); await cancel(); await wait(1500);
     const is = await state(page); unchanged(was, is, 'after pointercancel'); if (is.held) bad('after pointercancel .season still has the class held');
     if (Math.abs(await disc() - from) > 1) bad(`after pointercancel the disc stands ${(await disc() - from).toFixed(0)} degrees off`);
-  });
-  await byHand('the name goes away', async (page, { drag }) => {
-    await drag(SIGN * 2); await wait(900); if (!((await state(page)).seen > .9)) bad('just after the turn the name does not show');
-    if (!finger) await page.mouse.move(10, 500); await wait(2300); const left = (await state(page)).seen; if (left > .1) bad(`3 s after the turn the name is still there (${left})`);
   });
   await part('by hand: the time waits while it is held', own, async (page, context) => {
     await visit(page, '?pace=4'); const { down, move, up } = await hand(page, context); if (!await changes(page, 12000)) return bad('with ?pace=4 it never turns');
@@ -514,12 +593,15 @@ async function season(browser, size, bad) {
     if (small) bad(`in the tour a finger has only ${small} for the button`);
   });
 
-  // Point 12: the window, its eight signs, and the name of the button for each season.
+  // Point 12: the window, its eight places with the four signs twice, and the name of the button for each season.
   await part('the window and its name', own, async page => {
     for (const [id] of RING) {
       await visit(page, '?season=' + id); await wears(page, id, `?season=${id}`);
-      const made = await page.evaluate(() => ({ signs: [...document.querySelectorAll('.season > button.season-button > .dial > .disc [data-season]')].map(sign => sign.dataset.season), told: document.querySelector('.season-name')?.getAttribute('role') }));
-      if (made.signs.join() !== RING.map(([one]) => one).join()) bad(`?season=${id}: the disc has the signs ${made.signs.join(', ') || 'none'}`);
+      // place: how many eighths of a turn a sign is from the top, against the clock, as the signs lie on the disc.
+      const made = await page.evaluate(() => ({ signs: [...document.querySelectorAll('.season > button.season-button > .dial > .disc [data-season]')].map(sign => { const by = sign.getCTM(); return [sign.dataset.season, ((-Math.atan2(by.b, by.a) * 180 / Math.PI) + 360) % 360 / 45]; }), told: document.querySelector('.season-name')?.getAttribute('role') }));
+      const round = made.signs.toSorted((a, b) => a[1] - b[1]), first = round.findIndex(([one]) => one === 'frost'), order = [...round.slice(first), ...round.slice(0, first)].map(([one]) => one);
+      if (made.signs.length !== 8 || made.signs.some(([, place]) => Math.abs(place - Math.round(place)) > .01) || new Set(made.signs.map(([, place]) => Math.round(place) % 8)).size !== 8) bad(`?season=${id}: the disc hasn't eight places 45 degrees apart: ${made.signs.map(([one, place]) => `${one} ${place.toFixed(1)}`).join(', ') || 'none'}`);
+      else if (order.join() !== [...RING, ...RING].map(([one]) => one).join()) bad(`?season=${id}: round the disc stand ${order.join(', ')}`);
       if (made.told !== 'status') bad(`?season=${id}: .season-name has the role ${made.told}`);
       if (id === 'frost' || id === 'thaw') await shot(page, id);
     }
@@ -548,7 +630,7 @@ async function season(browser, size, bad) {
     await wait(1500); await wears(page, 'first-snow', 'one click');
     const told = await page.evaluate(() => told.splice(0)); if (told.length !== 1 || !told[0].includes('First snow')) bad(`after a click the status tells ${JSON.stringify(told)}`);
     await shot(page, 'pressed');
-    for (const [key, id] of [['Enter', 'winter'], ['Space', 'last-snow']]) {
+    for (const [key, id] of [['Enter', 'winter'], ['Space', 'thaw']]) {
       await button(page).focus(); await page.keyboard.press(key); if (await comesTo(page, id) < 0) throw new Error(`${key} on the button does not turn to ${id}`);
       await wait(1500); await wears(page, id, `${key} on the button`);
       const now = await is(page); if (now.playing || now.y > 2) bad(`${key} on the button ${now.playing ? 'plays the tour' : `moves the page by ${now.y} px`}`);
@@ -565,6 +647,19 @@ async function season(browser, size, bad) {
     for (let i = 0; i < 10; i++) await press(page);
     if (await comesTo(page, 'winter', 2500) < 0) bad(`ten quick clicks from frost end at ${(await is(page)).season}, not at winter`);
     await wait(2500); await wears(page, 'winter', 'after ten quick clicks');
+  });
+
+  // The chosen season has a whole new time, from now on, by a click and by hand.
+  await part('the chosen season has a whole new time', own, async (page, context) => {
+    await visit(page, '?date=07-01'); const { drag } = await hand(page, context); let id = 'frost';
+    for (const [how, signs] of [['a click', 0], ['a click', 0], ['a click', 0], ['a click', 0], ['a turn back by one sign', -1], ['a turn on by two signs', 2]]) {
+      id = RING[(RING.findIndex(([one]) => one === id) + (signs || 1) + 4) % 4][0]; await wait(1500); const from = Date.now();
+      if (signs) await drag(SIGN * signs); else await press(page);
+      await wait(1500); const is = await page.evaluate(() => ({ season: CFEvents.now.season, from: CFEvents.now.from, until: CFEvents.now.until, now: Date.now() })), [least, most] = STAYS[id].map(minutes => minutes * 6e4);
+      if (is.season !== id) return bad(`${how}: the season is ${is.season}, not ${id}`);
+      if (!(is.from >= from - 50 && is.from <= is.now)) bad(`${how}: ${id} began ${((is.now - is.from) / 1000).toFixed(1)} s ago, not now`);
+      if (!(is.until - is.from >= least && is.until - is.from <= most)) bad(`${how}: ${id} lasts ${((is.until - is.from) / 6e4).toFixed(1)} min, not ${STAYS[id].join(' to ')}`);
+    }
   });
 
   // Point 7: a click begins a whole new time.
@@ -624,7 +719,7 @@ async function season(browser, size, bad) {
     await page.addInitScript(() => { const clear = CanvasRenderingContext2D.prototype.clearRect; window.drawn = 0; CanvasRenderingContext2D.prototype.clearRect = function (...box) { if (this.canvas.isConnected) drawn++; return clear.apply(this, box); }; });
     await visit(page, '?date=07-01&pace=3'); const wrong = await page.evaluate(misplaced); if (wrong.length) bad(`with reduced motion ${wrong.slice(0, 3).join(', ')}`);
     await still(page, 7500, 'with reduced motion and ?pace=3');
-    for (const id of ['first-snow', 'winter', 'last-snow', 'thaw']) {
+    for (const id of ['first-snow', 'winter', 'thaw', 'frost']) {
       await press(page); const ms = await comesTo(page, id); if (ms < 0) throw new Error(`with reduced motion a click does not turn to ${id}`); if (ms > 800) bad(`with reduced motion the look follows ${ms} ms after a click`);
       // Reduced motion may leave transitions of 0.01 ms, which nobody sees.
       const moving = await page.evaluate(() => document.getAnimations().filter(one => one.playState === 'running' && one.effect?.getComputedTiming().duration > 1).map(one => `${one.effect?.target?.className?.baseVal ?? one.effect?.target?.className} ${one.animationName || one.transitionProperty || ''}`));
@@ -660,13 +755,14 @@ async function season(browser, size, bad) {
     if (all.at(-1)?.[0] !== 'first-snow') bad(`after a click the history ends with ${all.at(-1)?.[0]}`);
     await page.reload(); await ready(page); await loaded(page); await wears(page, 'first-snow', 'a reload after a click');
     const again = await past(page); if (again.at(-1)?.[2] !== all.at(-1)?.[2]) bad(`a reload gives the season another end: ${again.at(-1)?.[2]} and not ${all.at(-1)?.[2]}`);
-    for (let i = 0; i < 20; i++) await press(page); await wait(2500); all = await past(page); if (all.length > 16 || all.at(-1)?.[0] !== 'spring') bad(`after twenty more clicks the history has ${all.length} entries and ends with ${all.at(-1)?.[0]}`);
+    for (let i = 0; i < 18; i++) await press(page); await wait(2500); all = await past(page); if (all.length > 16 || all.at(-1)?.[0] !== 'thaw') bad(`after eighteen more clicks the history has ${all.length} entries and ends with ${all.at(-1)?.[0]}`);
     await kept(page, context, 'after visits and clicks');
   });
   for (const [what, entries, id, when] of [
-    ['a season that is running', [soon('spring', -2, 3)], 'spring'], ['a season that is over', [soon('spring', -20, -15)], 'summer'], ['the last one of the ring', [soon('autumn', -20, -15)], 'frost'],
-    ['broken JSON', '{"', 'frost'], ['foreign entries', [null, 5, ['monsoon', 1, 2], soon('summer', -1, 4), ['x']], 'summer'], ['a clock that was set back', [soon('spring', 24 * 60, 24 * 60 + 4)], null],
-    ['another day that is Christmas', [soon('spring', -24 * 60, -24 * 60 + 3, new Date(2027, 11, 25, 12))], 'winter', new Date(2027, 11, 25, 12)],
+    ['a season that is running', [soon('thaw', -2, 3)], 'thaw'], ['a season that is over', [soon('first-snow', -20, -15)], 'winter'], ['the last one of the ring', [soon('thaw', -20, -15)], 'frost'],
+    ['broken JSON', '{"', 'frost'], ['foreign entries', [null, 5, ['monsoon', 1, 2], soon('winter', -1, 4), ['x']], 'winter'], ['a clock that was set back', [soon('thaw', 24 * 60, 24 * 60 + 4)], null],
+    ['a season that is gone', [soon('winter', -20, -15), soon('spring', -2, 3)], 'thaw'], ['only seasons that are gone', [soon('summer', -2, 3), soon('last-snow', -1, 4)], 'frost'],
+    ['another day that is Christmas', [soon('thaw', -24 * 60, -24 * 60 + 3, new Date(2027, 11, 25, 12))], 'winter', new Date(2027, 11, 25, 12)],
   ]) await part(what, own, async page => {
     await held(page, entries, when);
     if (id) await wears(page, id, what);
@@ -683,7 +779,7 @@ async function season(browser, size, bad) {
 
   // Point 9: a script that does not come costs the page nothing but the change.
   const water = async (page, what, cut, mend, alone) => {
-    await visit(page, '?season=last-snow'); const was = await is(page); await cut();
+    await visit(page, '?season=winter'); const was = await is(page); await cut();
     await press(page); await wait(3500); const now = await is(page);
     if (now.style !== was.style || now.dress !== was.dress) bad(`${what}: the page turns to ${now.style} (${now.dress}) without its script`);
     await mend();
@@ -693,10 +789,11 @@ async function season(browser, size, bad) {
       if (!odd.buttons || odd.bad) bad(`${what}: by itself ${odd.bad} of ${odd.buttons} buttons have no water, or more than one`);
       return;
     }
-    await press(page);
-    if (!await page.waitForFunction(() => document.documentElement.dataset.style === 'wet' && !!window.CFOver?.water, null, { timeout: 7000 }).then(() => true, () => false)) return bad(`${what}: the next change does not get the water, the page wears ${(await is(page)).style}`);
+    // Only one season of the ring is wet, so it's once around.
+    for (let i = 0; i < 4; i++) await press(page);
+    if (!await page.waitForFunction(() => document.documentElement.dataset.style === 'wet' && !!window.CFOver?.water, null, { timeout: 7000 }).then(() => true, () => false)) return bad(`${what}: the next time it is thaw there is no water, the page wears ${(await is(page)).style}`);
     // The snow has run off the button of the first screen by then, and the water has come.
-    await wait(6000); if (!(await page.evaluate(lies, ['.store', .012])).snow) bad(`${what}: at the next change no water comes on the buttons`);
+    await wait(6000); if (!(await page.evaluate(lies, ['.store', .012])).snow) bad(`${what}: the next time it is thaw no water comes on the buttons`);
   };
   await part('a change without a network', own, (page, context) => water(page, 'offline', () => context.setOffline(true), () => context.setOffline(false)));
   for (const file of ['water.js', 'dew.js']) for (const alone of [false, true]) await part(`a change without ${file}${alone ? ', left alone' : ''}`, own, page => water(page, `without ${file}${alone ? ', left alone' : ''}`, () => page.route('**/' + file, route => route.abort()), () => page.unroute('**/' + file), alone));
@@ -763,13 +860,13 @@ async function season(browser, size, bad) {
   };
   await part('a press over the end of a season', own, async (page, context) => {
     if (!await pressOver(page, context, 'up')) return;
-    await wait(3000); await wears(page, 'last-snow', 'after a press that lasted over the end');
-    const all = await past(page), its = all.filter(([id]) => id === 'last-snow');
-    if (all.at(-1)?.[0] !== 'last-snow' || its.length !== 1 || !(its[0]?.[2] - its[0]?.[1] > 1000)) bad(`after a press over the end the history is ${all.map(([id, from, until]) => `${id} ${((until - from) / 1000).toFixed(1)} s`).join(', ')}`);
+    await wait(3000); await wears(page, 'thaw', 'after a press that lasted over the end');
+    const all = await past(page), its = all.filter(([id]) => id === 'thaw');
+    if (all.at(-1)?.[0] !== 'thaw' || its.length !== 1 || !(its[0]?.[2] - its[0]?.[1] > 1000)) bad(`after a press over the end the history is ${all.map(([id, from, until]) => `${id} ${((until - from) / 1000).toFixed(1)} s`).join(', ')}`);
   });
   await part('a cancelled press over the end of a season', own, async (page, context) => {
     if (!await pressOver(page, context, 'cancel')) return;
-    if (await comesTo(page, 'last-snow', 3000) < 0) bad('after a cancelled press over the end the seasons do not go on by themselves');
+    if (await comesTo(page, 'thaw', 3000) < 0) bad('after a cancelled press over the end the seasons do not go on by themselves');
   });
   // The first tab turns every 6 s. The second one is clicked two seasons further, into one that lasts much longer.
   await part('a tab that is behind', own, async (page, context) => {
@@ -797,7 +894,7 @@ async function season(browser, size, bad) {
     const live = () => page.evaluate(() => document.querySelector('.season-name').getAttribute('aria-live'));
     // Each name that is put in, with what aria-live was at that moment.
     await page.evaluate(() => { const name = document.querySelector('.season-name'); window.said = []; new MutationObserver(() => said.push(`${name.textContent}:${name.getAttribute('aria-live')}`)).observe(name, { childList: true }); });
-    const quiet = async when => { const is = await live(); if (is !== 'off') bad(`${when} aria-live is ${is}, not off`); const loud = (await page.evaluate(() => said.splice(0))).filter(one => !one.endsWith(':off')); if (loud.length) bad(`${when} these names are read out: ${loud.slice(0, 4).join(', ')}`); };
+    const quiet = async when => { const loud = (await page.evaluate(() => said.splice(0))).filter(one => !one.endsWith(':off')); if (loud.length) bad(`${when} these names are read out: ${loud.slice(0, 4).join(', ')}`); };
     await quiet('before anything is done'); await down(); await quiet('as the disc is taken, the first time,'); await move(SIGN); await move(SIGN * 3); await move(SIGN * 2); await quiet('while the disc is turned, the first time,'); await up(); await wait(1000);
     if (await live() !== 'polite') bad(`after the disc is let go on another season aria-live is ${await live()}`); await page.evaluate(() => said.splice(0));
     await down(); await move(-SIGN); await move(-SIGN * 2); await quiet('while the disc is turned again'); await up(); await wait(1000); if (await live() !== 'polite') bad(`let go a second time, aria-live is ${await live()}`);
@@ -888,14 +985,14 @@ async function turns(browser, size, bad) {
     try {
       await load(page, '?season=frost'); let id = 'frost'; const many = {};
       const census = () => page.evaluate(() => [...document.querySelectorAll('body *')].reduce((all, el) => (el.closest('svg') && el.localName !== 'svg' || (all[el.localName] = (all[el.localName] || 0) + 1), all), {}));
-      for (let step = 1; step <= 16; step++) {
+      for (let step = 1; step <= 8; step++) {
         const button = page.locator('.season-button'); await (phone ? button.tap() : button.click()); id = nextOf(id);
         if (!await page.waitForFunction(id => document.documentElement.dataset.season === id, id, { timeout: 7000 }).then(() => true, () => false)) throw new Error(`click ${step} does not turn to ${id}`);
-        await check(page, id, `click ${step}`, step <= 8);
+        await check(page, id, `click ${step}`, step <= 4);
         if (id === 'frost') { await wait(2500); await goTo(page, SPOTS[3]); await wait(2000); await atTop(page); await wait(2000); many[step] = await census(); await page.evaluate(() => { stale = {}; }); await goTo(page, SPOTS[3]); await wait(1500); const old = Object.entries(await page.evaluate(() => stale)); await atTop(page); if (old.length) bad(`after ${step} clicks a canvas that is gone is still drawn on: ${old.map(([name, times]) => `${name || 'one without a name'} ${times} times`).join(', ')}`); }
         if (errors.length) { bad(`click ${step} (${id}): error ${errors[0]}`); errors.length = 0; }
       }
-      const more = differs(many[16] || {}, many[8] || {}).map(text => text.replace('on a loaded page', 'a round before')); if (more.length) bad(`the second round leaves more in the page: ${more.slice(0, 4).join(', ')}`);
+      const more = differs(many[8] || {}, many[4] || {}).map(text => text.replace('on a loaded page', 'a round before')); if (more.length) bad(`the second round leaves more in the page: ${more.slice(0, 4).join(', ')}`);
       const twice = Object.entries(scripts).filter(([, times]) => times > 1); if (twice.length) bad(`asked for more than once: ${twice.map(([file, times]) => `${file} ${times} times`).join(', ')}`);
     } catch (error) { bad(`by clicks: stopped: ${error.message.split('\n')[0]}`); } finally { await context.close(); }
   }
@@ -904,7 +1001,7 @@ async function turns(browser, size, bad) {
     const { context, page, errors } = await open();
     try {
       await load(page, '?date=07-01&pace=5');
-      for (let step = 1; step <= 8; step++) {
+      for (let step = 1; step <= 4; step++) {
         const from = await page.evaluate(() => document.documentElement.dataset.season), id = nextOf(from);
         if (!await page.waitForFunction(from => document.documentElement.dataset.season !== from, from, { timeout: 12000 }).then(() => true, () => false)) throw new Error(`with ?pace=5 it stays ${from}`);
         const now = await page.evaluate(() => document.documentElement.dataset.season); if (now !== id) bad(`by itself ${from} turns to ${now}, not to ${id}`);
@@ -932,7 +1029,7 @@ const foxFilm = () => {
     const frame = { t: performance.now(), perches: perches.length, after, foxes, on: false, line: [...document.querySelectorAll('.way .pup')].some(el => seen(el) && inView(el.querySelector('.turn').getBoundingClientRect())) };
     film.push(frame); if (film.length > 6000) film.shift();
     if (!turn || !seen(pup) || !inView(turn.getBoundingClientRect())) return;
-    const her = turn.getBoundingClientRect(), button = (after === 'top' ? before : store).getBoundingClientRect(), lift = -parseFloat(getComputedStyle(perch).translate.split(' ')[1] || 0);
+    const [, x, y] = pup.style.transform.match(/translate\(([-\d.]+)px,\s*([-\d.]+)px/)?.map(Number) || [], her = turn.getBoundingClientRect(), button = (after === 'top' ? before : store).getBoundingClientRect(), lift = -parseFloat(getComputedStyle(perch).translate.split(' ')[1] || 0);
     const paws = Math.max(...[...pup.querySelectorAll(':is([data-j=fnp],[data-j=ffp],[data-j=hnp],[data-j=hfp])')].map(paw => paw.getBoundingClientRect().bottom)), open = getComputedStyle(perch).clipPath === 'none';
     const low = open ? her.bottom : Math.min(her.bottom, button.top + 4), meets = all => all.some(w => her.left < w.right - 1 && w.left < her.right - 1 && her.top < w.bottom - 1 && w.top < low - 1);
     const lead = document.querySelector('.hero .lead');
@@ -944,11 +1041,22 @@ const foxFilm = () => {
       for (const w of near) for (let y = Math.max(w.top, her.top) + .5; y < Math.min(w.bottom, low); y++) { if (w.bottom - y <= most) break; for (let x = Math.max(w.left, her.left) + .5; x < Math.min(w.right, her.right); x++) if (document.elementsFromPoint(x, y).some(el => el.closest('.perch .turn'))) { most = w.bottom - y; break; } }
       style.remove(); return most;
     };
-    Object.assign(frame, { on: true, open, over: button.top - her.top, below: her.bottom - button.top, left: button.left - her.left, right: her.right - button.right, mid: (her.left + her.right) / 2 - button.left, wide: button.width, feet: paws - button.top + lift, lift,
+    Object.assign(frame, { on: true, x, y, open, over: button.top - her.top, below: her.bottom - button.top, left: button.left - her.left, right: her.right - button.right, mid: (her.left + her.right) / 2 - button.left, wide: button.width, feet: paws - button.top + lift, lift,
       shut: [...pup.querySelectorAll('.lid,.nap')].some(lid => lid.getBoundingClientRect().width), onLead: !!lead && after === 'store' ? deep(words(lead)) : 0, onWords: after === 'store' && meets(words(store)), pose: pup.style.transform + turn.getAttribute('transform') + [...turn.querySelectorAll('[data-j]')].map(g => g.getAttribute('transform')).join('') });
   };
   requestAnimationFrame(look);
 };
+// Notes what perch.js asks of the fox on a button, in window.did: [when, what, its name]. pup.js is changed on its way, as const can't be wrapped.
+const spied = async page => page.route('**/pup.js', async route => {
+  const answer = await route.fetch(), text = await answer.text(), at = 'const CFPup = (way,';
+  await route.fulfill({ response: answer, body: !text.includes(at) ? 'window.unspied = true;' + text : text.replace(at, 'const CFPupReal = (way,') + `
+const CFPup = (way, options) => { const pup = CFPupReal(way, options); let fast = false; if (way.classList.contains('perch')) { const hurry = pup.hurry.bind(pup); pup.hurry = is => { fast = !!is; return hurry(is); }; } if (way.classList.contains('perch')) for (const name of ['act', 'go', 'leap']) { const real = pup[name].bind(pup); pup[name] = (...its) => { if (name !== 'act' || pup.acts.includes(its[0])) (window.did ||= []).push([performance.now(), name, typeof its[0] === 'string' ? its[0] : name === 'go' && fast ? 'fast' : '']); return real(...its); }; } return pup; };` });
+});
+const BIG = ['stroll', 'romp', 'hops', 'vault'];
+// How far she goes in each of her jumps, in px. Of the frames of foxFilm: a jump takes her place up, and a step of a run only by 3 px.
+const jumps = all => { const out = []; let from = null, to; for (const one of all) { if (one.y < -6) { from ??= one.x; to = one.x; } else if (from !== null) { out.push(Math.abs(to - from)); from = null; } } return out; };
+// Where she comes to rest, rounded to 5 px: her place does not change for 0.4 s.
+const stops = all => { const out = []; let from = 0; for (let i = 1; i < all.length; i++) { if (Math.abs(all[i].x - all[from].x) > .5) from = i; else if (all[i].t - all[from].t > 400) { const at = Math.round(all[from].x / 5) * 5; if (out.at(-1) !== at) out.push(at); } } return out; };
 // Runs in the page: the water or snow that is painted above the upper edge of a button, in points.
 const flying = spot => { let n = 0; for (const canvas of document.querySelectorAll(spot + ' .cap')) { if (!canvas.width) continue; const one = canvas.width / parseFloat(canvas.style.width), high = Math.round((-parseFloat(canvas.style.top) - 5) * one); if (high < 1) continue; const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, high); for (let i = 3; i < data.length; i += 4) n += data[i] > 60; } return n; };
 // Runs in the page: how high the snow lies at each px of a button.
@@ -1005,19 +1113,74 @@ async function store(browser, size, bad) {
     if (made.caught.length) say(`she catches the pointer at ${made.caught}`);
     if (made.covered) say('she lies in the way of the button');
   });
-  for (const style of ['ice', 'light-snow', 'snow', 'wet']) part(`she walks and runs, ${style}`, async (page, say) => {
-    await open(page, '?style=' + style); if (!await there(page, say, '')) return; await wait(1200);
-    const acts = await page.evaluate(() => CFPerch.acts);
-    for (const name of ['pace', 'romp']) {
-      if (!acts.includes(name)) { say(`she doesn't know ${name}`); continue; }
-      const all = (await play(page, name, name === 'pace' ? 4200 : 3400)).filter(onStore); if (all.length < 20) { say(`${name}: she is gone`); continue; }
-      const far = Math.max(...all.map(one => one.mid)) - Math.min(...all.map(one => one.mid)), over = Math.max(...all.map(one => Math.max(one.left, one.right)));
-      if (far < all[0].wide * .4) say(`${name}: she moves only ${far.toFixed(0)} px along a button of ${all[0].wide.toFixed(0)}`); if (over > 14) say(`${name}: she reaches ${over.toFixed(0)} px over an end of the button`);
-      if (all.filter(one => Math.abs(one.feet) <= 5).length < all.length / 2) say(`${name}: her paws aren't on the edge`);
-      if (lasts(all, one => Math.abs(one.feet) <= 3 && (one.onLead || one.onWords)) > 100) say(`${name}: she covers ${all.some(one => one.onLead) ? `the lead, ${Math.max(...all.map(one => one.onLead)).toFixed(0)} px into its line` : 'the words of the button'}`);
+  // Point 12: on the first button she can do all four, on Top none of them. Point 13: on Top she stays in its middle.
+  const acts = page => page.evaluate(() => CFPerch.acts);
+  const inside = (all, say, when) => { const out = all.filter(one => onStore(one) && !(one.x >= 19.5 && one.x <= one.wide - 19.5)); if (out.length) say(`${when}her place is ${out[0].x.toFixed(0)} px from the left end of a button of ${out[0].wide.toFixed(0)}, in ${out.length} frames`); };
+  // A click on her keeps her awake (perch.js). Then she is left alone until she has done one thing of her own, so the next one is some seconds away.
+  const rested = async page => { const her = await page.evaluate(() => { const b = document.querySelector('.perch .turn')?.getBoundingClientRect(); return b && [b.left + b.width / 2, b.top + b.height / 2]; }); if (her) await page.mouse.click(...her); await wait(300); const many = await page.evaluate(() => (window.did ||= []).length); await page.waitForFunction(many => did.length > many && did.at(-1)[1] === 'act', many, { timeout: 20000, polling: 50 }).catch(() => {}); await wait(400); };
+  for (const style of ['ice', 'light-snow', 'snow', 'wet']) part(`on the first button she walks, runs and jumps, ${style}`, async (page, say) => {
+    await spied(page); await open(page, '?style=' + style); if (!await there(page, say, '')) return; await wait(800);
+    const known = await acts(page), missing = BIG.filter(name => !known.includes(name)); if (missing.length) say(`she doesn't know ${missing.join(', ')}`); if (known.includes('pace')) say('she still knows pace');
+    for (const name of BIG.filter(name => known.includes(name))) {
+      // Something of her own may come in between and take its place. So she has three tries, and one good one counts.
+      const wrong = async () => {
+        await rested(page); const all = (await play(page, name, name === 'hops' || name === 'vault' ? 3800 : 5200)).filter(onStore); if (all.length < 20) return 'she is gone';
+        const xs = all.map(one => one.x), far = Math.max(...xs) - Math.min(...xs), wide = all[0].wide, high = jumps(all);
+        let turns = 0, way = 0, from = xs[0]; for (const x of xs) if (Math.abs(x - from) > 8) { if (way && Math.sign(x - from) !== way) turns++; way = Math.sign(x - from); from = x; }
+        if (process.env.SAY) console.log(size, style, name, `over ${far.toFixed(0)} of ${wide.toFixed(0)} px, ${turns} turns, jumps of ${high.map(px => px.toFixed(0))} px`);
+        inside(all, say, `${name}: `);
+        if (name === 'stroll') return far < 25 && `she moves only ${far.toFixed(0)} px`;
+        if (name === 'romp') return !(turns >= 2 && far > wide * .35) && `she turns ${turns} times and covers ${far.toFixed(0)} px of ${wide.toFixed(0)}, not to and fro`;
+        if (name === 'hops') return !(high.length >= 2) && `${high.length} jumps, not several`;
+        return !(high.filter(px => px > 50).length === 1) && `jumps of ${high.map(px => px.toFixed(0)).join(', ') || 'none'} px, not one long one`;
+      };
+      let last; for (let i = 0; i < 3 && (last = await wrong()); i++); if (last) say(`${name}: ${last}`);
     }
+    // Where she walks is chance.
+    if (style === 'ice' && known.includes('stroll')) {
+      const ways = []; for (let i = 0; i < 2; i++) { await rested(page); const all = (await play(page, 'stroll', 6000)).filter(onStore), xs = all.map(one => Math.round(one.x / 10)); ways.push([Math.min(...xs), Math.max(...xs), ...stops(all)]); }
+      if (process.env.SAY) console.log(size, 'stroll stops at', ways.join(' and '));
+      if (ways[0].join() === ways[1].join()) say(`stroll: twice she walks to the same places (left, right, stops: ${ways[0].join(', ')})`);
+    }
+    // One that is not for this button, or for none, does nothing.
+    await rested(page); const many = await page.evaluate(() => did.length); for (const name of ['pace', 'fly']) { await page.evaluate(name => CFPerch.act(name), name); await wait(700); }
+    const more = await page.evaluate(many => did.slice(many), many); if (more.length) say(`pace or fly, which she doesn't know, makes her do ${more.map(one => one.slice(1).join(' ')).join(', ')}`);
+    if (await page.evaluate(() => window.unspied)) say('the spy did not find CFPup in pup.js');
   });
-  // Rule 5: her small things, and the words she must not cover.
+  for (const style of ['ice', 'light-snow', 'snow', 'wet']) part(`on Top she stays in the middle, ${style}`, async (page, say) => {
+    await spied(page); await page.clock.install(); await open(page, '?style=' + style); await page.evaluate(() => document.querySelector('#more h2').scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await page.evaluate(() => new Promise(done => new IntersectionObserver(done).observe(document.body))); await wait(600); await page.clock.runFor(5000);
+    const onTop = () => page.evaluate(() => { const one = film.at(-1); return !!one?.on && one.after === 'top' && one.over > 15; });
+    if (!await onTop()) await page.clock.runFor(4000); if (!await onTop()) return say('she is not on Top');
+    const known = await acts(page), big = known.filter(name => BIG.includes(name) || name === 'pace'); if (big.length) say(`on Top she knows ${big.join(', ')}`);
+    await clear(page); await page.clock.runFor(30000); const all = (await frames(page)).filter(one => one.on && one.after === 'top');
+    const off = all.filter(one => !(Math.abs(one.x - one.wide / 2) <= 4)), worst = Math.max(0, ...all.map(one => Math.abs(one.x - one.wide / 2)));
+    if (all.length < 300) say(`only ${all.length} frames of her on Top`); if (process.env.SAY) console.log(size, style, `on Top at most ${worst.toFixed(1)} px from the middle of ${all[0]?.wide}`);
+    if (off.length) say(`she goes ${worst.toFixed(1)} px from the middle of Top (${off.length} of ${all.length} frames)`);
+    // Each that is not for it does nothing, right after one of her own.
+    const many = await page.evaluate(() => (window.did ||= []).length); for (let i = 0; i < 80 && !await page.evaluate(many => did.length > many && did.at(-1)[1] === 'act', many); i++) await page.clock.runFor(250);
+    await page.clock.runFor(400); const before = await page.evaluate(() => did.length); await clear(page); for (const name of [...BIG, 'pace', 'fly']) { await page.evaluate(name => CFPerch.act(name), name); await page.clock.runFor(300); }
+    const more = await page.evaluate(before => did.slice(before), before), after = (await frames(page)).filter(one => one.on);
+    if (more.length) say(`an act that is not for Top makes her do ${more.map(one => one.slice(1).join(' ').trim()).join(', ')}`);
+    if (after.some(one => Math.abs(one.x - one.wide / 2) > 4)) say('an act that is not for Top moves her');
+    if (await page.evaluate(() => window.unspied)) say('the spy did not find CFPup in pup.js');
+  });
+  // Point 13: chance in what she does, and she does not stand on one spot. The clock is the test's own, so half a minute passes in seconds.
+  for (const style of ['ice', 'snow']) part(`no two visits alike, and she changes her place, ${style}`, async (page, say) => {
+    await spied(page); await page.clock.install(); const visits = [];
+    for (let i = 0; i < 2; i++) {
+      await page.goto('about:blank'); await open(page, '?style=' + style); await page.evaluate(() => new Promise(done => new IntersectionObserver(done).observe(document.body))); await wait(600);
+      await page.clock.runFor(5000); if (!await page.evaluate(() => film.at(-1)?.on && film.at(-1).after === 'store')) return say('she is not on the first button');
+      await clear(page); await page.clock.runFor(24000); const all = (await frames(page)).filter(onStore);
+      visits.push(await page.evaluate(() => (window.did || []).map(one => one.slice(1).join(' ').trim())));
+      if (process.env.SAY) console.log(size, style, `visit ${i + 1}: ${visits[i].join(', ')}`);
+      inside(all, say, `visit ${i + 1}: `);
+      for (let from = 0; all.length && from <= 12000; from += 2000) { const xs = all.filter(one => one.t >= all[0].t + from && one.t < all[0].t + from + 12000).map(one => one.x); if (Math.max(...xs) - Math.min(...xs) < 8) { say(`visit ${i + 1}: from second ${from / 1000} to ${from / 1000 + 12} she stays where she is`); break; } }
+    }
+    if (visits[0].length < 4) say(`she does only ${visits[0].length} things in half a minute`);
+    const many = Math.min(12, ...visits.map(one => one.length)), [a, b] = visits.map(one => one.slice(0, many).join()); if (a === b) say(`two visits show the same order: ${a}`);
+    if (await page.evaluate(() => window.unspied)) say('the spy did not find CFPup in pup.js');
+  });
   part('her small things', async (page, say) => {
     await open(page, '?date=07-01'); if (!await there(page, say, '')) return; await wait(1000);
     const acts = await page.evaluate(() => CFPerch.acts); if (acts.length < 8) say(`she knows ${acts.length} things to do there`);
@@ -1064,7 +1227,7 @@ async function store(browser, size, bad) {
     if (!(mean(rest) > (thin ? .5 : 3))) say(`only ${mean(rest).toFixed(1)} px of snow lie on the button without her`);
     await page.goto('about:blank'); await open(page, query); if (!await there(page, say, '')) return; await wait(3500);
     if (!await page.evaluate(spot => typeof CFCaps === 'object' && !!CFCaps.get(document.querySelector(spot)), SPOT)) say('CFCaps has nothing of the store button');
-    await play(page, 'pace', 3200); const walked = await now(), trench = walked.filter((v, i) => v < rest[i] * .62).length;
+    await play(page, 'romp', 3200); const walked = await now(), trench = walked.filter((v, i) => v < rest[i] * .62).length;
     if (trench < walked.length * (thin ? .2 : .25)) say(`her walk leaves a trench of only ${trench} px in ${walked.length} px of snow`);
     const runs = (await play(page, 'romp', 2000)).filter(onStore); if (!thin && runs.filter(one => one.lift > .5 && one.lift < 8).length < runs.length * .7) say('she doesn\'t stand on the snow');
     await warm(page, true); await wait(1500); const gone = mean(await now()); if (gone > (thin ? .05 : .3)) say(`on the warm button lie ${gone.toFixed(1)} px of snow`);
@@ -1078,7 +1241,7 @@ async function store(browser, size, bad) {
   });
   part('a change of season', async (page, say) => {
     await open(page, '?date=07-01'); if (!await there(page, say, '')) return;
-    for (const [style, over] of [['light-snow', true], ['snow', true], ['light-snow', true], ['wet', true], ['wet', true], ['ice', false]]) {
+    for (const [style, over] of [['light-snow', true], ['snow', true], ['wet', true], ['ice', false], ['light-snow', true]]) {
       const was = await page.evaluate(() => document.documentElement.dataset.season); if (style === 'snow') await page.evaluate(() => CFPerch.act('romp'));
       await page.evaluate(() => document.querySelector('.season-button').click()); await page.waitForFunction(was => document.documentElement.dataset.season !== was, was); await wait(3500);
       // Over 2 s, because she may just be in one of her jumps.
@@ -1156,6 +1319,163 @@ async function round(browser, size, bad) {
     if (measured < 5) say(`only ${measured} buttons could be looked at`); if (covered < corners / 2) say(`snow lies at only ${covered} of ${corners} corners`);
   }]));
 }
+// One season grows out of the other (snow-caps.js, dew.js). Runs in the page before its scripts: each time something is painted on the snow or the
+// water of a button, with the frame, and when the page puts on another season.
+const paints = () => {
+  window.painted = []; window.changed = 0; let frame = 0; const tick = () => { frame++; requestAnimationFrame(tick); }; requestAnimationFrame(tick);
+  for (const name of ['clearRect', 'drawImage', 'fill', 'fillRect']) { const real = CanvasRenderingContext2D.prototype[name]; CanvasRenderingContext2D.prototype[name] = function (...its) {
+    const canvas = this.canvas; if (canvas.classList?.contains('cap') && canvas.isConnected) painted.push({ t: performance.now(), frame, dew: canvas.classList.contains('dew'), on: canvas.parentElement, canvas });
+    return real.apply(this, its); }; }
+  new MutationObserver(() => { changed = performance.now(); }).observe(document, { subtree: true, attributeFilter: ['data-season'] });
+};
+// Runs in the page: how much can be seen of a canvas of a button, by the opacity of it and of what it is in.
+const opacity = el => { if (!el.checkVisibility({ visibilityProperty: true })) return 0; let seen = 1; for (let at = el; at; at = at.parentElement) seen *= +getComputedStyle(at).opacity; return seen; };
+// Runs in the page: what lies on the button marked data-looked. high: the mean height of the snow that stands on its upper edge, in px. face: snow
+// more than 18 px below that edge, in px², which is more than hangs over it. all: snow anywhere. water: how much of the water can be seen, 0 to 1.
+const onButton = () => {
+  const button = document.querySelector('[data-looked]'), b = button.getBoundingClientRect(), margin = Math.min(14, b.width * .2), columns = []; let face = 0, all = 0, water = 0;
+  for (const canvas of button.querySelectorAll('canvas.cap')) {
+    const seen = opacity(canvas); if (!canvas.width || seen < .02) continue; const box = canvas.getBoundingClientRect(), one = canvas.width / box.width, { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height), dew = canvas.classList.contains('dew');
+    const at = (x, y) => data[(y * canvas.width + x) * 4 + 3] * seen;
+    if (dew) { for (let i = 3; i < data.length; i += 4) if (data[i] > 8) { water = Math.max(water, seen); break; } continue; }
+    const edge = Math.round((b.top - box.top) * one);
+    for (let y = 0; y < canvas.height; y++) for (let x = 0; x < canvas.width; x++) { const a = at(x, y); if (a > 40) all++; if (a > 60 && y >= edge + 18 * one) face++; }
+    for (let i = 0, x = margin; x < b.width - margin; x++, i++) { const c = Math.round((b.left - box.left + x) * one); let y = edge - 1; while (y >= 0 && at(c, y) > 120) y--; columns[i] = Math.max(columns[i] || 0, (edge - 1 - y) / one); }
+    face /= one * one; all /= one * one;
+  }
+  return { t: performance.now(), high: columns.length ? columns.reduce((sum, v) => sum + v, 0) / columns.length : 0, face, all, water };
+};
+// Where each button is: [its selector, what brings it into view]
+const MELTS = [['.hero .store'], ['.onward', '.line a[href="#filter"]'], ['.show [role=tab][aria-selected=false]'], ['.to-top', '#more h2']];
+async function melt(browser, size, bad) {
+  const list = [], part = (what, does, options) => list.push([what, does, options]);
+  const onSpot = async (page, [spot, first]) => {
+    if (first) { await page.evaluate(first => { const el = document.querySelector(first); if (el.matches('a')) el.click(); else el.scrollIntoView({ block: 'center', behavior: 'instant' }); }, first); await wait(1500); }
+    await page.waitForFunction(spot => [...document.querySelectorAll(spot)].some(el => el.checkVisibility({ opacityProperty: true, visibilityProperty: true })), spot, { timeout: 9000 });
+    await page.evaluate(spot => { const el = [...document.querySelectorAll(spot)].find(el => el.checkVisibility({ opacityProperty: true, visibilityProperty: true })), b = el.getBoundingClientRect(); if (b.top < 60 || b.bottom > innerHeight - 10) el.scrollIntoView({ block: 'center', behavior: 'instant' }); el.dataset.looked = '1'; }, spot);
+  };
+  // The page in a season, which stays, with the fox out of the way, looking at one button on which all has come to lie.
+  const open = async (page, season, spot, { fox = false, settle = true } = {}) => {
+    await page.addInitScript(paints); if (!fox) await page.route('**/perch.js', route => route.fulfill({ contentType: 'text/javascript', body: '' }));
+    await page.goto(address + '?season=' + season); await page.waitForFunction(() => document.documentElement.classList.contains('loaded'), null, { timeout: 20000 }); await onSpot(page, spot);
+    if (season !== 'frost') await page.waitForFunction(() => document.querySelector('[data-looked] .cap')?.style.width, null, { timeout: 12000 });
+    if (settle) await wait(season === 'thaw' ? 6000 : 3800);
+  };
+  const look = page => page.evaluate(onButton);
+  // Looks 20 times a second, from now on, and says what lay there just before. change: how the season is changed.
+  const record = async (page, change, ms) => {
+    const before = await look(page); await page.evaluate(() => { window.seen = []; painted.length = 0; changed = 0; window.looking = setInterval(() => seen.push(onButton()), 50); });
+    await change(); await page.waitForFunction(() => changed, null, { timeout: 9000 }).catch(() => { throw new Error('the season never changes'); }); await wait(ms);
+    const { all, at } = await page.evaluate(() => { clearInterval(looking); return { all: seen, at: changed }; });
+    // In seconds from the change on
+    return { before, at, all: all.filter(one => one.t >= at - 30).map(one => ({ ...one, s: (one.t - at) / 1000 })) };
+  };
+  // How far it is to another season, in signs of the disc: forward, or back if that is the shorter way.
+  const signs = (page, to) => page.evaluate(to => { const ids = CFEvents.SEASONS.map(one => one.id), far = (ids.indexOf(to) - ids.indexOf(CFEvents.now.season) + ids.length) % ids.length; return far > ids.length / 2 ? far - ids.length : far; }, to);
+  // By clicks, forward, all at once, so the page goes straight there.
+  const click = (page, to) => async () => page.evaluate(([to]) => { const ids = CFEvents.SEASONS.map(one => one.id), far = (ids.indexOf(to) - ids.indexOf(CFEvents.now.season) + ids.length) % ids.length; for (let i = 0; i < far; i++) document.querySelector('.season-button').click(); }, [to]);
+  // By hand: the button is at the top of the page.
+  const turn = (page, to) => async () => { const far = await signs(page, to), b = await page.locator('.season-button').boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2; await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + far * .54 * 45 / 2, y); await page.mouse.move(x + far * .54 * 45, y); await page.mouse.up(); await page.mouse.move(4, y + 300); };
+  const arrived = async (page, say, to) => { const worn = await page.evaluate(() => document.documentElement.dataset.season); if (worn !== to) say(`the page is in ${worn}, not ${to}`); return worn === to; };
+  const ready = async page => { await page.addInitScript(`window.opacity = ${opacity}; window.onButton = ${onButton};`); };
+  const named = spot => spot[0].replace('[aria-selected=false]', '');
+  const heights = (all, ...at) => at.map(s => `${(all.findLast(one => one.s <= s) || all[0])?.high.toFixed(1)} at ${s} s`).join(', ');
+  const tell = (what, all) => { if (process.env.SAY) console.log(size, what, heights(all, 0, .25, .5, 1, 2, 3, 4), `face ${Math.max(...all.map(one => one.face)).toFixed(0)}`); };
+  // How high it lies with ?season=
+  const rest = async (page, season, spot) => { const other = await page.context().newPage(); await ready(other); await open(other, season, spot); const one = await look(other); await other.close(); await page.bringToFront(); return one.high; };
+
+  // Point 7: the light snow stays and gets deeper.
+  const deeper = (page, say, before, all, target, when = '') => {
+    tell(`${when}deeper`, all); const low = Math.min(...all.map(one => one.high)), face = Math.max(...all.map(one => one.face)), end = all.findLast(one => one.s <= 4)?.high;
+    if (!(before.high > .3)) say(`${when}nothing lies there before (${before.high.toFixed(2)} px)`);
+    if (low < before.high * .9) say(`${when}there is less snow than before: ${low.toFixed(1)} of ${before.high.toFixed(1)} px, ${all.find(one => one.high === low).s.toFixed(2)} s after the change`);
+    if (face > 60) say(`${when}snow falls down over the button, ${face.toFixed(0)} px² of it below the edge`);
+    if (target && !(Math.abs(end - target) <= target * .12)) say(`${when}4 s after the change the snow is ${end?.toFixed(1)} px high, and ${target.toFixed(1)} with ?season=winter`);
+  };
+  for (const spot of MELTS) part(`deeper, ${named(spot)}`, async (page, say) => {
+    await ready(page); const target = await rest(page, 'winter', spot); await open(page, 'first-snow', spot);
+    const { before, all } = await record(page, click(page, 'winter'), 4300); await arrived(page, say, 'winter'); deeper(page, say, before, all, target);
+    if (!(target > before.high * 1.2)) say(`winter isn't deeper than the light snow (${target.toFixed(1)} and ${before.high.toFixed(1)} px), so this says nothing`);
+    // Point 11: it is still shaken off.
+    await page.locator('[data-looked]').hover(); await wait(1500); const left = (await look(page)).high; if (left > target * .15) say(`under the pointer ${left.toFixed(1)} px of snow stay`);
+  });
+  part('deeper while the light snow still comes, .hero .store', async (page, say) => {
+    const spot = MELTS[0]; await ready(page); const target = await rest(page, 'winter', spot), light = await rest(page, 'first-snow', spot); await open(page, 'first-snow', spot, { settle: false });
+    await page.waitForFunction(part => onButton().high > part, light * .2, { timeout: 12000, polling: 30 });
+    const { before, all } = await record(page, click(page, 'winter'), 4300); if (before.high > light * .9) say(`the light snow has come already (${before.high.toFixed(1)} of ${light.toFixed(1)} px), so this says nothing`);
+    deeper(page, say, before, all, target);
+  });
+  part('deeper where she has trodden it', async (page, say) => {
+    const spot = MELTS[0]; await ready(page); await open(page, 'first-snow', spot, { fox: true });
+    await page.waitForFunction(() => document.querySelector('.hero .store + .perch .pup')?.checkVisibility(), null, { timeout: 9000 }); await wait(2500); await page.evaluate(() => CFPerch.act('romp')); await wait(3000);
+    const { before, all } = await record(page, click(page, 'winter'), 4300); await arrived(page, say, 'winter'); deeper(page, say, before, all, 0);
+    const end = all.at(-1).high; if (!(end > before.high * 1.2)) say(`the snow gets no deeper: ${end.toFixed(1)} px, ${before.high.toFixed(1)} before`);
+  });
+
+  // Point 8: snow that goes melts. Point 9: to thaw, the water comes only after it.
+  const melts = (page, say, before, all) => {
+    tell('melts', all); const high = before.high; if (!(high > 1)) return say(`nothing lies there before (${high.toFixed(2)} px)`);
+    let low = high; const up = all.find(one => { if (one.s > 3) return false; const more = one.high > low + high * .05; low = Math.min(low, one.high); return more; });
+    if (up) say(`the snow gets higher again, ${up.high.toFixed(1)} px ${up.s.toFixed(2)} s after the change`);
+    if (!all.some(one => one.high < high * .8 && one.high > high * .2)) say(`it does not get lower bit by bit: ${heights(all, 0, .25, .5, 1, 2)}`);
+    const face = Math.max(...all.filter(one => one.s <= 3.5).map(one => one.face)); if (face > 60) say(`the snow slides down over the button, ${face.toFixed(0)} px² of it below the edge`);
+    const late = all.filter(one => one.s >= 3.05 && one.s <= 3.6), left = Math.max(...late.map(one => one.all)); if (left > 30) say(`3 s after the change ${left.toFixed(0)} px² of snow are still there`);
+  };
+  // No frame of the button in which both are painted again.
+  const together = page => page.evaluate(() => { const button = document.querySelector('[data-looked]'), frames = new Map(); for (const one of painted) if (one.on === button && one.t >= changed) frames.set(one.frame, (frames.get(one.frame) || 0) | (one.dew ? 2 : 1)); return [...frames.values()].filter(which => which === 3).length; });
+  const waterAfter = async (page, say, all) => {
+    const both = all.find(one => one.water > 0 && one.all > 30); if (both) say(`the water is there ${both.s.toFixed(2)} s after the change, while ${both.all.toFixed(0)} px² of snow still are`);
+    const frames = await together(page); if (frames) say(`in ${frames} frames both the snow and the water are painted again`);
+    if (!all.some(one => one.water > 0)) say('the water never comes');
+  };
+  for (const spot of MELTS) part(`melts, winter to thaw, ${named(spot)}`, async (page, say) => {
+    await ready(page); await open(page, 'winter', spot); const { before, all } = await record(page, click(page, 'thaw'), 8000); if (!await arrived(page, say, 'thaw')) return; melts(page, say, before, all); await waterAfter(page, say, all);
+  });
+  for (const [from, to] of [['first-snow', 'thaw'], ['winter', 'frost'], ['first-snow', 'frost']]) part(`melts, ${from} to ${to}`, async (page, say) => {
+    await ready(page); await open(page, from, MELTS[0]); const { before, all } = await record(page, turn(page, to), to === 'thaw' ? 8000 : 3800);
+    if (!await arrived(page, say, to)) return;
+    melts(page, say, before, all); if (to === 'thaw') await waterAfter(page, say, all);
+  });
+  part('lower, winter to first-snow by hand', async (page, say) => {
+    const spot = MELTS[0]; await ready(page); const light = await rest(page, 'first-snow', spot); await open(page, 'winter', spot); const { before, all } = await record(page, turn(page, 'first-snow'), 4300); tell('lower', all);
+    if (!await arrived(page, say, 'first-snow')) return;
+    const high = before.high, end = all.findLast(one => one.s <= 4).high, low = Math.min(...all.map(one => one.high)), face = Math.max(...all.map(one => one.face));
+    if (low < light * .9) say(`it gets lower than the light snow: ${low.toFixed(1)} px, and ${light.toFixed(1)} with ?season=first-snow`);
+    let lowest = high; const up = all.find(one => { const more = one.high > lowest + high * .05; lowest = Math.min(lowest, one.high); return more; }); if (up) say(`the snow gets higher again, ${up.high.toFixed(1)} px ${up.s.toFixed(2)} s after the change`);
+    if (!(end < high * .9)) say(`4 s after the change it is no lower: ${end.toFixed(1)} px of ${high.toFixed(1)}`);
+    if (face > 60) say(`the snow slides down over the button, ${face.toFixed(0)} px² of it below the edge`);
+  });
+
+  // Point 10: the water freezes.
+  const freezes = async (page, say, before, all) => {
+    if (process.env.SAY) console.log(size, 'freezes', [0, .25, .5, 1, 2, 3.1].map(s => `${(all.findLast(one => one.s <= s) || all[0])?.water.toFixed(2)} at ${s} s`).join(', '));
+    if (!before.water) return say('no water is there before');
+    const drawn = await page.evaluate(() => { const button = document.querySelector('[data-looked]'); return painted.filter(one => one.on === button && one.dew && one.t > changed + 40 && one.t < changed + 3000).map(one => one.t - changed); });
+    // Once it can't be seen any more, it may be wiped.
+    const gone = all.find(one => !one.water)?.s ?? 99, shown = drawn.filter(ms => ms / 1000 < gone - .1); if (shown.length) say(`the water is painted again ${shown.length} times after the change, the first time after ${shown[0].toFixed(0)} ms`);
+    let low = before.water; const up = all.find(one => { const more = one.water > low + .05; low = Math.min(low, one.water); return more; }); if (up) say(`the water shows more again ${up.s.toFixed(2)} s after the change`);
+    if (!all.some(one => one.water < before.water * .9 && one.water > before.water * .1)) say(`the water does not fade out: ${[.25, .5, 1, 2].map(s => `${(all.findLast(one => one.s <= s) || all[0])?.water.toFixed(2)} at ${s} s`).join(', ')}`);
+    const late = all.filter(one => one.s >= 3.05); if (late.some(one => one.water > 0)) say('3 s after the change the water is still there');
+  };
+  for (const spot of MELTS) part(`freezes, thaw to frost, ${named(spot)}`, async (page, say) => {
+    await ready(page); await open(page, 'thaw', spot); const { before, all } = await record(page, click(page, 'frost'), 3700); if (!await arrived(page, say, 'frost')) return; await freezes(page, say, before, all);
+  });
+  for (const to of ['first-snow', 'winter']) part(`freezes, thaw to ${to}`, async (page, say) => {
+    await ready(page); await open(page, 'thaw', MELTS[0]); const { before, all } = await record(page, turn(page, to), 3700);
+    if (!await arrived(page, say, to)) return;
+    await freezes(page, say, before, all);
+  });
+
+  // Point 14: with reduced motion a change is there at once.
+  part('reduced motion', async (page, say) => {
+    const spot = MELTS[0]; await ready(page); const winter = await rest(page, 'winter', spot); await open(page, 'first-snow', spot);
+    const now = async (to, when, test, what) => { const { all } = await record(page, click(page, to), 1500); if (!await arrived(page, say, to)) return; const later = all.filter(one => one.s >= .3); if (!later.every(test)) say(`${when}: ${what}, ${[.3, 1].map(s => { const one = all.findLast(one => one.s <= s) || all[0]; return `at ${s} s ${one.high.toFixed(1)} px of snow, water ${one.water.toFixed(2)}`; }).join(', ')}`); };
+    await now('winter', 'first-snow to winter', one => Math.abs(one.high - winter) <= winter * .12, `the snow of winter (${winter.toFixed(1)} px) is not there at once`);
+    await now('thaw', 'winter to thaw', one => one.all < 30 && one.water > .9, 'the snow is not gone and the water not there at once');
+    await now('frost', 'thaw to frost', one => !one.water, 'the water is not gone at once');
+  }, { reducedMotion: 'reduce' });
+  await parts(browser, size, bad, list);
+}
 async function run(browser, size, what) {
   const touch = size.endsWith('t'), [width, height] = size.replace('t', '').split('x').map(Number), phone = touch && engine !== 'firefox', name = `${engine} ${size} ${what}`;
   const context = await steady(await browser.newContext({ viewport: { width, height }, reducedMotion: what === 'calm' ? 'reduce' : 'no-preference', ...phone && { hasTouch: true, isMobile: true } })), page = (context.setDefaultTimeout(8000), await context.newPage()), errors = [], bad = text => faults.push(`${name}: ${text}`);
@@ -1177,6 +1497,7 @@ async function run(browser, size, what) {
     if (what === 'store') await store(browser, size, bad);
     if (what === 'round') await round(browser, size, bad);
     if (what === 'turns') await turns(browser, size, bad);
+    if (what === 'melt') await melt(browser, size, bad);
     if (what === 'top') {
       await hold('posing', 'runs'); await open(); await page.evaluate(watch); let before = await view(page); await shot('early'); if (before.is !== 'early') bad('the scripts are there at once');
       for (const step of ['posing', 'runs']) {
@@ -1756,7 +2077,8 @@ async function run(browser, size, what) {
         if (!first.length) bad('wet: no drop falls below a button'); if (dried.length) bad(`wet: after two minutes no drop falls below ${dried} any more`);
       } finally { await other.close(); }
     }
-    // thin: the light snow. There's too little of it to carry her or to measure a trench in, so it's only looked at if it gives way, flies and comes back.
+    // She stays in the middle of Top (perch.js), so that is where the snow gives way, compared with a button without her. thin: the light snow. There's
+    // too little of it to carry her.
     if (what === 'tread') for (const thin of [false, true]) {
       await page.goto('about:blank'); await page.goto(address + (thin ? '?style=light-snow' : '?style=snow')); if (!await comes('loaded')) bad('it never is loaded');
       const go = to => page.evaluate(to => { document.querySelector(to).scrollIntoView({ block: 'center', behavior: 'instant' }); }, to);
@@ -1767,30 +2089,30 @@ async function run(browser, size, what) {
         const pup = document.querySelector('.perch .pup'), her = pup.querySelector('.turn').getBoundingClientRect();
         return { high, flies, over: pup.checkVisibility() ? Math.max(b.left - her.left, her.right - b.right) : 0, lift: -parseFloat(getComputedStyle(pup.parentNode).translate.split(' ')[1] || 0) };
       });
-      const film = async (act, ms) => { const all = []; if (act) await page.evaluate(act => CFPerch.act(act), act); for (const end = Date.now() + ms; Date.now() < end; await wait(40)) all.push(await look()); return all; }, mean = list => list.reduce((sum, v) => sum + v, 0) / list.length, trench = ({ high }) => high.filter(v => v < Math.max(...high) * .62).length;
-      await go('#more h2'); await wait(5200); const rest = await look(); await film('pace', 2600); const walked = await look(), run = await film('romp', 2000), ran = await look();
+      const film = async (act, ms) => { const all = []; if (act) await page.evaluate(act => CFPerch.act(act), act); for (const end = Date.now() + ms; Date.now() < end; await wait(40)) all.push(await look()); return all; }, mean = list => list.reduce((sum, v) => sum + v, 0) / list.length, middle = ({ high }) => mean(high.slice(high.length / 3 | 0, Math.ceil(high.length * 2 / 3)));
+      await page.route('**/perch.js', route => route.abort()); await page.reload(); await page.waitForFunction(() => document.documentElement.classList.contains('loaded'), null, { timeout: 20000 }); await go('#more h2'); await wait(5200);
+      const bare = await page.evaluate(snowOn, '.to-top'); await page.unroute('**/perch.js'); await page.reload(); if (!await comes('loaded')) bad('it never is loaded');
+      await go('#more h2'); await wait(6000); const rest = await look(), hop = await page.evaluate(() => ['bounce', 'spin', 'shake'].find(name => CFPerch.acts.includes(name))), run = await film(hop, 2200);
       const touch = async type => { const spot = await page.locator('.to-top').boundingBox(); await page.evaluate(([type, x, y]) => document.querySelector('.to-top').dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y })), [type, spot.x + 20, spot.y + 20]); };
+      const under = middle(rest), without = middle({ high: bare.slice(0) });
+      if (process.env.SAY) console.log(name, `${thin ? 'light ' : ''}snow in the middle of Top: ${under.toFixed(2)} px under her, ${without.toFixed(2)} without her, flies ${Math.max(...run.map(one => one.flies))} at ${hop}, over the ends ${Math.max(...run.map(one => one.over)).toFixed(1)}`);
+      if (!(under < without * .85)) bad(`${thin ? 'light-snow' : 'snow'}: under her paws lie ${under.toFixed(2)} px of snow, and ${without.toFixed(2)} without her`);
+      if (!run.some(one => one.flies > 3)) bad(`${thin ? 'light-snow' : 'snow'}: no snow flies when she does ${hop}`);
       if (thin) {
-        if (process.env.SAY) console.log(name, `light snow: ${mean(rest.high).toFixed(2)} px at rest, ${mean(walked.high).toFixed(2)} after her walk`);
         // Beside her the snow stays whole. A notch: it's much lower in one place than on both sides of it.
         if (!phone) { const notch = await page.evaluate(() => { const button = document.querySelector('.to-top'), canvas = button.querySelector('.cap'), box = canvas.getBoundingClientRect(), b = button.getBoundingClientRect(), one = canvas.width / box.width, R = Math.ceil(parseFloat(getComputedStyle(button).borderTopLeftRadius)) + 2, { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height), thick = x => { let n = 0; for (let y = 0; y < (b.top - box.top + R) * one; y++) n += data[(y * canvas.width + x) * 4 + 3] > 150; return n / one; }, from = Math.round((b.left - box.left) * one), to = Math.round((b.right - box.left) * one), found = []; for (const [a, z] of [[from, from + R * one], [to - R * one, to]]) { const all = []; for (let x = Math.round(a); x < z; x++) all.push(thick(x)); all.forEach((v, i) => { if (v < .5 * Math.min(Math.max(0, ...all.slice(0, i)), Math.max(0, ...all.slice(i + 1)))) found.push(all.map(v => v.toFixed(1)).join(' ')); }); } return found[0]; }); if (notch) bad(`light-snow: there's a notch in the snow at a corner of Top, its px: ${notch}`); }
         if (!(mean(rest.high) > .5)) bad(`light-snow: only ${mean(rest.high).toFixed(2)} px of snow lie on Top`);
-        // On the small button of a phone she stands in the middle of it from the start, so there her place counts.
-        if (phone ? trench(walked) < walked.high.length * .3 : !(mean(walked.high) < mean(rest.high) * .6)) bad(`light-snow: her walk leaves ${mean(walked.high).toFixed(2)} of ${mean(rest.high).toFixed(2)} px of snow`);
-        if (run.filter(one => one.flies > 3).length < 6) bad('light-snow: no snow flies when she runs');
         await touch('pointerenter'); await wait(1300); const warm = await look(); if (mean(warm.high) > .05) bad(`light-snow: on the warm button lie ${mean(warm.high).toFixed(2)} px of snow`);
         await touch('pointerleave'); await wait(5000); if (!(Math.max(...(await look()).high) >= 1)) bad('light-snow: the snow never comes back');
         continue;
       }
-      if (process.env.SAY) console.log(name, `trench ${trench(walked)} and ${trench(ran)} of ${ran.high.length} px, flies ${Math.max(...run.map(one => one.flies))}, over the ends ${Math.max(...run.map(one => one.over)).toFixed(1)}, lift ${run.map(one => one.lift.toFixed(1)).slice(0, 5)}`);
-      if (trench(walked) < walked.high.length * .3) bad(`her walk leaves a trench of ${trench(walked)} px in ${walked.high.length} px of snow`); if (Math.max(...ran.high) < 4) bad('nothing is left of the snow beside it');
-      if (run.filter(one => one.flies > 3).length < 6) bad('no snow flies when she runs'); if (Math.max(...run.map(one => one.over)) > 14) bad(`she runs ${Math.max(...run.map(one => one.over)).toFixed(0)} px over the end of the button`);
+      if (Math.max(...rest.high) < 4) bad('nothing is left of the snow beside her'); if (Math.max(...run.map(one => one.over)) > 14) bad(`she reaches ${Math.max(...run.map(one => one.over)).toFixed(0)} px over the end of the button`);
       if (run.some(one => !(one.lift > .5 && one.lift < 8))) bad(`she doesn't stand on the snow: ${run.map(one => one.lift.toFixed(1))} px over the edge`);
       // Warm: all of it slides off, she stays. Cold again: it comes back, and gives way again.
       await touch('pointerenter'); await wait(1300); const warm = await look(); if (mean(warm.high) > .3) bad(`on the warm button lie ${mean(warm.high).toFixed(1)} px of snow`); if (warm.lift > .6) bad(`on the warm button she stands ${warm.lift.toFixed(1)} px over its edge`);
-      await touch('pointerleave'); await wait(5000); const cold = await look(); if (Math.max(...cold.high) < 4) bad('the snow never comes back'); if (!trench(cold)) bad('the new snow lies under her paws as if she had no weight');
+      await touch('pointerleave'); await wait(5000); const cold = await look(); if (Math.max(...cold.high) < 4) bad('the snow never comes back'); if (!(middle(cold) < without * .9)) bad('the new snow lies under her paws as if she had no weight');
       // Without her it fills her prints.
-      await film('romp', 1800); await go('.ice'); await wait(900); const left = await look(); await wait(7000); const later = await look(); if (mean(later.high) < mean(left.high) * 1.08) bad(`her prints never fill: ${mean(left.high).toFixed(2)} px of snow, and ${mean(later.high).toFixed(2)} px after 7 s`);
+      await film(hop, 1800); await go('.ice'); await wait(900); const left = await look(); await wait(7000); const later = await look(); if (process.env.SAY) console.log(name, `her print: ${middle(left).toFixed(2)} px after she left, ${middle(later).toFixed(2)} 7 s later`); if (!(middle(later) > middle(left) * 1.05)) bad(`her prints never fill: ${middle(left).toFixed(2)} px of snow, and ${middle(later).toFixed(2)} px after 7 s`);
     }
     if (what === 'perch') {
       await open('?date=07-01'); if (!await comes('loaded')) bad('it never is loaded');

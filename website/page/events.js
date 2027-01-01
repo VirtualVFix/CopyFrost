@@ -5,17 +5,12 @@
 // stays. ?date=12-25 begins as on that day, and with ?pace=10 each season lasts ten seconds.
 window.CFEvents = (() => {
   'use strict';
-  // The ring. style: one of STYLES. stays: the shortest and the longest time in minutes. Over a whole round ice gets about 60 percent of it.
-  // Last snow, Spring, Summer and Autumn have no look of their own yet.
+  // The ring. style: one of STYLES. stays: the shortest and the longest time in minutes. Over a whole round ice gets a little more than half of it.
   const SEASONS = [
-    { id: 'frost', name: 'Frost', style: 'ice', stays: [5, 8] },
+    { id: 'frost', name: 'Frost', style: 'ice', stays: [8, 10] },
     { id: 'first-snow', name: 'First snow', style: 'light-snow', stays: [2, 3] },
-    { id: 'winter', name: 'Winter', style: 'snow', stays: [3, 5] },
-    { id: 'last-snow', name: 'Last snow', style: 'light-snow', stays: [2, 3] },
-    { id: 'thaw', name: 'Thaw', style: 'wet', stays: [2, 4] },
-    { id: 'spring', name: 'Spring', style: 'wet', stays: [2, 3] },
-    { id: 'summer', name: 'Summer', style: 'ice', stays: [5, 10] },
-    { id: 'autumn', name: 'Autumn', style: 'ice', stays: [5, 10] },
+    { id: 'winter', name: 'Winter', style: 'snow', stays: [2, 3] },
+    { id: 'thaw', name: 'Thaw', style: 'wet', stays: [2, 3] },
   ];
   // Where a visitor begins on some days. On all others it's USUAL.
   // from and to are days as month-day. Both belong to the event, and it may go over New Year. With a year, as in 2027-03-01, it comes

@@ -25,7 +25,8 @@ function load({ local = storage(), chance } = {}) {
   return Object.assign(page.CFEvents, { local, session, cookies });
 }
 
-const RING = [['frost', 'Frost', 'ice'], ['first-snow', 'First snow', 'light-snow'], ['winter', 'Winter', 'snow'], ['last-snow', 'Last snow', 'light-snow'], ['thaw', 'Thaw', 'wet'], ['spring', 'Spring', 'wet'], ['summer', 'Summer', 'ice'], ['autumn', 'Autumn', 'ice']];
+const RING = [['frost', 'Frost', 'ice'], ['first-snow', 'First snow', 'light-snow'], ['winter', 'Winter', 'snow'], ['thaw', 'Thaw', 'wet']], GONE = ['last-snow', 'spring', 'summer', 'autumn'];
+const STAYS = { frost: [8, 10], 'first-snow': [2, 3], winter: [2, 3], thaw: [2, 3] };
 const IDS = RING.map(([id]) => id), next = id => IDS[(IDS.indexOf(id) + 1) % IDS.length];
 const STYLES = { ice: { line: 'ice' }, 'light-snow': { line: 'ice', over: 'snow' }, wet: { line: 'ice', over: 'water' }, snow: { line: 'snow' } };
 const day = (year, month, date, hour = 12, minute = 0) => new Date(year, month - 1, date, hour, minute);
@@ -37,8 +38,8 @@ const dressed = id => { const [, , style] = RING.find(([one]) => one === id); re
 const CF = load();
 const look = (address, date = july, luck = 0, past = []) => CF.look(address, date, luck, past);
 const season = (...its) => look(...its).season, lasts = one => one.until - one.from;
-// The looks of all eight seasons, reached one after the other from the first one of July.
-const round = luck => { const all = [look('', july, luck)]; while (all.length < 8) all.push(CF.after(all.at(-1), july, luck)); return all; };
+// The looks of all four seasons, reached one after the other from the first one of July.
+const round = luck => { const all = [look('', july, luck)]; while (all.length < 4) all.push(CF.after(all.at(-1), july, luck)); return all; };
 // A look that begins now, and goes by itself in 2 to 10 minutes.
 const fresh = (one, now, wanted, when) => {
   assert.equal(one.season, wanted, `${when}: the season`); assert.equal(one.from, now.getTime(), `${when}: it begins now`);
@@ -55,7 +56,7 @@ const on = (...days) => days.map(([wanted, ...date]) => [day(...date), wanted]);
 const inZone = (zone, check) => { const was = process.env.TZ; process.env.TZ = zone; try { check(); } finally { if (was === undefined) delete process.env.TZ; else process.env.TZ = was; } };
 
 // Point 1: the ring
-test('the ring has eight seasons in a fixed order, each with its name and its style', () => {
+test('the ring has four seasons in a fixed order, each with its name and its style', () => {
   assert.deepEqual(copy(CF.SEASONS ?? []).map(({ id, name, style }) => [id, name, style]), RING);
 });
 test('the four styles say what the small fox walks on and what lies on the ice, and have no names any more', () => {
@@ -67,9 +68,9 @@ test('the usual season is frost, the storage has one key, and the chances by luc
 test('each season of the ring is shown with the line and the cover of its style', () => {
   for (const id of IDS) assert.deepEqual(dress(look(`?season=${id}`)), dressed(id), id);
 });
-test('after() turns on by exactly one, and after autumn frost comes again', () => {
+test('after() turns on by exactly one, and after thaw frost comes again', () => {
   let one = look(''); const seen = [one.season];
-  for (let i = 0; i < 16; i++) { one = CF.after(one, july, .5); seen.push(one.season); assert.deepEqual(dress(one), dressed(one.season), `step ${i + 1}`); }
+  for (let i = 0; i < 8; i++) { one = CF.after(one, july, .5); seen.push(one.season); assert.deepEqual(dress(one), dressed(one.season), `step ${i + 1}`); }
   assert.deepEqual(seen, [...IDS, ...IDS, 'frost']);
 });
 test('after() begins at the date it is given, and keeps stays and own of the season before', () => {
@@ -77,27 +78,18 @@ test('after() begins at the date it is given, and keeps stays and own of the sea
   fresh(mine, now, 'first-snow', 'after the first visit'); assert.equal(mine.own, true);
   const dated = CF.after(look('?date=07-01'), now, .5, '?date=07-01'); assert.deepEqual([dated.own, dated.stays], [false, false], 'after ?date=');
   const held = CF.after(look('?season=winter'), now, .5, '?season=winter');
-  assert.deepEqual([held.season, held.from, held.until, held.stays, held.own], ['last-snow', now.getTime(), Infinity, true, false]);
+  assert.deepEqual([held.season, held.from, held.until, held.stays, held.own], ['thaw', now.getTime(), Infinity, true, false]);
 });
 
 // Point 2: how long a season lasts
-test('each season lasts between 2 and 10 minutes, the shortest with a luck of 0 and the longest with a luck of 1', () => {
+test('frost lasts 8 to 10 minutes and the three others 2 to 3, the shortest with a luck of 0 and the longest with a luck of 1', () => {
+  assert.deepEqual(copy(CF.SEASONS.map(({ id, stays }) => [id, stays])), Object.entries(STAYS));
   const short = round(0), middle = round(.5), long = round(1);
   IDS.forEach((id, i) => {
     assert.equal(short[i].season, id);
-    assert.ok(lasts(short[i]) >= 2 * MINUTE && lasts(long[i]) <= 10 * MINUTE && lasts(short[i]) < lasts(long[i]), `${id} lasts ${lasts(short[i])} to ${lasts(long[i])} ms`);
-    assert.ok(lasts(middle[i]) > lasts(short[i]) && lasts(middle[i]) < lasts(long[i]), `${id} with a luck of .5 lasts ${lasts(middle[i])} ms`);
+    assert.deepEqual([lasts(short[i]), lasts(long[i])], STAYS[id].map(minutes => minutes * MINUTE), id);
+    assert.equal(lasts(middle[i]), (STAYS[id][0] + STAYS[id][1]) / 2 * MINUTE, `${id} with a luck of .5`);
   });
-});
-test('the stays of a season are the range that its time comes from', () => {
-  const short = round(0), long = round(1), units = new Set();
-  assert.equal(CF.SEASONS?.length, 8);
-  CF.SEASONS.forEach(({ id, stays }, i) => { assert.equal(stays?.length, 2, `${id}: stays`); units.add(Math.round(lasts(short[i]) / stays[0])); units.add(Math.round(lasts(long[i]) / stays[1])); });
-  assert.equal(units.size, 1, `the ranges and the times don't fit: ${[...units]} ms for one unit of stays`);
-});
-test('over a whole round the ice has about 60 percent of the time, with the middle of each range', () => {
-  const all = round(.5), sum = list => list.reduce((time, one) => time + lasts(one), 0), part = sum(all.filter(one => one.style === 'ice')) / sum(all);
-  assert.ok(part >= .55 && part <= .65, `the ice has ${(part * 100).toFixed(1)} % of a round`);
 });
 test('without a luck the page draws the time by chance', () => {
   const [short, long] = [0, .999].map(chance => lasts(load({ chance }).look('', july, undefined, [])));
@@ -127,16 +119,16 @@ test('the day where the visitor is counts, from its first minute to its last', (
 test('an event over New Year, one with a year, and the first of two that fit', () => {
   withEvents([event('11-30', '02-03')], () => starts(on(['frost', 2026, 11, 29], ['winter', 2026, 11, 30], ['winter', 2027, 2, 3], ['frost', 2027, 2, 4])));
   withEvents([event('2027-03-01', '2027-03-05')], () => starts(on(['frost', 2026, 3, 3], ['winter', 2027, 3, 1], ['winter', 2027, 3, 5], ['frost', 2027, 3, 6], ['frost', 2028, 3, 3])));
-  withEvents([event('05-01', '05-10', 'spring'), event('05-05', '05-15')], () => starts(on(['spring', 2026, 5, 7], ['winter', 2026, 5, 12])));
-  withEvents([event('05-05', '05-15'), event('05-01', '05-10', 'spring')], () => starts(on(['winter', 2026, 5, 7], ['spring', 2026, 5, 2])));
+  withEvents([event('05-01', '05-10', 'thaw'), event('05-05', '05-15')], () => starts(on(['thaw', 2026, 5, 7], ['winter', 2026, 5, 12])));
+  withEvents([event('05-05', '05-15'), event('05-01', '05-10', 'thaw')], () => starts(on(['winter', 2026, 5, 7], ['thaw', 2026, 5, 2])));
 });
 test('an event with a wrong day or an unknown season is left out, and the next event that fits still comes', () => {
   const name = 'x', from = '07-01', to = '07-03';
   const faulty = {
-    'no first day': { name, to, season: 'spring' }, 'no last day': { name, from, season: 'spring' }, 'a day of one digit': { name, from: '7-1', to, season: 'spring' },
-    'a day that no calendar has': { name, from: '06-31', to, season: 'spring' }, 'two forms': { name, from: '2026-07-01', to, season: 'spring' },
+    'no first day': { name, to, season: 'thaw' }, 'no last day': { name, from, season: 'thaw' }, 'a day of one digit': { name, from: '7-1', to, season: 'thaw' },
+    'a day that no calendar has': { name, from: '06-31', to, season: 'thaw' }, 'two forms': { name, from: '2026-07-01', to, season: 'thaw' },
     'no season': { name, from, to }, 'the old form, with chances': { name, from, to, chances: { snow: 1 } }, 'an unknown season': { name, from, to, season: 'monsoon' },
-    'the name of something else': { name, from, to, season: 'constructor' }, 'a style instead of a season': { name, from, to, season: 'snow' },
+    'the name of something else': { name, from, to, season: 'constructor' }, 'a season that is gone': { name, from, to, season: 'spring' }, 'a style instead of a season': { name, from, to, season: 'snow' },
   };
   for (const [fault, one] of Object.entries(faulty)) {
     withEvents([one], () => assert.equal(season('', july), 'frost', fault));
@@ -153,62 +145,69 @@ test('a first visit starts in the season of the day, which belongs in the histor
 });
 test('a season that is still running goes on with its own end, whatever the luck', () => {
   for (const luck of [0, .5, 1]) for (const id of IDS) goesOn(look('', july, luck, [running(id)]), running(id), id);
-  goesOn(look('', july, 0, [running('winter'), running('summer')]), running('summer'), 'the newest is the last one of the list');
+  goesOn(look('', july, 0, [running('winter'), running('thaw')]), running('thaw'), 'the newest is the last one of the list');
 });
-test('when its time is over the next season of the ring begins, also after autumn', () => {
+test('when its time is over the next season of the ring begins, also after thaw', () => {
   for (const id of IDS) { const one = look('', july, 0, [over(id)]); fresh(one, july, next(id), `after ${id}`); assert.equal(one.own, true); assert.deepEqual(dress(one), dressed(next(id))); }
-  fresh(look('', july, 0, [over('thaw', july, 40 * MINUTE)]), july, 'spring', 'forty minutes later, one step and not eight');
+  fresh(look('', july, 0, [over('thaw', july, 40 * MINUTE)]), july, 'frost', 'forty minutes later, one step and not four');
 });
 test('on another day without an event it goes on from where the visitor left', () => {
   const night = day(2026, 7, 2, 0, 1);
-  goesOn(look('', night, 0, [running('spring', night, 2 * MINUTE)]), running('spring', night, 2 * MINUTE), 'begun yesterday and still running');
-  fresh(look('', day(2026, 7, 9), 0, [over('spring', july)]), day(2026, 7, 9), 'summer', 'a week later');
+  goesOn(look('', night, 0, [running('thaw', night, 2 * MINUTE)]), running('thaw', night, 2 * MINUTE), 'begun yesterday and still running');
+  fresh(look('', day(2026, 7, 9), 0, [over('first-snow', july)]), day(2026, 7, 9), 'winter', 'a week later');
 });
 test('on another day that is a day of an event, the season of the event begins, and the one that was there does not count', () => {
   const night = day(2026, 12, 25, 0, 1);
   for (const [when, entry, now] of [
-    ['running since yesterday', running('spring', night, 2 * MINUTE), night], ['over since yesterday', over('spring', night, 2 * MINUTE), night],
-    ['a year ago on the same day', over('spring', day(2025, 12, 25)), christmas], ['on the first day of the event', over('autumn', day(2026, 12, 19)), day(2026, 12, 20)],
+    ['running since yesterday', running('thaw', night, 2 * MINUTE), night], ['over since yesterday', over('thaw', night, 2 * MINUTE), night],
+    ['a year ago on the same day', over('thaw', day(2025, 12, 25)), christmas], ['on the first day of the event', over('thaw', day(2026, 12, 19)), day(2026, 12, 20)],
   ]) fresh(look('', now, 0, [entry]), now, 'winter', when);
   fresh(look('', day(2027, 3, 1), 0, [running('winter', day(2027, 2, 28))]), day(2027, 3, 1), 'thaw', 'Thaw begins, from a season of the day before');
 });
 test('a return on the same day of an event goes on from where the visitor left', () => {
-  goesOn(look('', christmas, 0, [running('summer', christmas)]), running('summer', christmas), 'still running');
-  fresh(look('', christmas, 0, [over('summer', christmas)]), christmas, 'autumn', 'over');
+  goesOn(look('', christmas, 0, [running('first-snow', christmas)]), running('first-snow', christmas), 'still running');
+  fresh(look('', christmas, 0, [over('first-snow', christmas)]), christmas, 'winter', 'over');
 });
 test('another day is another day of the calendar where the visitor is', () => {
   inZone('Pacific/Kiritimati', () => {
     // 00:01 there is 10:01 of the day before at Greenwich, where 23:59 there was the same day.
-    const night = day(2026, 12, 25, 0, 1); fresh(look('', night, 0, [running('spring', night, 2 * MINUTE)]), night, 'winter', 'past midnight, east of Greenwich');
-    const noon = day(2026, 12, 25, 14, 1); goesOn(look('', noon, 0, [running('spring', noon, 3 * MINUTE)]), running('spring', noon, 3 * MINUTE), 'another day at Greenwich, the same one here');
+    const night = day(2026, 12, 25, 0, 1); fresh(look('', night, 0, [running('thaw', night, 2 * MINUTE)]), night, 'winter', 'past midnight, east of Greenwich');
+    const noon = day(2026, 12, 25, 14, 1); goesOn(look('', noon, 0, [running('thaw', noon, 3 * MINUTE)]), running('thaw', noon, 3 * MINUTE), 'another day at Greenwich, the same one here');
   });
-  inZone('Pacific/Pago_Pago', () => { const noon = day(2026, 12, 25, 13, 1); goesOn(look('', noon, 0, [running('spring', noon, 3 * MINUTE)]), running('spring', noon, 3 * MINUTE), 'west of Greenwich, the same day here'); });
+  inZone('Pacific/Pago_Pago', () => { const noon = day(2026, 12, 25, 13, 1); goesOn(look('', noon, 0, [running('thaw', noon, 3 * MINUTE)]), running('thaw', noon, 3 * MINUTE), 'west of Greenwich, the same day here'); });
 });
 test('after a clock that was set back a season still lasts no longer than 10 minutes', () => {
   for (const back of [60 * MINUTE, 24 * 60 * MINUTE, 400 * 24 * 60 * MINUTE]) {
-    const one = look('', july, 1, [['spring', july.getTime() + back, july.getTime() + back + 5 * MINUTE]]);
+    const one = look('', july, 1, [['thaw', july.getTime() + back, july.getTime() + back + 5 * MINUTE]]);
     assert.ok(IDS.includes(one.season), one.season); assert.ok(one.until > july.getTime() && one.until - july.getTime() <= 10 * MINUTE, `${back / MINUTE} minutes back: it goes on for ${(one.until - july.getTime()) / MINUTE} minutes`);
   }
 });
 
 // Point 4: what the browser keeps
-const GOOD = [['spring', 1000, 2000], ['winter', 3000, 4000]];
+const GOOD = [['thaw', 1000, 2000], ['winter', 3000, 4000]];
 test('the history is read from one key, the newest last, and look() goes by it without being told', () => {
-  const local = storage(JSON.stringify([running('summer')])), page = load({ local });
-  assert.deepEqual(copy(page.kept()), [running('summer')]);
-  assert.equal(page.look('', july, 0).season, 'summer');
+  const local = storage(JSON.stringify([running('thaw')])), page = load({ local });
+  assert.deepEqual(copy(page.kept()), [running('thaw')]);
+  assert.equal(page.look('', july, 0).season, 'thaw');
   assert.deepEqual([...new Set(local.calls.map(([name, key]) => `${name} ${key}`))], [`getItem ${KEY}`]);
 });
 test('no history, broken JSON and a value that is no list give an empty one, and the season of the day', () => {
-  for (const held of [undefined, '', '{', 'nonsense', 'null', '5', 'true', '"spring"', '{"0":["spring",1,2]}', '[]']) {
+  for (const held of [undefined, '', '{', 'nonsense', 'null', '5', 'true', '"thaw"', '{"0":["thaw",1,2]}', '[]']) {
     const page = load({ local: storage(held) });
     assert.deepEqual(copy(page.kept()), [], String(held)); assert.equal(page.look('', july, 0).season, 'frost', String(held));
   }
 });
 test('entries that are not sound are left out, and the sound ones stay', () => {
-  const foreign = [null, 5, 'spring', {}, [], ['spring'], ['spring', 1], ['monsoon', 1, 2], ['constructor', 1, 2], ['__proto__', 1, 2], ['spring', '1', '2'], ['spring', null, null], ['spring', 1, null], [1, 2, 3]];
+  const foreign = [null, 5, 'thaw', {}, [], ['thaw'], ['thaw', 1], ['monsoon', 1, 2], ['constructor', 1, 2], ['__proto__', 1, 2], ['thaw', '1', '2'], ['thaw', null, null], ['thaw', 1, null], [1, 2, 3]];
   assert.deepEqual(copy(load({ local: storage(JSON.stringify([GOOD[0], ...foreign, GOOD[1]])) }).kept()), GOOD);
   assert.deepEqual(copy(load({ local: storage(JSON.stringify(foreign)) }).kept()), []);
+});
+test('an entry with a season that is gone is left out, and the sound one before it counts', () => {
+  for (const gone of GONE) {
+    assert.deepEqual(copy(load({ local: storage(JSON.stringify([GOOD[0], [gone, 1000, 2000], GOOD[1], [gone, 5000, 6000]])) }).kept()), GOOD, gone);
+    goesOn(load({ local: storage(JSON.stringify([running('first-snow'), running(gone)])) }).look('', july, 0), running('first-snow'), `${gone} is the newest entry`);
+    fresh(load({ local: storage(JSON.stringify([running(gone)])) }).look('', july, 0), july, 'frost', `only ${gone} in the history`);
+  }
 });
 test('keep() writes the history under that one key and nothing anywhere else', () => {
   const page = load(); page.keep(GOOD);
@@ -216,12 +215,12 @@ test('keep() writes the history under that one key and nothing anywhere else', (
   assert.deepEqual([page.session.calls, page.cookies], [[], []]);
 });
 test('keep() writes only the newest 16', () => {
-  const many = Array.from({ length: 40 }, (_, i) => [IDS[i % 8], i * 1000, i * 1000 + 500]), page = load(); page.keep(many);
+  const many = Array.from({ length: 40 }, (_, i) => [IDS[i % 4], i * 1000, i * 1000 + 500]), page = load(); page.keep(many);
   assert.deepEqual(JSON.parse(page.local.kept.get(KEY)), many.slice(-16));
   page.keep(many.slice(0, 16)); assert.equal(JSON.parse(page.local.kept.get(KEY)).length, 16);
 });
 test('storage that throws on read, on write or already when it is named costs nothing', () => {
-  for (const [what, local] of [['on read', storage(JSON.stringify([running('summer')]), 'getItem')], ['on write', storage(undefined, 'setItem')], ['on both', storage(undefined, 'getItem setItem')], ['blocked', 'blocked']]) {
+  for (const [what, local] of [['on read', storage(JSON.stringify([running('thaw')]), 'getItem')], ['on write', storage(undefined, 'setItem')], ['on both', storage(undefined, 'getItem setItem')], ['blocked', 'blocked']]) {
     const page = load({ local });
     assert.doesNotThrow(() => page.keep(GOOD), `keep(), ${what}`);
     assert.deepEqual(copy(page.kept()), [], `kept(), ${what}`); assert.equal(page.look('', july, 0).season, 'frost', what);
@@ -231,7 +230,7 @@ test('storage that throws on read, on write or already when it is named costs no
 
 // Point 10: the address
 const silent = (address, date = christmas) => {
-  const page = load({ local: storage(JSON.stringify([running('spring', date)])) }), one = page.look(address, date, 0);
+  const page = load({ local: storage(JSON.stringify([running('thaw', date)])) }), one = page.look(address, date, 0);
   page.after(one, date, 0, address);
   assert.deepEqual([page.local.calls, page.session.calls, page.cookies], [[], [], []], `${address} reads or stores something`);
   return one;
@@ -240,7 +239,7 @@ const held = (address, wanted) => {
   for (const date of [july, christmas]) {
     const one = silent(address, date);
     assert.deepEqual([dress(one), one.stays, one.until, one.own], [wanted, true, Infinity, false], `${address} on ${date.toDateString()}`);
-    assert.deepEqual(dress(look(address, date, 0, [running('spring', date)])), wanted, `${address}, with a history it is given`);
+    assert.deepEqual(dress(look(address, date, 0, [running('thaw', date)])), wanted, `${address}, with a history it is given`);
   }
 };
 test('?season= shows that one on any day, it stays, and nothing is read or stored', () => {
@@ -256,7 +255,7 @@ test('?line= shows the usual ice season with that line and nothing on the ice, a
 test('?date= starts as a first visit on that day, reads and stores nothing, and still goes on by itself', () => {
   for (const [address, wanted] of [['?date=07-01', 'frost'], ['?date=12-25', 'winter'], ['?date=11-20', 'first-snow'], ['?date=2027-03-10', 'thaw']]) {
     const one = silent(address); fresh(one, christmas, wanted, address); assert.equal(one.own, false, `${address}: own`);
-    assert.equal(look(address, july, 0, [running('spring')]).season, wanted, `${address}, with a history it is given`);
+    assert.equal(look(address, july, 0, [running('thaw')]).season, wanted, `${address}, with a history it is given`);
   }
   withEvents([event('2027-03-01', '2027-03-05')], () => { assert.equal(season('?date=2027-03-02'), 'winter'); assert.equal(season('?date=2028-03-02'), 'frost'); });
 });
@@ -270,8 +269,8 @@ test('?pace= does not make a season go on that stays', () => {
   for (const address of ['?season=winter&pace=5', '?style=wet&pace=5', '?line=fire&pace=5']) { const one = look(address); assert.deepEqual([one.stays, one.until], [true, Infinity], address); assert.equal(CF.after(one, july, 0, address).until, Infinity, `${address}, after a click`); }
 });
 test('nonsense in the address is ignored: the day and the history decide', () => {
-  for (const address of ['?season=monsoon', '?season=Winter', '?season=', '?season=constructor', '?style=xmas', '?style=__proto__', '?style=', '?date=soon', '?date=13-01', '?date=02-30', '?date=', '?line=lava', '?line=constructor', '?x=%E0%A4']) {
-    for (const past of [[], [running('spring')]]) { const is = look(address, july, .5, past), wanted = look('', july, .5, past); assert.deepEqual([dress(is), is.until, is.stays, is.own], [dress(wanted), wanted.until, false, true], address); }
+  for (const address of [...GONE.map(id => `?season=${id}`), '?season=monsoon', '?season=Winter', '?season=', '?season=constructor', '?style=xmas', '?style=__proto__', '?style=', '?date=soon', '?date=13-01', '?date=02-30', '?date=', '?line=lava', '?line=constructor', '?x=%E0%A4']) {
+    for (const past of [[], [running('thaw')]]) { const is = look(address, july, .5, past), wanted = look('', july, .5, past); assert.deepEqual([dress(is), is.until, is.stays, is.own], [dress(wanted), wanted.until, false, true], address); }
   }
 });
 test('a pace that is no number of seconds above zero is ignored', () => {
@@ -345,6 +344,10 @@ test('each style loads the script for its ice and for what lies on it, and no st
 test('events.js stands before take.js in the page', () => {
   const html = read('index.html'), events = html.indexOf('<script src="events.js" defer>'), take = html.indexOf('<script src="take.js" defer>');
   assert.ok(events >= 0 && take >= 0 && events < take, `events.js at ${events}, take.js at ${take}`);
+});
+test('the page holds the hint of the season button, hidden from a screen reader', () => {
+  const html = read('index.html'), box = html.match(/<div class="season"[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? '';
+  assert.match(box, /<span class="season-hint" aria-hidden="true">Change the season<\/span>/, `in .season there is: ${box}`);
 });
 test('the clock window is hidden in the page until its script comes, and its script is one of those that come later', () => {
   const html = read('index.html');

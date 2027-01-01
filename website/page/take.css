@@ -115,7 +115,7 @@ h1:focus,.more h2:focus,main>section:focus,#support:focus{outline:none}
 .held .season-button{cursor:grabbing}
 /* The menu bar is low, so a finger gets more room below the window there. */
 .moves .on .season-button{box-sizing:border-box;margin:-3px -6px -19px;padding-bottom:16px}
-.held .disc{transition:none}
+.turned .disc{transition:none}
 .dial{position:relative;box-sizing:border-box;width:32px;height:22px;border:1px solid #a9c8f0;border-radius:6px;overflow:hidden;isolation:isolate;transition:border-color .2s}
 .season-button:hover .dial{border-color:#fff}
 .season-button:focus-visible{outline:0}
@@ -124,9 +124,11 @@ h1:focus,.more h2:focus,main>section:focus,#support:focus{outline:none}
 /* Its middle lies below the window, so that the upper sign stands in it. */
 .disc{position:absolute;left:calc(50% - 46px);top:calc(50% - 15px);width:92px;height:92px;border-radius:50%;transition:rotate 1.1s cubic-bezier(.35,1.3,.5,1)}
 .disc svg{display:block;width:100%;height:100%;overflow:visible}
-.season-name{position:absolute;right:0;top:calc(100% + 8px);padding:7px 11px 8px;border-radius:8px;background:#0b1d40;color:#e8f1ff;font:600 14px/1 Albert,system-ui,sans-serif;white-space:nowrap;box-shadow:0 0 0 1px rgb(180 215 255/.24),0 10px 26px -8px #000a1e;opacity:0;translate:0 -4px;pointer-events:none;transition:opacity .2s,translate .2s}
-.season:is(.named,:has(:focus-visible)) .season-name{opacity:1;translate:0 0}
-@media (hover:hover){.season:hover .season-name{opacity:1;translate:0 0}}
+.season-hint{position:absolute;right:0;top:calc(100% + 8px);padding:7px 11px 8px;border-radius:8px;background:#0b1d40;color:#e8f1ff;font:600 14px/1 Albert,system-ui,sans-serif;white-space:nowrap;box-shadow:0 0 0 1px rgb(180 215 255/.24),0 10px 26px -8px #000a1e;opacity:0;translate:0 -4px;pointer-events:none;transition:opacity .2s,translate .2s}
+/* A tap is over before it comes. */
+.season:is(.held,:has(:focus-visible)) .season-hint{opacity:1;translate:0 0}
+.held .season-hint{transition-delay:.35s}
+@media (hover:hover){.season:hover .season-hint{opacity:1;translate:0 0}}
 .moves .season~.tray{right:calc(var(--side) + 38px)}
 
 /* The page without the take: the loop behind the first words, then one real picture beside each scene. */

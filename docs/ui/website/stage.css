@@ -25,12 +25,15 @@ body{margin:0;color:#b4c9e6;font:16px/1.4 system-ui,sans-serif}
 /* The fox, large */
 .big{position:relative;height:330px;overflow:hidden;background:radial-gradient(90% 130% at 82% 0,#0d2a5c,transparent 60%),linear-gradient(#020817,#051230)}
 .big .row{position:absolute;left:0;top:0;zoom:3.4}
+.big .row.hero{inset:0;display:grid;justify-content:center;align-content:start}
+.big .hero p{margin:0 0 46px}
+.big .store{white-space:nowrap}
 .big .way{position:relative;height:42px;margin:0 16px}
 .big ol{height:100%;margin:0;padding:0;list-style:none}
 .big li{height:100%}
 :is(.big,.corner) .to-top{position:absolute!important;inset:0 auto auto 0!important;opacity:1!important;visibility:visible!important;margin:0!important}
-:is(.big,.corner) .perch{position:absolute!important;inset:0 auto auto 0!important}
-.unseen .perch{visibility:hidden}
+:is(.big .row:not(.hero),.corner) .perch{position:absolute!important;inset:0 auto auto 0!important}
+.waits .perch{visibility:hidden}
 /* The clock window of the seasons */
 .clock{display:grid;place-items:start center;height:300px}
 .clock .season{zoom:4;margin:14px 0 0}

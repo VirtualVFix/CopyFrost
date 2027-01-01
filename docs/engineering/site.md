@@ -206,7 +206,7 @@ The brief numbers what has to be true and marks each point. A **rule** is someth
 | Words, facts | None. `site.py check` knows the forbidden ones. | quick | Both sizes, and the same fact elsewhere |
 | What starts, stops or answers a press | A case in `test.cjs`, or in `play.cjs`, `swipe.cjs` or `press.cjs` | full | The same with keys, a finger and a double press |
 | What loads when | A case in `opening.test.cjs` or `swap.cjs` | full | `?style=simplify`, and what `slow` prints |
-| A season, an event or a style (`events.js`) | A case in `events.test.cjs`, and `season` in `swap.cjs` | full | The page with `?season=NAME`, then the change to it and away from it, with `?pace=15` or a click on the clock window |
+| A season, an event or a style (`events.js`) | A case in `events.test.cjs`, `season` in `swap.cjs` for the window, and `melt` for what the buttons do on the way from one season to the next | full | The page with `?season=NAME`, then the change to it and away from it, with `?pace=15` or a click on the clock window |
 | A scene of the tour | `test.cjs` for its slides and films, `press.cjs` for its presses | full | Every slide, the last picture, the way back |
 | Size, place, a new section | `fit.cjs` or `swipe.cjs`, when something was cut or out of reach | full | The sizes in the [style guide](site-style.md) |
 | A drawing: ice, snow, frost | None for the look. A rule for what it must not do, such as cover words. `round` in `swap.cjs` for snow on the corners of a button. | full | Large pictures in both sizes, reduced motion, each style |
@@ -214,7 +214,7 @@ The brief numbers what has to be true and marks each point. A **rule** is someth
 | A new animation | `clock` in `swap.cjs`, which counts what runs in one picture | full | The page after a minute of scrolling up and down |
 | The tools and `site.py` | `test_site.py` | quick | |
 
-`quick` is `node website/tools/check.cjs`, under a minute. `full` is `node website/tools/check.cjs full`, 25 to 40 minutes, so start it in the background. Run nothing else with a browser meanwhile: on a busy Mac a page is late, and that looks like a fault. What found a fault runs once more, alone, and of `swap.cjs` only the cases that found one. Both show the website of this copy on a port of their own, and the last line names the tree they checked.
+`quick` is `node website/tools/check.cjs`, under a minute. `full` is `node website/tools/check.cjs full`, up to an hour, so start it in the background. Run nothing else with a browser meanwhile: on a busy Mac a page is late, and that looks like a fault. What found a fault runs once more, alone, and of `swap.cjs` only the cases that found one. Both show the website of this copy on a port of their own, and the last line names the tree they checked.
 
 ### The steps
 1. **Brief.** The owner's words, the numbered points, what stays, the facts with their source, who owns which file, and what a slow line sees.

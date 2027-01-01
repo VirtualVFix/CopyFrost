@@ -61,7 +61,7 @@ Each window is a stage, `website/stage.html`, and its address says what stands o
 
 | In the address | Shows |
 |---|---|
-| `show=` | `line`, `rows`, `both`, `fox`, `top`, `buttons` or `clock`, the window of the seasons |
+| `show=` | `line`, `rows`, `both`, `fox`, `top`, `store` (the fox on a long button), `buttons` or `clock`, the window of the seasons |
 | `style=` | `ice`, `light-snow`, `wet` or `snow`, the styles of `website/page/events.js` |
 | `ice=` | A kind of ice: `now-ice`, `pale-NAME`, or `FILE-NAME` for a file in `website/old/` |
 | `line=` | An older line of the tour: `fire`, `fox` or `plain` |

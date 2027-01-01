@@ -17,13 +17,13 @@
   const load = name => new Promise((done, fail) => document.body.append(Object.assign(document.createElement('script'), { src: name.href || new URL(name + '.js', page), onload: done, onerror: fail })));
   const sheet = (href, first) => new Promise(done => document.head[first ? 'prepend' : 'append'](Object.assign(document.createElement('link'), { rel: 'stylesheet', href, onload: done, onerror: done })));
   // The scripts of the page ask for their pictures beside the page. The ferns come as text, because the frost reads their points (art.js).
-  if (DUSK[from] || /top|buttons/.test(show)) await load(new URL('art.js', here));
+  if (DUSK[from] || /top|store|buttons/.test(show)) await load(new URL('art.js', here));
   document.head.prepend(Object.assign(document.createElement('base'), { href: page }));
   const { get: read, set: write } = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
   Object.defineProperty(HTMLImageElement.prototype, 'src', { configurable: true, get: read, set(to) { write.call(this, /ice-bloom-dark/.test(to) ? FERNS : to); } });
   Object.assign(root.dataset, { style, line, over, tone: from === 'pale' ? kind : '' }); if (temper === 'chase') root.dataset.chase = 'yes';
   // The large stages are enlarged by CSS, so their canvases need more points.
-  if (show === 'fox' || show === 'top') { const real = devicePixelRatio; Object.defineProperty(window, 'devicePixelRatio', { get: () => real * 3.4 }); }
+  if (/fox|top|store/.test(show)) { const real = devicePixelRatio; Object.defineProperty(window, 'devicePixelRatio', { get: () => real * 3.4 }); }
   // In the order of the page, and before the style of the stage
   await Promise.all(['below', 'pup', 'take'].map(name => sheet(new URL(name + '.css', page), true)));
 
@@ -102,15 +102,24 @@
     let climbs = 1, turn = 0, wait = 0; const soon = ms => new Promise(done => setTimeout(done, ms)), come = () => { climbs++; button.classList.add('on'); };
     const gone = async () => { button.classList.remove('on'); do await soon(50); while (root.classList.contains('leaps')); };
     async function climb(slips) {
-      const mine = ++turn; await Promise.all([gone(), soon(900)]); if (mine !== turn) return; row.classList.add('unseen');
+      const mine = ++turn; await Promise.all([gone(), soon(900)]); if (mine !== turn) return; row.classList.add('waits');
       while (climbs % 3 === 1 !== slips) { come(); await soon(50); await gone(); if (mine !== turn) return; }
-      row.classList.remove('unseen'); come(); return mine;
+      row.classList.remove('waits'); come(); return mine;
     }
     const MOVES = { climb: () => climb(false), slips: () => climb(true),
       // The button goes while she still hangs there.
       async fall() { const mine = await climb(true); await soon(900); if (mine && mine === turn) climb(false); },
       warm() { heat(button, 'pointerenter'); clearTimeout(wait); wait = setTimeout(() => heat(button, 'pointerleave'), 7000); } };
     return { acts: [...Object.keys(MOVES), 'greet', 'joy', 'wake', ...CFPerch.acts], act: name => MOVES[name] ? MOVES[name]() : CFPerch.act(name) };
+  }
+
+  // On a long button, where she has room to walk, run and leap. For perch.js it's the one of the first screen.
+  const WAYS = ['stroll', 'romp', 'hops', 'vault'];
+  async function store() {
+    const row = make('<div class="big"><div class="row hero here"><p></p><div><button class="store" type="button">Coming to the Mac App Store</button></div></div></div>').firstChild, button = row.querySelector('button'), fit = () => { row.style.zoom = 1; row.style.zoom = Math.min(3.4, innerWidth / (button.offsetWidth + 24)); };
+    make('<button class="to-top" type="button" hidden></button>'); fit(); addEventListener('resize', fit);
+    await cover(); let wait = 0; const warm = () => { heat(button, 'pointerenter'); clearTimeout(wait); wait = setTimeout(() => heat(button, 'pointerleave'), 7000); };
+    return { acts: [...WAYS, 'warm', 'greet', 'wake', ...CFPerch.acts], act: name => name === 'warm' ? warm() : CFPerch.act(name) };
   }
 
   // All buttons that freeze, in their real size. Play and Pause freeze while they rest, as on the page (take.js, opening.js).
@@ -128,7 +137,7 @@
 
   // The clock window of the seasons, large. A click turns it, as on the page, but nothing else is here that could follow.
   async function clock() {
-    make('<div class="big clock"><div class="season" hidden><button class="season-button" type="button"><span class="dial"></span></button><span class="season-name" role="status" aria-live="off"></span></div></div>');
+    make('<div class="big clock"><div class="season" hidden><button class="season-button" type="button"><span class="dial"></span></button><span class="season-hint" aria-hidden="true">Change the season</span><span class="season-name unseen" role="status" aria-live="off"></span></div></div>');
     window.CFLater = { scripts: async () => {} }; root.classList.add('loaded'); await load('events'); CFEvents.wear(CFEvents.look('?season=frost')); await load('seasons');
   }
 
@@ -137,7 +146,7 @@
   if (show === 'clock') await clock(); else await scripts(); if (show === 'line' || show === 'both') live(); if (show === 'rows' || show === 'both') await load('stairs');
   if (deep) CFKinds.under(document.querySelector('.way'), document.querySelector('.ice'));
   const high = () => Math.ceil(Math.max(...[...document.body.children].filter(el => el.matches('.big,.bits,.rows,.all-buttons')).map(el => el.getBoundingClientRect().bottom)) + (/both|line|rows/.test(show) ? 14 : 0));
-  const stage = { fox: large, top, buttons }[show]; const { acts, act } = stage ? await stage() : {}, tell = what => parent.postMessage({ stage: what, high: high(), acts }, '*');
+  const stage = { fox: large, top, store, buttons }[show]; const { acts, act } = stage ? await stage() : {}, tell = what => parent.postMessage({ stage: what, high: high(), acts }, '*');
   addEventListener('message', ({ source, data }) => { if (source === parent && acts?.includes(data?.act)) act(data.act); });
   addEventListener('resize', () => tell('size')); root.classList.add('ready'); tell('ready');
 })();

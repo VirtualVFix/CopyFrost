@@ -8,7 +8,7 @@
 
   // What the fox does, in groups. The names are the ones of pup.js, perch.js, dust.js and water.js.
   const ACTS = {
-    'On her way': { walk: 'Walk', run: 'Run and slide', twirl: 'Turn around as she brakes', leap: 'Leap', slip: 'Slip as she lands', dive: 'Dive at the end of the tour', pace: 'Walk to both ends', romp: 'Run to and fro', climb: 'Jump down and climb up again', slips: 'Slip at the edge, then get up', fall: 'Lose her hold and fall', loose: 'A paw slips', hop: 'Hop', bounce: 'Jump on the spot' },
+    'On her way': { walk: 'Walk', run: 'Run and slide', twirl: 'Turn around as she brakes', leap: 'Leap', slip: 'Slip as she lands', dive: 'Dive at the end of the tour', stroll: 'Walk here and there', romp: 'Run to and fro', hops: 'Hop along', vault: 'One long leap', climb: 'Jump down and climb up again', slips: 'Slip at the edge, then get up', fall: 'Lose her hold and fall', loose: 'A paw slips', hop: 'Hop', bounce: 'Jump on the spot' },
     'With you': { follow: 'Run to your pointer', pounce: 'Stalk your pointer and pounce', greet: 'Greet', joy: 'Be happy', seek: 'Look for you', glance: 'Glance around', heed: 'Look up', listen: 'Listen' },
     'By herself': { sniff: 'Sniff', stretch: 'Stretch', shake: 'Shake', spin: 'Chase her tail', tap: 'Tap with a paw', lick: 'Lick the ice', peer: 'Peek into the ice', mirror: 'Look at herself in the ice', yawn: 'Yawn', howl: 'Howl', nap: 'Close her eyes', sleep: 'Sleep', wake: 'Wake up', flinch: 'Start with fright' },
     'Cold and warm': { shiver: 'Shiver', chill: 'Cold paws', warm: 'Warm the button', bask: 'Enjoy the warmth', knead: 'Knead', roll: 'Roll over', toast: 'Sit in the warmth' },

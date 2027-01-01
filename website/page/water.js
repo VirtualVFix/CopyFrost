@@ -43,7 +43,7 @@ const CFWater = (() => {
   const spray = () => {
     let all = [];
     return {
-      get any() { return !!all[0]; }, add(drop) { if (all.length < 140) all.push({ vx: 0, vy: 0, r: .6 + Math.random() * .8, t: 1.6, ...drop }); },
+      get any() { return !!all[0]; }, clear() { all = []; }, add(drop) { if (all.length < 140) all.push({ vx: 0, vy: 0, r: .6 + Math.random() * .8, t: 1.6, ...drop }); },
       // many may be less than one: then it's a chance.
       burst(x, y, v, many, high, floor) { for (many += Math.random(); many >= 1; many--) this.add({ x: x + Math.random() * 6 - 3, y, vx: v * (.25 + Math.random() * .75) + (Math.random() - .5) * (30 + high * .7), vy: -high * (.35 + Math.random() * .65), floor: floor + Math.random() * 5 - 1.5 }); },
       tick(dt, ends) { all = all.filter(d => { d.vy += 430 * dt; d.x += d.vx * dt; d.y += d.vy * dt; if (d.y >= d.floor && d.vy > 0 && ends(d)) return false; return (d.t -= dt) > 0; }); },
