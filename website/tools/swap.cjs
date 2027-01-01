@@ -15,6 +15,7 @@
 //        a line in the address takes what lies on the ice away),
 //        caps (snow, water and frost leave a button under the pointer, the focus or a finger, come back after it, and never lie on a word or on the chosen one; water
 //        that has run off stays away for a moment, and the chosen one's runs off; wet buttons mist over and never freeze; light snow follows the round corners),
+//        heat (the frost and the mist go first where the pointer or the finger is, and from the middle for the keyboard),
 //        ice (on each kind of ice, from the melted to the oldest, her steps are easy to see, the words are easy to read, and a young row looks unlike an old one; with
 //        light snow or water on it, too; the words on the buttons are easy to read in each style; and the fox has one size on the line and on the rows),
 //        clock (no script draws the same thing twice in one picture, or the page gets slower the longer it's open),
@@ -25,7 +26,7 @@
 //        perch (the fox is on Top only where she is neither on the line nor on the rows, she never lies in the way of the button, and all that she does fits on it). OUT gets a picture before and after, but not from Firefox.
 // In top, middle, play and press every frame of the change is looked at: no words of another scene, no opening behind a later scene, no empty stage.
 const playwright = require('playwright-core'), { exe, gpu } = require('./browser.cjs'), { mkdirSync } = require('node:fs'), http = require('node:http');
-const ALL = 'top,middle,below,play,later,early,moved,soon,steps,up,press,swipe,turn,reload,broken,frost,motion,film,line,stuck,away,calm,simple,style,caps,ice,clock,corner,tread,over,perch';
+const ALL = 'top,middle,below,play,later,early,moved,soon,steps,up,press,swipe,turn,reload,broken,frost,motion,film,line,stuck,away,calm,simple,style,caps,heat,ice,clock,corner,tread,over,perch';
 const [engine = 'chromium', sizes = '1440x900,390x664t,844x390t', cases = ALL, out = ''] = process.argv.slice(2);
 const FILM = /video\/opening\/[a-z-]+\.mp4/, address = process.env.ADDRESS || 'http://127.0.0.1:8791/page/', wait = ms => new Promise(done => setTimeout(done, ms)), faults = [], left_out = [];
 if (out) mkdirSync(out, { recursive: true });
@@ -76,6 +77,18 @@ const rime = spot => {
   if (!window.twin) { twin = Object.assign(document.createElement('button'), { style: `position:fixed;left:-999px;top:0;padding:0;border:0;width:${button.offsetWidth}px;height:${button.offsetHeight}px` }); document.body.append(twin); CFRime(twin, '../shared/art/ice-bloom-dark.webp').set(true); }
   return [much(button), much(twin)];
 };
+// Runs in the page: the frost or the mist on a button goes. How much is left in its left, middle and right third when the first of them has lost
+// half of it. Frost that only gets thinner counts, too.
+const thirds = (spot, which) => new Promise(done => {
+  const canvas = document.querySelector(spot).querySelector(which), ctx = canvas.getContext('2d'), end = performance.now() + 4000;
+  const much = () => [0, 1, 2].map(part => { const wide = Math.floor(canvas.width / 3), { data } = ctx.getImageData(part * wide, 0, wide, canvas.height); let sum = 0; for (let i = 3; i < data.length; i += 4) sum += data[i]; return sum; }), cold = much();
+  const look = () => { const now = much().map((n, i) => n / cold[i]); if (Math.min(...now) < .5 || performance.now() > end) done(now); else requestAnimationFrame(look); }; look();
+});
+// Runs in the page: waits until as much lies on a button as will, so nothing changes any more for a moment.
+const settled = (spot, which) => new Promise(done => {
+  const canvas = document.querySelector(spot).querySelector(which), end = performance.now() + 14000; let was = 0, same = 0;
+  const look = () => { const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height); let sum = 0; for (let i = 3; i < data.length; i += 4) sum += data[i]; same = sum && Math.abs(sum - was) < sum * .01 ? same + 1 : 0; was = sum; if (same > 3 || performance.now() > end) done(); else setTimeout(look, 200); }; look();
+});
 // Runs in the page: something is drawn on the snow of a button that is in view.
 const snowed = () => [...document.querySelectorAll('canvas.cap')].some(canvas => {
   const box = canvas.parentElement.getBoundingClientRect(); if (!canvas.width || !box.width || box.top < 0 || box.bottom > innerHeight) return false;
@@ -856,6 +869,26 @@ async function run(browser, size, what) {
         judge(all, `${style}, `);
       }
     }
+    // Warmth comes from where the visitor touches a button, and spreads from there.
+    if (what === 'heat') for (const style of ['ice', 'wet']) {
+      await page.goto('about:blank'); await page.goto(address + '?style=' + style); if (!await comes('loaded')) bad(`${style}: it never is loaded`);
+      const water = style === 'wet', away = () => page.mouse.move(width / 2, 4), next = engine === 'webkit' ? 'Alt+Tab' : 'Tab', box = spot => page.locator(spot).first().boundingBox();
+      // part: the third of the button that gets clear first. The one furthest from it is clear last.
+      const goes = async (spot, part, how, act) => {
+        const which = water ? '.cap' : 'canvas:not(.cap)', run = code => page.evaluate(([code, spot, which]) => eval(`(${code})`)(spot, which), [String(code), spot, which]); await wait(1200); await run(settled); const left = run(thirds); await act(await box(spot)); const now = await left, [glow, spills] = await page.evaluate(spot => { const button = document.querySelector(spot), at = parseFloat(button.style.getPropertyValue('--warmth')), look = getComputedStyle(button, '::after'); return [Math.round(at / button.offsetWidth * 2), look.translate !== 'none' || look.scale !== 'none' || parseFloat(look.width) > button.offsetWidth]; }, spot), far = part === 1 ? Math.min(now[0], now[2]) : now[2 - part];
+        if (process.env.SAY) console.log(name, style, spot, how, now.map(much => much.toFixed(2)).join(' ')); if (!(now[part] < .5 && far > now[part] + .25)) bad(`${style}, ${spot}, ${how}: of the ${water ? 'mist' : 'frost'} in its left, middle and right part there are left ${now.map(much => Math.round(much * 100) + ' %').join(', ')}`);
+        if (glow !== part) bad(`${style}, ${spot}, ${how}: the glow comes from ${['the left', 'the middle', 'the right'][glow] || 'nowhere'}`); if (spills) bad(`${style}, ${spot}, ${how}: the glow reaches past the button`);
+      };
+      const ends = [[0, 'its left end', 14], [2, 'its right end', -14]], at = (b, x) => [b.x + (x < 0 ? b.width : 0) + Math.sign(x) * Math.min(Math.abs(x), b.width / 5), b.y + b.height / 2];
+      for (const [part, end, x] of ends) { if (phone) await goes('.store', part, `a finger on ${end}`, b => page.touchscreen.tap(...at(b, x))); else { await goes('.store', part, `the pointer on ${end}`, b => page.mouse.move(...at(b, x))); await away(); } }
+      // Pause motion freezes while the motion rests. It isn't warmed by the pointer, only by a press.
+      const press = (b, x) => phone ? page.touchscreen.tap(...at(b, x)) : page.mouse.click(...at(b, x));
+      if (!water) for (const [part, end, x] of ends) { await press(await box('.pause'), 30); await goes('.pause', part, `pressed on ${end}`, b => press(b, x)); }
+      if (phone) continue;
+      // The focus comes from what stands before the button.
+      await away(); await page.focus('.bar a'); for (let i = 0; i < 20 && !await page.evaluate(() => document.activeElement.matches('.store')); i++) await page.keyboard.press(next);
+      await page.keyboard.press('Shift+' + next); await goes('.store', 1, 'the focus of the keyboard', () => page.keyboard.press(next));
+    }
     // snow: what lies on the buttons is called so here, also the water of wet. Each style has its own measure of how much of it is there.
     if (what === 'caps') for (const [style, least] of [['snow', .06], ['light-snow', .015], ['wet', .012]]) {
       await page.goto('about:blank'); await page.goto(address + '?style=' + style); if (!await comes('loaded')) bad(`${style}: it never is loaded`);
@@ -906,11 +939,6 @@ async function run(browser, size, what) {
       if (phone) { const rests = water && dries(spot); await page.tap(spot); await wanted(false, 'under a finger', spot, [...both].reverse()); await dry('under a finger'); if (water) rested(await rests); await wanted(true, 'after the finger'); await lift(); }
       else {
         await page.hover(spot); await wanted(false, 'under the pointer'); await dry('under the pointer'); if (again) await stays('under the resting pointer'); const rests = water && dries(spot); await away(); if (water) rested(await rests); await wanted(true, 'after the pointer');
-        // The mist goes where the warmth comes from: first beside the pointer, then further away.
-        if (water) { await wait(3500); const box = await page.locator(spot).first().boundingBox(), halves = page.evaluate(spot => new Promise(done => {
-            const canvas = document.querySelector(spot + ' .cap'), end = performance.now() + 4000, half = from => { const wide = Math.floor(canvas.width / 2), { data } = canvas.getContext('2d').getImageData(from * wide, 0, wide, canvas.height); let n = 0; for (let i = 3; i < data.length; i += 4) n += data[i] > 10; return n; }, cold = [half(0), half(1)];
-            const look = () => { const now = [half(0) / cold[0], half(1) / cold[1]]; if (Math.min(...now) < .5 || performance.now() > end) done(now); else requestAnimationFrame(look); }; look();
-          }), spot); await page.mouse.move(box.x + 14, box.y + box.height / 2); const [near, far] = await halves; await away(); if (!(near < .5 && far > near + .3)) say(`the pointer at the left end of ${spot}: ${(near * 100).toFixed(0)} % of the mist is left there, and ${(far * 100).toFixed(0)} % at the other end`); }
         // Short visits, while clear paths are still in the mist. After the last one the button gets another size.
         if (water) { for (let i = 0; i < 4; i++) { await wait(3500); await visit(spot, i === 3 && ' (new size)'); } await wait(3500); }
         // With the keyboard: the focus keeps the button clear, also when the pointer comes by, and the pointer does so when the focus goes.
