@@ -46,7 +46,7 @@ const CFLooks = (() => {
   const cracks = (c, { r, x0, e, edge, low, up, lip, free, big }, melted, old) => {
     const warm = melted ** .7, a = .62 + warm * .3 - old * .2, apart = (big ? 1 : .8) * (1 - warm * .62 + old * 1.9);
     for (let x = x0 + (16 + r(61) * 22) * Math.min(1, apart), i = 0; x < e - 9; x += (30 + r(++i + 62) * 62) * apart) {
-      const long = (low - edge) * (.75 + r(i + 63) * 1.5), way = 1.57 + (r(i + 64) > .5 ? 1 : -1) * (.12 + clamp(long / (low - edge) - 1) * .75), much = a * (free(x, 12) && free(x + Math.cos(way) * long, 12) ? 1 : .2 + warm * .16);
+      const long = (low - edge) * (.75 + r(i + 63) * 1.5), way = 1.57 + (r(i + 64) > .5 ? 1 : -1) * (.12 + clamp(long / (low - edge) - 1) * .75), much = a * (free(x, 12) && free(x + Math.cos(way) * long, 12) ? 1 : .2 + warm ** 3 * .42);
       const points = crack(c, r, x, lip(x), way, long, i * 7.7 + 65, .55 + a * .5, much, .5 - warm * .34), [tx, ty] = points.at(-1), to = (r(i + 66) - .5) * 46, g = c.createLinearGradient(x, 0, x + to, 0);
       g.addColorStop(0, light(much * .5)); g.addColorStop(.35, light(much * .2)); g.addColorStop(1, light(0)); path(c, points); c.quadraticCurveTo(tx + to * .9, ty - 2, x + to, lip(x) + 1); c.closePath(); c.fillStyle = g; c.fill();
       const w = (r(i + 69) - .5) * 26, y0 = lip(x), y1 = up(x + w), high = y1 - y0; line(c, [[x, y0], [x + w * .3, y0 + high * .4], [x + w * .5 + 3, y0 + high * .55], [x + w, y1]], shade(.2 + warm * .16), .6);
@@ -91,9 +91,7 @@ const CFLooks = (() => {
 
   // Returns its upper edges, behind her and in front of her, and the ends of its icicles, as ice-looks.js does.
   function draw(c, block) {
-    const { x0, x1, y, down, open, wet, age = .5, words = [], pools } = block, tips = [], at = x0 * 1.7 + y * 3.1, r = i => rnd(i + at), big = down > 20, melted = clamp(1 - age * 2), old = clamp(age * 2 - 1);
-    // In the style wet all ice has melted a little (water.js), but it keeps the color of its age.
-    const years = pools ? clamp((age - .06) / .38) : age;
+    const { x0, x1, y, down, open, wet, age = .5, years = age, words = [], pools } = block, tips = [], at = x0 * 1.7 + y * 3.1, r = i => rnd(i + at), big = down > 20, melted = clamp(1 - age * 2), old = clamp(age * 2 - 1);
     const sway = 1 + melted * 1.1 - old * .75, round = 1 + melted * .9 - old * .5, long = big ? 5 + melted * 10 - old * 5 : down < 10 ? 1.6 : 4, gap = big ? 58 - melted * 38 + old * 40 : 46;
     const low = y + down - (big ? 1.5 : 2.6), e = open ? x1 + 12 : x1, edge = y + NEAR, free = (x, room = 5) => words.every(([a, b]) => x < a - room || x > b + room);
     const soft = (x, a, b) => { const from = clamp((x - x0) / a), to = clamp((e - x) / b); return 2 - Math.sqrt(1 - (1 - from) ** 2) - Math.sqrt(1 - (1 - to) ** 2); }, p = (7 + r(1) * 7) * round, q = (6 + r(2) * 9) * round;
