@@ -70,8 +70,8 @@ const CFCaps = new Map();
       beads = beads.filter(one => one.r > 0);
       for (const one of hang) { one.y = Math.min(h + one.r * .8, one.y + dt * 5); if ((one.t -= dt) < 0) { drops.add({ x: one.x, y: one.y, r: one.r * .6, floor: h + FALL - 4, t: .8 }); one.r = 0; } busy = true; } hang = hang.filter(one => one.r > 0);
       if (full !== +!dry) { full = clamp(full + (dry ? -1.4 : 1) * dt); busy = true; }
-      for (const one of pools) if (one.tick(dt)) busy = true; drops.tick(dt, d => { const it = !d.out && d.y < 8 && pools.find(one => one.holds(d.x)); if (it) it.hit(d.x, .1); return it || d.y > h; });
-      if (top && fur.wet > .03 && busy) fur.tick(dt, her, 0, { shake: 0 });
+      for (const one of pools) if (one.tick(dt) && full) busy = true; drops.tick(dt, d => { const it = !d.out && d.y < 8 && pools.find(one => one.holds(d.x)); if (it) it.hit(d.x, .1); return it || d.y > h; });
+      if (top && fur.wet > .03 && busy && full) fur.tick(dt, her, 0, { shake: 0 });
       draw(); if (busy) go(); else if (dry) { wet = false; draw(); settle(AGAIN); }
     }
     const go = () => { if (!frame && near) { last = performance.now(); frame = requestAnimationFrame(tick); } };
@@ -105,9 +105,9 @@ const CFCaps = new Map();
     for (const name of ['pointerenter', 'pointerdown', 'focus']) button.addEventListener(name, heat(true));
     for (const name of ['pointerleave', 'pointercancel', 'blur']) button.addEventListener(name, heat(false));
     new MutationObserver(() => { if (button.getAttribute('aria-selected') === 'true') { clearTimeout(wait); if (calm.matches) { wet = false; draw(); } else { if (!dry) warmth = w / 2; dry = true; if (wet) go(); } } else settle(AGAIN); }).observe(button, { attributeFilter: ['aria-selected'] });
-    const again = () => { if (!w) return; const is = w + h; measure(); if (w + h !== is && wet) settle(200); }; new ResizeObserver(again).observe(button); addEventListener('resize', again);
-    // Out of view it stands still. When most of it is in view again, it goes on.
-    new IntersectionObserver(news => { const { isIntersecting, intersectionRatio } = news.at(-1); near = isIntersecting; seen = intersectionRatio > .69; if (!near) { cancelAnimationFrame(frame); frame = 0; } if (!seen) clearTimeout(wait); else if (wet) { go(); if (!dry) rain(); } else settle(300 + 70 * (n % 8)); }, { threshold: [0, .7] }).observe(button);
+    const again = () => { if (!w) return; const is = w + h; measure(); if (w + h !== is && wet && !dry) settle(200); }; new ResizeObserver(again).observe(button); addEventListener('resize', again);
+    // Out of view it stands still. In view it goes on, and mist comes when most of it is there.
+    new IntersectionObserver(news => { const { isIntersecting, intersectionRatio } = news.at(-1); near = isIntersecting; seen = intersectionRatio > .69; if (!near) { cancelAnimationFrame(frame); frame = 0; } else if (wet) go(); if (!seen) clearTimeout(wait); else if (wet) { if (!dry) rain(); } else settle(300 + 70 * (n % 8)); }, { threshold: [0, .7] }).observe(button);
   }
   document.documentElement.classList.add('snowed', 'damp');
   document.querySelectorAll('.store,.go,.to-top,.onward,.pause,.show [role=tab]').forEach(dew);
