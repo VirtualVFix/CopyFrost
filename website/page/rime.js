@@ -87,8 +87,9 @@ const CFRime = (button, source) => {
 
 // Buttons that stand together freeze one after the other. The pointer, a finger or the focus thaws one, and it freezes
 // again some time after. The chosen tab stays clear. Whether a button can be seen is asked of the browser, not worked out,
-// so it's the same on every screen: the whole button, with some of the page below it. Only the tour hides a button in place:
-// the first screen stays behind the other scenes, and take.js gives a scene the class here while its words show.
+// so it's the same on every screen: the whole button, with some of the page below it. The first one of the page and Top may stand at the
+// lower end of the screen. Only the tour hides a button in place: the first screen stays behind the other scenes, and take.js gives a scene
+// the class here while its words show.
 const CFFrost = (() => {
   const FIRST = 650, NEXT = 80, AGAIN = 1700, FADE = 200, source = '../shared/art/ice-bloom-dark.webp', known = new Map();
   const hides = button => document.documentElement.classList.contains('moves') && button.closest('.scene:not(.here)');
@@ -122,7 +123,7 @@ const CFFrost = (() => {
     new MutationObserver(() => it.look(AGAIN)).observe(button, { attributeFilter: ['aria-selected'] });
     const scene = button.closest('.scene');
     if (scene) new MutationObserver(() => see(button)).observe(scene, { attributeFilter: ['class'] });
-    (button.matches('.to-top') ? corner : sight).observe(button);
+    (button.matches('.to-top,.hero .store') ? corner : sight).observe(button);
   });
 })();
 CFFrost(document.querySelectorAll('.store,.go,.to-top,.show [role=tab]'));

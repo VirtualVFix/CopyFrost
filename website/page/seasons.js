@@ -6,7 +6,7 @@
 // The seasons so far are kept in the browser of the visitor, so the next visit goes on from there.
 (() => {
   'use strict';
-  const root = document.documentElement, place = document.querySelector('.season'), events = window.CFEvents, calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const place = document.querySelector('.season'), events = window.CFEvents, calm = matchMedia('(prefers-reduced-motion: reduce)');
   if (!place || !events?.now) return;
   // FAR: from the middle of the disc to the middle of a sign
   const { SEASONS } = events, [button, label] = place.children, dial = button.firstElementChild, EIGHTH = 360 / SEASONS.length, FAR = 54;
@@ -49,14 +49,12 @@
     const at = index(look), next = SEASONS[(at + 1) % SEASONS.length];
     button.setAttribute('aria-label', `Season: ${SEASONS[at].name}. Turn to ${next.name}`); label.textContent = SEASONS[at].name;
   }
-  // All parts of the page are here.
-  const ready = new Promise(done => { const look = () => root.classList.contains('loaded') && (watch.disconnect(), done()), watch = new MutationObserver(look); watch.observe(root, { attributeFilter: ['class'] }); look(); });
   // The page follows when the disc has come to rest, and when everything for the new look is here. If some of it gets lost, the page keeps
   // what it wears and asks again.
   function follow(after) {
     clearTimeout(follows);
     follows = setTimeout(async () => {
-      const wish = look; await ready;
+      const wish = look;
       try { await Promise.all(['fox', 'style'].map(group => CFLater.scripts(group, wish))); } catch { if (wish === look) follow(15000); return; }
       if (wish !== look) return;
       const same = ['style', 'line', 'over'].every(part => wish[part] === worn[part]); events.wear(worn = wish);
@@ -69,8 +67,11 @@
     label.setAttribute('aria-live', asked ? 'polite' : 'off'); tell(); show(); wait(); follow(calm.matches ? 0 : REST);
     place.classList.add('named'); clearTimeout(named); named = setTimeout(() => place.classList.remove('named'), NAMED);
   }
-  // The time is over.
-  function due() { const next = events.after(look, new Date(), Math.random(), location.search); note(next, past()); turn(next); }
+  // The time is over. If the newest season in the history is one of another tab and still lasts, the next visit goes on from that one.
+  function due() {
+    const next = events.after(look, new Date(), Math.random(), location.search), all = past(), last = all.at(-1);
+    if (!last || last[1] === look.from || last[2] <= now()) note(next, all); turn(next);
+  }
   // The disc creeps on, one small step after the other. Nothing changes while nobody looks, while the page scrolls, or for those who want less motion.
   function wait() {
     clearTimeout(timer); if (document.hidden || look.stays || held) return;
@@ -89,7 +90,7 @@
   const angle = ({ clientX }) => held.angle + (clientX - held.at) / held.arc;
   button.addEventListener('pointerdown', event => {
     if (event.button || !event.isPrimary) return;
-    dragged = false; held = { id: event.pointerId, at: event.clientX, angle: parseFloat(disc.style.rotate), arc: dial.getBoundingClientRect().width / ARC }; button.setPointerCapture(held.id); clearTimeout(timer);
+    dragged = false; held = { id: event.pointerId, at: event.clientX, angle: parseFloat(disc.style.rotate), arc: dial.getBoundingClientRect().width / ARC }; button.setPointerCapture(held.id); clearTimeout(timer); label.setAttribute('aria-live', 'off');
   });
   button.addEventListener('pointermove', event => {
     if (held?.id !== event.pointerId || !dragged && Math.abs(event.clientX - held.at) < 4) return;
@@ -98,7 +99,10 @@
   for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) button.addEventListener(name, event => {
     if (held?.id !== event.pointerId) return; const to = dragged && name === 'pointerup' ? nearest(angle(event)) : turned; held = null; place.classList.remove('held');
     if (sign(to) !== sign(turned)) return choose(SEASONS[sign(to - 1)].id, to);
-    turned = to; show(); wait(); if (dragged) { tell(); named = setTimeout(() => place.classList.remove('named'), NAMED); }
+    turned = to; show();
+    // The click comes right after this. If the time was over during the press, the click alone turns on, by one.
+    if (!dragged) return void (timer = setTimeout(wait, 400));
+    wait(); tell(); named = setTimeout(() => place.classList.remove('named'), NAMED);
   });
   // A press of a key has the detail 0, and comes without a pointer.
   button.addEventListener('click', ({ detail }) => { if (!detail || !dragged) choose(look.season); });

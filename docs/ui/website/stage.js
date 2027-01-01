@@ -128,7 +128,7 @@
 
   // The clock window of the seasons, large. A click turns it, as on the page, but nothing else is here that could follow.
   async function clock() {
-    make('<div class="big clock"><div class="season" hidden><button class="season-button" type="button"><span class="dial"></span></button><span class="season-name" role="status"></span></div></div>');
+    make('<div class="big clock"><div class="season" hidden><button class="season-button" type="button"><span class="dial"></span></button><span class="season-name" role="status" aria-live="off"></span></div></div>');
     window.CFLater = { scripts: async () => {} }; root.classList.add('loaded'); await load('events'); CFEvents.wear(CFEvents.look('?season=frost')); await load('seasons');
   }
 

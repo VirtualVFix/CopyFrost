@@ -214,7 +214,7 @@ The brief numbers what has to be true and marks each point. A **rule** is someth
 | A new animation | `clock` in `swap.cjs`, which counts what runs in one picture | full | The page after a minute of scrolling up and down |
 | The tools and `site.py` | `test_site.py` | quick | |
 
-`quick` is `node website/tools/check.cjs`, under a minute. `full` is `node website/tools/check.cjs full`, 15 to 25 minutes, so start it in the background. Both show the website of this copy on a port of their own, and the last line names the tree they checked.
+`quick` is `node website/tools/check.cjs`, under a minute. `full` is `node website/tools/check.cjs full`, 25 to 40 minutes, so start it in the background. Run nothing else with a browser meanwhile: on a busy Mac a page is late, and that looks like a fault. What found a fault runs once more, alone, and of `swap.cjs` only the cases that found one. Both show the website of this copy on a port of their own, and the last line names the tree they checked.
 
 ### The steps
 1. **Brief.** The owner's words, the numbered points, what stays, the facts with their source, who owns which file, and what a slow line sees.

@@ -27,7 +27,9 @@
 //        season (the clock window of the seasons: at the top right at every width, its name and what it tells, a change by itself that leaves the page and the tour
 //        where they are and waits while the page is hidden or scrolled, clicks and keys, reduced motion, a change without a network, what the browser keeps, and no
 //        window without its scripts; the window is small and shows one sign, an open page goes on through the ring over midnight, beside another tab and after the
-//        clock is set back, the name goes away after a tap, the disc turns by hand, and the rows have no more watchers after three rounds). OUT gets a picture before and after, but not from Firefox,
+//        clock is set back, the name goes away after a tap, the disc turns by hand,
+//        the rows have no more watchers after three rounds, the page follows a click before everything is loaded, a press over the
+//        end of a season turns on by one, a tab that is behind writes nothing over a newer season, and a screen reader hears only what is done here). OUT gets a picture before and after, but not from Firefox,
 //        turns (twice around the ring by clicks, and once by itself: after each change the buttons, the line, the rows and the fox are as on a page that was
 //        loaded in that style, nothing piles up, and each script is asked for once),
 //        store (the small fox on the store button of the first screen: she climbs up, walks, covers no words, reacts to frost, snow, water and the season, and is the
@@ -124,8 +126,10 @@ const glass = () => [...document.querySelectorAll('canvas.cap')].flatMap(canvas 
   for (let x = R; x < w - R; x += .5) { let clear = 0, rows = 0; for (let y = 3; y < h - 3; y += .5) { rows++; n++; if (at(x, y) > 10) mist++; else clear++; } path = Math.max(path, clear / rows); }
   // rim: how much of its four edges is misted, in the weakest one
   for (const [dx, dy, x0, y0, long] of [[1, 0, R, .5, w - 2 * R], [1, 0, R, box.height - .75, w - 2 * R], [0, 1, .5, R, h - 2 * R], [0, 1, box.width - .75, R, h - 2 * R]]) { let on = 0, all = 0; for (let i = 0; i < long; i++) { all++; on += data[(Math.floor((y0 + dy * i + up) * sharp) * canvas.width + Math.floor((x0 + dx * i + left) * sharp)) * 4 + 3] > 10; } if (all) rim = Math.min(rim, on / all); }
-  for (const from of [0, w]) for (let far = -up / 2; far < R; far += .5) {
-    const x = from ? w - far : far; let low = -99; for (let y = -up + 1; y < R + 6; y += .5) if (at(x, y) > 150) low = (Math.round((y + up) * sharp) + 1) / sharp - up; if (low === -99) continue;
+  // Column by column, each in its middle. A spot between two columns reads the one or the other, and at a corner that is 1 px.
+  for (let c = 0; c < canvas.width; c++) for (const from of [0, w]) {
+    const x = (c + .5) / sharp - left, far = from ? w - x : x; if (far < -up / 2 || far >= R) continue;
+    let low = -99; for (let r = Math.max(0, Math.round(sharp)); r < canvas.height && r < (up + R + 6) * sharp; r++) if (data[(r * canvas.width + c) * 4 + 3] > 150) low = (r + 1) / sharp - up; if (low === -99) continue;
     if (far < 0) past = Math.max(past, -far); else gap = Math.max(gap, R - Math.sqrt(R * R - (R - far) ** 2) - low);
   }
   const frost = button.querySelector('canvas:not(.cap)'), white = frost?.width && frost.getContext('2d').getImageData(0, 0, frost.width, frost.height).data.some((v, i) => i % 4 === 3 && v);
@@ -476,8 +480,12 @@ async function season(browser, size, bad) {
   });
   await part('by hand: the time waits while it is held', own, async (page, context) => {
     await visit(page, '?pace=4'); const { down, move, up } = await hand(page, context); if (!await changes(page, 12000)) return bad('with ?pace=4 it never turns');
-    await wait(500); const was = await state(page); await down(); await move(8); await wait(6000); const held = await state(page);
-    if (held.season !== was.season) bad(`while it is held ${was.season} turns to ${held.season}`); await up();
+    // The disc turns a moment before the page does. So it's taken when the page has followed, and what counts is how things are a moment later:
+    // a turn that came just before the finger is still on its way to the page.
+    const followed = () => page.waitForFunction(labels => document.querySelector('.season-button').getAttribute('aria-label') === labels[document.documentElement.dataset.season], Object.fromEntries(RING.map(([id]) => [id, labelOf(id)])), { timeout: 9000, polling: 20 }).then(() => true, () => false);
+    if (!await followed()) return bad('with ?pace=4 the page never follows the disc'); await down(); await move(8); await wait(1500); const was = await state(page); await wait(6000); const held = await state(page);
+    if (was.label !== labelOf(was.season)) bad(`while it is held the page is in ${was.season}, and the button is called "${was.label}"`);
+    if (held.season !== was.season || held.label !== was.label) bad(`while it is held ${was.season} turns to ${held.season} ("${held.label}")`); await up();
     if (!await changes(page, 12000)) bad('let go on its own sign, the time does not go on');
   });
   await byHand('the keys', async page => {
@@ -718,6 +726,87 @@ async function season(browser, size, bad) {
     await page.goto(address); await wait(500);
     // No script runs in the page, so it's asked from outside.
     if (!await page.locator('.bar .season').count()) bad('without scripts the page has no .season at all'); else if (await page.locator('.season-button').isVisible()) bad('without scripts there is a button that does nothing');
+  });
+  // The review of the small window. A click is followed at once, also while the night and the ice are still on their way.
+  await part('the page follows a click before it is loaded', own, async (page, context) => {
+    let come; const held = new Promise(done => { come = done; });
+    await context.route(/\/(night|sky|ice-things|ice)\.js(\?|$)/, async route => { await held; await route.continue(); });
+    await page.goto(address + '?date=07-01'); await ready(page);
+    const worn = page => page.evaluate(() => ({ ...document.documentElement.dataset })), snowy = () => page.evaluate(painted).then(all => Object.values(all).some(on => String(on).includes('snow or water'))), full = () => page.evaluate(() => document.documentElement.classList.contains('loaded'));
+    await press(page); const from = Date.now(); let is, snow = false;
+    for (; Date.now() - from < 3000; await wait(100)) { is = await worn(page); snow = is.season === 'first-snow' && is.style === 'light-snow' && await snowy(); if (snow) break; }
+    if (await full()) bad('the page is loaded although night.js and ice.js are held, so this says nothing');
+    if (!snow) bad(`3 s after a click on a page that isn't loaded yet it wears ${is.season} (${is.style})${is.season === 'first-snow' ? ', without snow on a button' : ''}`);
+    come(); await loaded(page); await wait(1000); await wears(page, 'first-snow', 'after the held files have come');
+    const other = await context.newPage(); await visit(other, '?style=light-snow'); await wait(700); const wanted = await other.evaluate(built); await other.close();
+    let wrong = []; for (const end = Date.now() + 8000; ; await wait(400)) { wrong = differs(await page.evaluate(built), wanted); if (!wrong.length || Date.now() > end) break; }
+    if (wrong.length) bad(`after the held files have come the page is dressed otherwise: ${wrong.slice(0, 4).join(', ')}`);
+  });
+  await part('a click while the scripts of the fox are on the way', own, async (page, context) => {
+    let come; const held = new Promise(done => { come = done; });
+    await context.route('**/pup.js', async route => { await held; await route.continue(); });
+    await page.goto(address + '?date=07-01'); await ready(page); await press(page); await wait(3000);
+    if (await page.evaluate(() => typeof CFPup === 'function')) bad('pup.js is not held, so this says nothing'); come();
+    if (await comesTo(page, 'first-snow', 6000) < 0) bad('after pup.js has come the page does not follow the click');
+    await loaded(page); await wait(1500); await wears(page, 'first-snow', 'after pup.js has come');
+    if (!await page.evaluate(() => !!document.querySelector('.perch .pup, .way .pup'))) bad('after pup.js has come there is no fox');
+  });
+  // A season of the visitor's own, which ends a moment after the page has come. The press starts before that end and lasts beyond it.
+  const pressOver = async (page, context, end) => {
+    await running(page, 'winter', Date.now(), -1e3, 9e3); await visit(page, '?pace=6'); await wears(page, 'winter', 'before the press');
+    const { down, up, cancel } = await hand(page, context), until = (await past(page)).at(-1)[2];
+    if (until - Date.now() < 1500) { bad('the season is nearly over before the press, so this says nothing'); return false; }
+    await wait(until - 700 - Date.now()); await down(); await wait(until + 500 - Date.now()); await wears(page, 'winter', 'while it is held over the end');
+    // With a mouse the button would still get a click when it's let go, and a cancelled pointer gets none. So it stays down here.
+    if (end === 'up') await up(); else if (finger) await cancel(); else await button(page).evaluate(button => button.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId: window.pointer, isPrimary: true })));
+    return true;
+  };
+  await part('a press over the end of a season', own, async (page, context) => {
+    if (!await pressOver(page, context, 'up')) return;
+    await wait(3000); await wears(page, 'last-snow', 'after a press that lasted over the end');
+    const all = await past(page), its = all.filter(([id]) => id === 'last-snow');
+    if (all.at(-1)?.[0] !== 'last-snow' || its.length !== 1 || !(its[0]?.[2] - its[0]?.[1] > 1000)) bad(`after a press over the end the history is ${all.map(([id, from, until]) => `${id} ${((until - from) / 1000).toFixed(1)} s`).join(', ')}`);
+  });
+  await part('a cancelled press over the end of a season', own, async (page, context) => {
+    if (!await pressOver(page, context, 'cancel')) return;
+    if (await comesTo(page, 'last-snow', 3000) < 0) bad('after a cancelled press over the end the seasons do not go on by themselves');
+  });
+  // The first tab turns every 6 s. The second one is clicked two seasons further, into one that lasts much longer.
+  await part('a tab that is behind', own, async (page, context) => {
+    await running(page, 'frost', Date.now(), -1e3, 20e3); await visit(page, '?pace=6'); await wears(page, 'frost', 'the first tab');
+    const other = await context.newPage(); await visit(other, '?pace=300'); await press(other); await wait(500); await press(other); await wait(600); await wears(other, 'winter', 'the second tab after two clicks');
+    const [theirs, , until] = (await past(other)).at(-1), newest = async () => { const [id, , end] = (await past(other)).at(-1); return id === theirs && end === until; };
+    if ((await is(page)).season !== 'frost') return bad('the first tab has turned before the second one was clicked, so this says nothing');
+    // The nth turn of the first tab from here on, however late it's asked for.
+    const start = await page.evaluate(() => turned.length), turn = async (n, wanted) => {
+      if (!await page.waitForFunction(many => turned.length >= many, start + n, { timeout: 24000, polling: 50 }).then(() => true, () => false)) return bad(`turn ${n} of the first tab never comes`);
+      const id = await page.evaluate(i => turned[i], start + n - 1); if (id !== wanted) bad(`turn ${n} of the first tab is to ${id}, not ${wanted}`);
+    };
+    await turn(1, 'first-snow'); await wait(300); if (!await newest()) bad(`the first tab turns, and writes ${(await past(other)).at(-1)[0]} over the newer ${theirs}`);
+    const third = await context.newPage(); await visit(third, ''); await wears(third, theirs, 'a new page'); await third.close();
+    await turn(2, 'winter'); await wait(300);
+    if (Date.now() > until - 500) bad('the season of the second tab is over too soon, so this says nothing');
+    else if (!await newest()) bad(`on its second turn the first tab writes ${(await past(other)).at(-1)[0]} over the newer ${theirs}, which lasts ${((until - Date.now()) / 1000).toFixed(0)} s more`);
+    // The second tab is closed, and its season is over.
+    await other.close(); await page.evaluate(([key, over]) => { const all = JSON.parse(localStorage.getItem(key)); all.at(-1)[2] = over; localStorage.setItem(key, JSON.stringify(all)); }, [KEY, Date.now()]);
+    if (!await changes(page, 12000)) return bad('the first tab does not turn any more');
+    await wait(500); const its = await page.evaluate(() => turned.at(-1)), last = (await past(page)).at(-1);
+    if (last[0] !== its) bad(`after the newer season is over the first tab is in ${its}, and the history still ends with ${last[0]}`);
+  });
+  await byHand('what a screen reader hears', async (page, { down, move, up }) => {
+    const live = () => page.evaluate(() => document.querySelector('.season-name').getAttribute('aria-live'));
+    // Each name that is put in, with what aria-live was at that moment.
+    await page.evaluate(() => { const name = document.querySelector('.season-name'); window.said = []; new MutationObserver(() => said.push(`${name.textContent}:${name.getAttribute('aria-live')}`)).observe(name, { childList: true }); });
+    const quiet = async when => { const is = await live(); if (is !== 'off') bad(`${when} aria-live is ${is}, not off`); const loud = (await page.evaluate(() => said.splice(0))).filter(one => !one.endsWith(':off')); if (loud.length) bad(`${when} these names are read out: ${loud.slice(0, 4).join(', ')}`); };
+    await quiet('before anything is done'); await down(); await quiet('as the disc is taken, the first time,'); await move(SIGN); await move(SIGN * 3); await move(SIGN * 2); await quiet('while the disc is turned, the first time,'); await up(); await wait(1000);
+    if (await live() !== 'polite') bad(`after the disc is let go on another season aria-live is ${await live()}`); await page.evaluate(() => said.splice(0));
+    await down(); await move(-SIGN); await move(-SIGN * 2); await quiet('while the disc is turned again'); await up(); await wait(1000); if (await live() !== 'polite') bad(`let go a second time, aria-live is ${await live()}`);
+    await press(page); await wait(1000); if (await live() !== 'polite') bad(`after a click aria-live is ${await live()}`); await page.evaluate(() => said.splice(0));
+    await down(); await move(SIGN); await move(SIGN * 2); await quiet('while the disc is turned after a click'); await up();
+  });
+  await part('a screen reader after the first click', own, async page => {
+    await visit(page, '?date=07-01'); await press(page); await wait(500);
+    const is = await page.evaluate(() => document.querySelector('.season-name').getAttribute('aria-live')); if (is !== 'polite') bad(`after the first click aria-live is ${is}`);
   });
 }
 // Point 8: a changed page is like a loaded one. What of a page can be compared: how it's dressed, what stands in it and how often, and what is painted.
@@ -1023,16 +1112,19 @@ const onCorners = spot => {
   const button = document.querySelector(spot), canvas = button?.querySelector('.cap:not(.dew)'); if (!canvas?.width || !button.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null;
   const box = button.getBoundingClientRect(), real = canvas.getBoundingClientRect(), sharp = canvas.width / real.width, left = box.left - real.left, up = box.top - real.top, { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
   if (box.top < 0 || box.bottom > innerHeight) return null;
-  const snow = (x, y) => { const px = Math.floor((x + left) * sharp), py = Math.floor((y + up) * sharp); return px >= 0 && py >= 0 && px < canvas.width && py < canvas.height && data[(py * canvas.width + px) * 4 + 3] > 150; };
-  const R = Math.min(parseFloat(getComputedStyle(button).borderTopLeftRadius), box.width / 2, box.height / 2);
+  const R = Math.min(parseFloat(getComputedStyle(button).borderTopLeftRadius), box.width / 2, box.height / 2), one = 1 / sharp;
+  // Row r of column c of the canvas. A column is measured in its middle: a spot between two columns reads the one or the other.
+  const snow = (c, r) => r >= 0 && r < canvas.height && data[(r * canvas.width + c) * 4 + 3] > 150;
   return { words: button.textContent.trim().slice(0, 24), R, sides: [1, -1].map(way => {
-    const at = far => way > 0 ? far : box.width - far; let gap = 0, bare = 0, past = 0, lies = 0;
-    for (let far = 0; far < R; far += .5) {
-      const x = at(far + .25), curve = R - Math.sqrt(R * R - (R - far - .5) ** 2); let y = curve + 1.5; while (y > -up && !snow(x, y)) y -= .25;
-      if (y <= -up) { if (far >= R * (1 - Math.cos(Math.PI / 6))) bare += .5; continue; }
-      lies += .5; gap = Math.max(gap, curve - y - .25);
+    let gap = 0, bare = 0, past = 0, lies = 0;
+    for (let c = 0; c < canvas.width; c++) {
+      const x = (c + .5) * one - left, far = way > 0 ? x : box.width - x;
+      if (far < 0) { for (let r = 0; r < (up + box.height) * sharp; r++) if (snow(c, r)) { past = Math.max(past, one / 2 - far); break; } continue; }
+      if (far >= R) continue;
+      const curve = R - Math.sqrt(R * R - (R - far) ** 2); let r = Math.floor((curve + 1.5 + up) * sharp); while (r >= 0 && !snow(c, r)) r--;
+      if (r < 0) { if (far >= R * (1 - Math.cos(Math.PI / 6))) bare += one; continue; }
+      lies += one; gap = Math.max(gap, curve - ((r + 1) * one - up));
     }
-    for (let far = .25; far <= left; far += .5) for (let y = -up; y < box.height; y += .5) if (snow(at(-far), y)) { past = Math.max(past, far + .25); break; }
     return { gap, bare, past, lies };
   }) };
 };

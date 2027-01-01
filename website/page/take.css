@@ -422,8 +422,8 @@ html:not(.touring) .pointer{visibility:hidden}
   .moves #customize .pick span{display:none}
 }
 @media (min-width:700px) and (min-height:1000px) and (max-aspect-ratio:1079/1000){
-  .doors{margin-top:18px}
-  .take{--low:.63;--words:486px}
+  .doors{margin-top:28px}
+  .take{--low:.63;--words:504px}
   .hero .say,.moves .take .say{font-size:21px}
   .hero .lead{font-size:23px}
   .moves .pick b,.moves .pick button{font-size:25px}
