@@ -805,7 +805,7 @@ async function run(browser, size, what) {
           all.push({ name, what: 'a step', least: 3.6, is: steps.sort((a, b) => a - b)[0] });
         }
         for (const age in faces) all.push({ name: `a row of the age ${age}`, what: 'how light the ice is', least: .35, is: faces[age] });
-        all.push({ name: 'the rows', what: 'how blue the oldest one is against the youngest', least: 1.15, is: (blue[1] / blue[0]).toFixed(2) });
+        all.push({ name: 'the rows', what: 'how blue the oldest one is against the youngest', least: document.documentElement.dataset.style === 'wet' ? 1.25 : 1.15, is: (blue[1] / blue[0]).toFixed(2) });
         // Ice that melts breaks, and ice of a hundred years is whole.
         const ages = Object.keys(broken).sort((a, b) => a - b);
         ages.slice(1).forEach((age, i) => all.push({ name: `the rows of the age ${ages[i]} and ${age}`, what: 'the cracks of the younger one against the older one', least: 1.25, is: broken[ages[i]] / Math.max(broken[age], 1), more: `${broken[ages[i]].toFixed(0)} and ${broken[age].toFixed(0)}` }));
