@@ -28,7 +28,7 @@ const JOBS = [
   ['slow', tool('slow'), false, true, true],
   ['fit', tool('fit', path.join(OUT, 'fit'), 'chrome', '1440x790,390x664t'), false, true, true],
   ['safari', tool('visit', 'webkit', `${DESK},390x664t`), false, true],
-  ['swap-safari', tool('swap', 'webkit', PHONE, 'top,middle,turn,simple'), false, true],
+  ['swap-safari', tool('swap', 'webkit', PHONE, 'top,middle,turn,simple,season'), false, true],
   ['firefox', tool('visit', 'firefox', DESK), false, true],
 ];
 const [wish = 'quick'] = process.argv.slice(2), names = wish.split(','), jobs = JOBS.filter(([name, , quick]) => wish === 'full' || (wish === 'quick' ? quick : names.includes(name)));

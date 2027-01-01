@@ -1,208 +1,338 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// What the page wears on which day, and what its address may ask for (page/events.js). tools/test.cjs runs this, too.
+// The seasons of the page (page/events.js): their ring, how long each lasts, which one a visitor starts in, what the browser keeps of
+// them and what the address may ask for. And the loading of the scripts of a style (page/later.js). tools/test.cjs runs this, too.
 const test = require('node:test'), assert = require('node:assert/strict'), { readFileSync, existsSync } = require('node:fs'), path = require('node:path'), vm = require('node:vm');
-const read = file => readFileSync(path.join(__dirname, '../page', file), 'utf8');
+const PAGE = process.env.PAGE || path.join(__dirname, '../page'), read = file => readFileSync(path.join(PAGE, file), 'utf8');
+const KEY = 'copyfrost-seasons', MINUTE = 60000;
 
-// events.js on a page of its own. today: the date of the visitor, when no other one is given to look(). chance: what Math.random() gives there.
-function load(today, chance) {
-  const page = { URLSearchParams, Date: today ? class extends Date { constructor(...is) { super(...is.length ? is : [today.getTime()]); } } : Date };
+// A storage that notes each thing that is asked of it. faults: which calls throw.
+function storage(held, faults = '') {
+  const kept = new Map(held === undefined ? [] : [[KEY, held]]), calls = [];
+  const does = (name, run) => (...its) => { calls.push([name, ...its]); if (faults.includes(name)) throw new Error(`${name} is not allowed`); return run(...its); };
+  return {
+    kept, calls, getItem: does('getItem', key => kept.has(key) ? kept.get(key) : null), setItem: does('setItem', (key, value) => { kept.set(key, String(value)); }),
+    removeItem: does('removeItem', key => { kept.delete(key); }), clear: does('clear', () => kept.clear()), key: does('key', i => [...kept.keys()][i] ?? null), get length() { return kept.size; },
+  };
+}
+// events.js on a page of its own. local: its local storage, or 'blocked', where already the word localStorage throws. chance: what Math.random() gives there.
+function load({ local = storage(), chance } = {}) {
+  const session = storage(), cookies = [], page = { URLSearchParams, Date, sessionStorage: session, location: { search: '' } };
+  page.document = { documentElement: { dataset: {}, classList: { toggle() {}, add() {}, remove() {} } }, querySelector: () => null, querySelectorAll: () => [], set cookie(value) { cookies.push(value); }, get cookie() { return ''; } };
   page.window = page; vm.createContext(page);
+  Object.defineProperty(page, 'localStorage', { get() { if (local === 'blocked') throw new Error('SecurityError: localStorage is blocked'); return local; } });
   if (chance !== undefined) vm.runInContext(`Math.random = () => ${chance}`, page);
   vm.runInContext(read('events.js'), page);
-  return page.CFEvents;
+  return Object.assign(page.CFEvents, { local, session, cookies });
 }
 
-const CF = load(), USUAL = { style: 'ice', line: 'ice' }, SNOW = { style: 'snow', line: 'snow' };
-const LIGHT_SNOW = { style: 'light-snow', line: 'ice', over: 'snow' }, WET = { style: 'wet', line: 'ice', over: 'water' };
+const RING = [['frost', 'Frost', 'ice'], ['first-snow', 'First snow', 'light-snow'], ['winter', 'Winter', 'snow'], ['last-snow', 'Last snow', 'light-snow'], ['thaw', 'Thaw', 'wet'], ['spring', 'Spring', 'wet'], ['summer', 'Summer', 'ice'], ['autumn', 'Autumn', 'ice']];
+const IDS = RING.map(([id]) => id), next = id => IDS[(IDS.indexOf(id) + 1) % IDS.length];
+const STYLES = { ice: { line: 'ice' }, 'light-snow': { line: 'ice', over: 'snow' }, wet: { line: 'ice', over: 'water' }, snow: { line: 'snow' } };
 const day = (year, month, date, hour = 12, minute = 0) => new Date(year, month - 1, date, hour, minute);
-// The page's objects are of another world than the test's, so they're copied before they're compared. luck: 0 gets the main style of the day.
+const july = day(2026, 7, 1), christmas = day(2026, 12, 25);
+// The page's objects are of another world than the test's, so they're copied before they're compared. until may be Infinity, which a copy loses.
 const copy = value => JSON.parse(JSON.stringify(value));
-const look = (address, date, luck = 0) => copy(CF.look(address, date, luck));
-const july = day(2026, 7, 1), christmas = day(2026, 12, 25), november = day(2026, 11, 20), march = day(2027, 3, 10);
-const ALL = ['ice', 'light-snow', 'wet', 'snow'], LOOKS = { ice: USUAL, snow: SNOW, 'light-snow': LIGHT_SNOW, wet: WET };
-// Places all over the walk, the first and the last one too.
-const LUCKS = [0, .1, .3, .5, .65, .8, .95, .999];
-const wears = (address, cases, luck) => { for (const [date, wanted] of cases) assert.deepEqual(look(address, date, luck), wanted, `${address || 'a plain address'} on ${date.toDateString()} at ${date.toTimeString().slice(0, 5)}`); };
-const on = (...days) => days.map(([wanted, ...date]) => [day(...date), wanted]);
+const dress = ({ season, style, line, over }) => copy({ season, style, line, over });
+const dressed = id => { const [, , style] = RING.find(([one]) => one === id); return { season: id, style, ...STYLES[style] }; };
+const CF = load();
+const look = (address, date = july, luck = 0, past = []) => CF.look(address, date, luck, past);
+const season = (...its) => look(...its).season, lasts = one => one.until - one.from;
+// The looks of all eight seasons, reached one after the other from the first one of July.
+const round = luck => { const all = [look('', july, luck)]; while (all.length < 8) all.push(CF.after(all.at(-1), july, luck)); return all; };
+// A look that begins now, and goes by itself in 2 to 10 minutes.
+const fresh = (one, now, wanted, when) => {
+  assert.equal(one.season, wanted, `${when}: the season`); assert.equal(one.from, now.getTime(), `${when}: it begins now`);
+  assert.ok(lasts(one) >= 2 * MINUTE && lasts(one) <= 10 * MINUTE, `${when}: it lasts ${lasts(one)} ms`); assert.equal(one.stays, false, `${when}: stays`);
+};
 // check runs with these events alone, so that a day of the real ones can't get in the way.
 function withEvents(events, check) {
   const real = CF.EVENTS.splice(0, CF.EVENTS.length, ...events);
   try { check(); } finally { CF.EVENTS.splice(0, CF.EVENTS.length, ...real); }
 }
-// An event of all four styles whose main one is style.
-const chancesOf = style => Object.fromEntries([style, ...ALL.filter(one => one !== style)].map((one, i) => [one, i ? 1 : 97]));
-const event = (from, to, style = 'snow') => ({ name: `${from} to ${to}`, from, to, chances: chancesOf(style) });
-// How often each style comes when luck walks from 0 to .999.
-const shares = date => { const count = {}; for (let i = 0; i < 1000; i++) { const { style } = CF.look('', date, i / 1000); count[style] = (count[style] || 0) + 1; } return count; };
-// wanted: the parts of 1000, in the order of the list. The styles come in that order, each in one piece.
-function walks(date, wanted, when) {
-  const got = shares(date);
-  for (const [style, part] of Object.entries(wanted)) assert.ok(Math.abs((got[style] || 0) - part) <= 1, `${when}: ${style} comes ${got[style] || 0} times of 1000, not ${part}`);
-  assert.deepEqual(Object.keys(got), Object.keys(wanted), `${when}: the order`);
-}
+const event = (from, to, one = 'winter') => ({ name: `${from} to ${to}`, from, to, season: one });
+const starts = cases => { for (const [date, wanted] of cases) assert.equal(season('', date), wanted, `${date.toDateString()} at ${date.toTimeString().slice(0, 5)}`); };
+const on = (...days) => days.map(([wanted, ...date]) => [day(...date), wanted]);
+const inZone = (zone, check) => { const was = process.env.TZ; process.env.TZ = zone; try { check(); } finally { if (was === undefined) delete process.env.TZ; else process.env.TZ = was; } };
 
-test('on a day without an event, a plain address gives the usual ice and its line', () => wears('', [[july, USUAL]]));
-test('a plain address goes by the date of today', () => {
-  assert.equal(load(day(2026, 7, 1)).look('', undefined, 0).style, 'ice'); assert.equal(load(day(2026, 12, 25)).look('', undefined, 0).style, 'snow');
+// Point 1: the ring
+test('the ring has eight seasons in a fixed order, each with its name and its style', () => {
+  assert.deepEqual(copy(CF.SEASONS ?? []).map(({ id, name, style }) => [id, name, style]), RING);
 });
-test('in every year each day has the main style of its event: Christmas snow, First snow light snow, Thaw water, and ice on all other days', () => {
+test('the four styles say what the small fox walks on and what lies on the ice, and have no names any more', () => {
+  assert.deepEqual(copy(CF.STYLES), STYLES);
+});
+test('the usual season is frost, the storage has one key, and the chances by luck are gone', () => {
+  assert.deepEqual([CF.USUAL, CF.KEY, CF.CHANCES], ['frost', KEY, undefined]);
+});
+test('each season of the ring is shown with the line and the cover of its style', () => {
+  for (const id of IDS) assert.deepEqual(dress(look(`?season=${id}`)), dressed(id), id);
+});
+test('after() turns on by exactly one, and after autumn frost comes again', () => {
+  let one = look(''); const seen = [one.season];
+  for (let i = 0; i < 16; i++) { one = CF.after(one, july, .5); seen.push(one.season); assert.deepEqual(dress(one), dressed(one.season), `step ${i + 1}`); }
+  assert.deepEqual(seen, [...IDS, ...IDS, 'frost']);
+});
+test('after() begins at the date it is given, and keeps stays and own of the season before', () => {
+  const now = day(2026, 7, 1, 12, 7), mine = CF.after(look(''), now, .5);
+  fresh(mine, now, 'first-snow', 'after the first visit'); assert.equal(mine.own, true);
+  const dated = CF.after(look('?date=07-01'), now, .5, '?date=07-01'); assert.deepEqual([dated.own, dated.stays], [false, false], 'after ?date=');
+  const held = CF.after(look('?season=winter'), now, .5, '?season=winter');
+  assert.deepEqual([held.season, held.from, held.until, held.stays, held.own], ['last-snow', now.getTime(), Infinity, true, false]);
+});
+
+// Point 2: how long a season lasts
+test('each season lasts between 2 and 10 minutes, the shortest with a luck of 0 and the longest with a luck of 1', () => {
+  const short = round(0), middle = round(.5), long = round(1);
+  IDS.forEach((id, i) => {
+    assert.equal(short[i].season, id);
+    assert.ok(lasts(short[i]) >= 2 * MINUTE && lasts(long[i]) <= 10 * MINUTE && lasts(short[i]) < lasts(long[i]), `${id} lasts ${lasts(short[i])} to ${lasts(long[i])} ms`);
+    assert.ok(lasts(middle[i]) > lasts(short[i]) && lasts(middle[i]) < lasts(long[i]), `${id} with a luck of .5 lasts ${lasts(middle[i])} ms`);
+  });
+});
+test('the stays of a season are the range that its time comes from', () => {
+  const short = round(0), long = round(1), units = new Set();
+  assert.equal(CF.SEASONS?.length, 8);
+  CF.SEASONS.forEach(({ id, stays }, i) => { assert.equal(stays?.length, 2, `${id}: stays`); units.add(Math.round(lasts(short[i]) / stays[0])); units.add(Math.round(lasts(long[i]) / stays[1])); });
+  assert.equal(units.size, 1, `the ranges and the times don't fit: ${[...units]} ms for one unit of stays`);
+});
+test('over a whole round the ice has about 60 percent of the time, with the middle of each range', () => {
+  const all = round(.5), sum = list => list.reduce((time, one) => time + lasts(one), 0), part = sum(all.filter(one => one.style === 'ice')) / sum(all);
+  assert.ok(part >= .55 && part <= .65, `the ice has ${(part * 100).toFixed(1)} % of a round`);
+});
+test('without a luck the page draws the time by chance', () => {
+  const [short, long] = [0, .999].map(chance => lasts(load({ chance }).look('', july, undefined, [])));
+  assert.ok(short < long && short >= 2 * MINUTE && long <= 10 * MINUTE, `${short} and ${long} ms`);
+});
+
+// Point 3: the day says which season a visitor starts in
+test('the events are Christmas, First snow and Thaw, each with its first and last day and its season', () => {
+  assert.deepEqual(copy(CF.EVENTS), [{ name: 'Christmas', from: '12-20', to: '01-07', season: 'winter' }, { name: 'First snow', from: '11-15', to: '12-19', season: 'first-snow' }, { name: 'Thaw', from: '03-01', to: '04-15', season: 'thaw' }]);
+});
+test('the first and the last day belong to the event, and the days beside them do not', () => {
+  starts(on(['frost', 2026, 11, 14], ['first-snow', 2026, 11, 15], ['first-snow', 2026, 12, 19], ['winter', 2026, 12, 20], ['winter', 2027, 1, 7], ['frost', 2027, 1, 8], ['frost', 2027, 2, 28], ['thaw', 2027, 3, 1], ['thaw', 2027, 4, 15], ['frost', 2027, 4, 16], ['frost', 2028, 2, 29], ['thaw', 2028, 3, 1]));
+});
+test('in every year each day starts in the season of its event, and in frost on all other days', () => {
   const wrong = [];
-  for (let date = day(2025, 1, 1); date.getFullYear() < 2041; date = day(date.getFullYear(), date.getMonth() + 1, date.getDate() + 1)) {
+  for (let date = day(2026, 1, 1); date.getFullYear() < 2041; date = day(date.getFullYear(), date.getMonth() + 1, date.getDate() + 1)) {
     const now = (date.getMonth() + 1) * 100 + date.getDate();
-    const wanted = now >= 1220 || now <= 107 ? 'snow' : now >= 1115 && now <= 1219 ? 'light-snow' : now >= 301 && now <= 415 ? 'wet' : 'ice';
-    if (CF.look('', date, 0).style !== wanted) wrong.push(`${date.toDateString()} isn't ${wanted}`);
+    const wanted = now >= 1220 || now <= 107 ? 'winter' : now >= 1115 && now <= 1219 ? 'first-snow' : now >= 301 && now <= 415 ? 'thaw' : 'frost';
+    if (season('', date) !== wanted) wrong.push(`${date.toDateString()} isn't ${wanted}`);
   }
   assert.deepEqual(wrong.slice(0, 5), [], `${wrong.length} days are wrong`);
 });
 test('the day where the visitor is counts, from its first minute to its last', () => {
-  const zone = process.env.TZ;
-  try {
-    // Far east and far west of Greenwich, where the day of UTC is another one for half of the day.
-    for (const there of ['Pacific/Kiritimati', 'Pacific/Pago_Pago']) {
-      process.env.TZ = there;
-      for (const [wanted, ...date] of [[LIGHT_SNOW, 2026, 12, 19, 23, 59], [SNOW, 2026, 12, 20, 0, 1], [SNOW, 2027, 1, 7, 23, 59], [USUAL, 2027, 1, 8, 0, 1]]) assert.deepEqual(look('', day(...date)), wanted, `${there}, ${date}`);
-    }
-  } finally { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone; }
+  // Far east and far west of Greenwich, where the day of UTC is another one for half of the day.
+  for (const there of ['Pacific/Kiritimati', 'Pacific/Pago_Pago']) inZone(there, () => starts(on(['first-snow', 2026, 12, 19, 23, 59], ['winter', 2026, 12, 20, 0, 0], ['winter', 2027, 1, 7, 23, 59], ['frost', 2027, 1, 8, 0, 0])));
 });
-
-test('an event inside one year holds from its first day to its last, in every year', () => withEvents([event('10-25', '11-02')], () => {
-  for (const year of [2026, 2031]) wears('', on([USUAL, year, 10, 24], [SNOW, year, 10, 25], [SNOW, year, 11, 2], [USUAL, year, 11, 3]));
-}));
-test('an event over New Year holds on both sides of it', () => withEvents([event('11-30', '02-03')], () => {
-  wears('', on([USUAL, 2026, 11, 29], [SNOW, 2026, 11, 30], [SNOW, 2027, 1, 20], [SNOW, 2027, 2, 3], [USUAL, 2027, 2, 4], [USUAL, 2027, 6, 15]));
-}));
-test('an event with a year comes only once', () => withEvents([event('2027-03-01', '2027-03-05')], () => {
-  wears('', on([USUAL, 2027, 2, 28], [SNOW, 2027, 3, 1], [SNOW, 2027, 3, 5], [USUAL, 2027, 3, 6], [USUAL, 2026, 3, 3], [USUAL, 2028, 3, 3]));
-}));
-test('an event with a year may go over New Year, and comes only once, too', () => withEvents([event('2027-11-29', '2028-02-02')], () => {
-  wears('', on([USUAL, 2027, 11, 28], [SNOW, 2027, 11, 29], [SNOW, 2028, 2, 2], [USUAL, 2028, 2, 3], [USUAL, 2026, 12, 1], [USUAL, 2029, 1, 20]));
-}));
-test('when two events fit, the first one wins', () => {
-  const ice = event('05-01', '05-10', 'ice'), snow = event('05-05', '05-15');
-  withEvents([ice, snow], () => { wears('', on([USUAL, 2026, 5, 7], [SNOW, 2026, 5, 12])); wears('', on([SNOW, 2026, 5, 7]), .999); });
-  withEvents([snow, ice], () => { wears('', on([SNOW, 2026, 5, 7], [USUAL, 2026, 5, 2])); wears('', on([WET, 2026, 5, 7]), .999); });
+test('an event over New Year, one with a year, and the first of two that fit', () => {
+  withEvents([event('11-30', '02-03')], () => starts(on(['frost', 2026, 11, 29], ['winter', 2026, 11, 30], ['winter', 2027, 2, 3], ['frost', 2027, 2, 4])));
+  withEvents([event('2027-03-01', '2027-03-05')], () => starts(on(['frost', 2026, 3, 3], ['winter', 2027, 3, 1], ['winter', 2027, 3, 5], ['frost', 2027, 3, 6], ['frost', 2028, 3, 3])));
+  withEvents([event('05-01', '05-10', 'spring'), event('05-05', '05-15')], () => starts(on(['spring', 2026, 5, 7], ['winter', 2026, 5, 12])));
+  withEvents([event('05-05', '05-15'), event('05-01', '05-10', 'spring')], () => starts(on(['winter', 2026, 5, 7], ['spring', 2026, 5, 2])));
 });
-
-test('an event with a fault is left out: the day has the usual chances, and the next event that fits still comes', () => {
-  const name = 'x', from = '07-01', to = '07-03', good = chancesOf('wet'), chances = list => ({ name, from, to, chances: list });
+test('an event with a wrong day or an unknown season is left out, and the next event that fits still comes', () => {
+  const name = 'x', from = '07-01', to = '07-03';
   const faulty = {
-    'no first day': { name, to, chances: good }, 'no last day': { name, from, chances: good }, 'a day of one digit': { name, from: '7-1', to, chances: good },
-    'day and month swapped': { name, from: '20-06', to: '07-15', chances: good }, 'two forms': { name, from: '2026-07-01', to, chances: good },
-    'no chances': { name, from, to }, 'the old form, with a style': { name, from, to, style: 'snow' }, 'chances that are null': chances(null), 'an empty list': chances({}),
-    'no such style': chances({ wet: 60, snwo: 40 }), 'the name of something else': chances({ wet: 60, constructor: 40 }),
-    'a weight of zero': chances({ wet: 60, ice: 0 }), 'a weight below zero': chances({ wet: 60, ice: -5 }), 'a weight that is text': chances({ wet: 60, ice: '40' }),
-    'a weight that is no number': chances({ wet: 60, ice: NaN }), 'a weight that is null': chances({ wet: 60, ice: null }),
+    'no first day': { name, to, season: 'spring' }, 'no last day': { name, from, season: 'spring' }, 'a day of one digit': { name, from: '7-1', to, season: 'spring' },
+    'a day that no calendar has': { name, from: '06-31', to, season: 'spring' }, 'two forms': { name, from: '2026-07-01', to, season: 'spring' },
+    'no season': { name, from, to }, 'the old form, with chances': { name, from, to, chances: { snow: 1 } }, 'an unknown season': { name, from, to, season: 'monsoon' },
+    'the name of something else': { name, from, to, season: 'constructor' }, 'a style instead of a season': { name, from, to, season: 'snow' },
   };
-  // A usual day: ice, then light snow from .6, water from .75 and snow from .9.
-  const usual = [[0, USUAL], [.65, LIGHT_SNOW], [.8, WET], [.95, SNOW]];
   for (const [fault, one] of Object.entries(faulty)) {
-    withEvents([one, event('07-20', '07-21')], () => {
-      for (const [luck, wanted] of usual) assert.deepEqual(look('', july, luck), wanted, `${fault}, luck ${luck}`);
-      assert.deepEqual(look('', day(2026, 7, 20)), SNOW, `${fault}: the next event`);
-    });
-    withEvents([one, event('07-01', '07-03')], () => assert.deepEqual(look('', july), SNOW, `${fault}: the next event on the same days`));
+    withEvents([one], () => assert.equal(season('', july), 'frost', fault));
+    withEvents([one, event('07-01', '07-03')], () => assert.equal(season('', july), 'winter', `${fault}: the next event`));
   }
 });
 
-test('the usual day has ice 60, light snow 15, water 15 and snow 10, and the list begins with ice', () => {
-  assert.deepEqual(Object.entries(copy(CF.CHANCES ?? {})), [['ice', 60], ['light-snow', 15], ['wet', 15], ['snow', 10]]);
+// Point 5: a visitor who comes back
+const running = (id, now = july, ago = MINUTE, left = 3 * MINUTE) => [id, now.getTime() - ago, now.getTime() + left];
+const over = (id, now = july, ago = 5 * MINUTE) => [id, now.getTime() - ago - 5 * MINUTE, now.getTime() - ago];
+const goesOn = (one, entry, when) => { assert.deepEqual([one.season, one.from, one.until], entry, when); assert.deepEqual([one.own, one.stays], [true, false], `${when}: own and stays`); };
+test('a first visit starts in the season of the day, which belongs in the history of the visitor', () => {
+  const one = look('', july, .5); fresh(one, july, 'frost', 'a first visit'); assert.equal(one.own, true);
 });
-test('the events are Christmas, First snow and Thaw, each with its days and its chances, the main style first', () => {
-  assert.deepEqual(copy(CF.EVENTS).map(({ name, from, to, style, chances }) => [name, from, to, style, Object.entries(chances ?? {})]), [
-    ['Christmas', '12-20', '01-07', undefined, [['snow', 60], ['light-snow', 20], ['ice', 15], ['wet', 5]]],
-    ['First snow', '11-15', '12-19', undefined, [['light-snow', 60], ['ice', 25], ['snow', 10], ['wet', 5]]],
-    ['Thaw', '03-01', '04-15', undefined, [['wet', 60], ['ice', 25], ['light-snow', 10], ['snow', 5]]],
-  ]);
+test('a season that is still running goes on with its own end, whatever the luck', () => {
+  for (const luck of [0, .5, 1]) for (const id of IDS) goesOn(look('', july, luck, [running(id)]), running(id), id);
+  goesOn(look('', july, 0, [running('winter'), running('summer')]), running('summer'), 'the newest is the last one of the list');
 });
-test('over many visits each style comes as often as its share, on a usual day and on the days of each event', () => {
-  walks(july, { ice: 600, 'light-snow': 150, wet: 150, snow: 100 }, 'July');
-  walks(christmas, { snow: 600, 'light-snow': 200, ice: 150, wet: 50 }, 'Christmas');
-  walks(november, { 'light-snow': 600, ice: 250, snow: 100, wet: 50 }, 'First snow');
-  walks(march, { wet: 600, ice: 250, 'light-snow': 100, snow: 50 }, 'Thaw');
+test('when its time is over the next season of the ring begins, also after autumn', () => {
+  for (const id of IDS) { const one = look('', july, 0, [over(id)]); fresh(one, july, next(id), `after ${id}`); assert.equal(one.own, true); assert.deepEqual(dress(one), dressed(next(id))); }
+  fresh(look('', july, 0, [over('thaw', july, 40 * MINUTE)]), july, 'spring', 'forty minutes later, one step and not eight');
 });
-test('weights that do not add up to 100 count by their share', () => {
-  const chances = list => [{ name: 'x', from: '07-01', to: '07-03', chances: list }];
-  withEvents(chances({ snow: 5, ice: 1, 'light-snow': 1, wet: 1 }), () => walks(july, { snow: 625, ice: 125, 'light-snow': 125, wet: 125 }, 'a sum of 8'));
-  withEvents(chances({ wet: 100, ice: 60, snow: 30, 'light-snow': 10 }), () => walks(july, { wet: 500, ice: 300, snow: 150, 'light-snow': 50 }, 'a sum of 200'));
-  withEvents(chances({ ice: .3, snow: .1, wet: .5, 'light-snow': .1 }), () => walks(july, { ice: 300, snow: 100, wet: 500, 'light-snow': 100 }, 'a sum of 1'));
+test('on another day without an event it goes on from where the visitor left', () => {
+  const night = day(2026, 7, 2, 0, 1);
+  goesOn(look('', night, 0, [running('spring', night, 2 * MINUTE)]), running('spring', night, 2 * MINUTE), 'begun yesterday and still running');
+  fresh(look('', day(2026, 7, 9), 0, [over('spring', july)]), day(2026, 7, 9), 'summer', 'a week later');
 });
-test('a luck of 0 is the main style and .999 the last one, and a luck of 1 still gets a style', () => {
-  for (const [date, first, last] of [[july, 'ice', 'snow'], [christmas, 'snow', 'wet'], [november, 'light-snow', 'wet'], [march, 'wet', 'snow']]) {
-    assert.deepEqual([CF.look('', date, 0).style, CF.look('', date, .999).style], [first, last], date.toDateString());
-    assert.ok(ALL.includes(CF.look('', date, 1).style), `${date.toDateString()} with a luck of 1: ${CF.look('', date, 1).style}`);
+test('on another day that is a day of an event, the season of the event begins, and the one that was there does not count', () => {
+  const night = day(2026, 12, 25, 0, 1);
+  for (const [when, entry, now] of [
+    ['running since yesterday', running('spring', night, 2 * MINUTE), night], ['over since yesterday', over('spring', night, 2 * MINUTE), night],
+    ['a year ago on the same day', over('spring', day(2025, 12, 25)), christmas], ['on the first day of the event', over('autumn', day(2026, 12, 19)), day(2026, 12, 20)],
+  ]) fresh(look('', now, 0, [entry]), now, 'winter', when);
+  fresh(look('', day(2027, 3, 1), 0, [running('winter', day(2027, 2, 28))]), day(2027, 3, 1), 'thaw', 'Thaw begins, from a season of the day before');
+});
+test('a return on the same day of an event goes on from where the visitor left', () => {
+  goesOn(look('', christmas, 0, [running('summer', christmas)]), running('summer', christmas), 'still running');
+  fresh(look('', christmas, 0, [over('summer', christmas)]), christmas, 'autumn', 'over');
+});
+test('another day is another day of the calendar where the visitor is', () => {
+  inZone('Pacific/Kiritimati', () => {
+    // 00:01 there is 10:01 of the day before at Greenwich, where 23:59 there was the same day.
+    const night = day(2026, 12, 25, 0, 1); fresh(look('', night, 0, [running('spring', night, 2 * MINUTE)]), night, 'winter', 'past midnight, east of Greenwich');
+    const noon = day(2026, 12, 25, 14, 1); goesOn(look('', noon, 0, [running('spring', noon, 3 * MINUTE)]), running('spring', noon, 3 * MINUTE), 'another day at Greenwich, the same one here');
+  });
+  inZone('Pacific/Pago_Pago', () => { const noon = day(2026, 12, 25, 13, 1); goesOn(look('', noon, 0, [running('spring', noon, 3 * MINUTE)]), running('spring', noon, 3 * MINUTE), 'west of Greenwich, the same day here'); });
+});
+test('after a clock that was set back a season still lasts no longer than 10 minutes', () => {
+  for (const back of [60 * MINUTE, 24 * 60 * MINUTE, 400 * 24 * 60 * MINUTE]) {
+    const one = look('', july, 1, [['spring', july.getTime() + back, july.getTime() + back + 5 * MINUTE]]);
+    assert.ok(IDS.includes(one.season), one.season); assert.ok(one.until > july.getTime() && one.until - july.getTime() <= 10 * MINUTE, `${back / MINUTE} minutes back: it goes on for ${(one.until - july.getTime()) / MINUTE} minutes`);
   }
 });
-test('without a luck the page draws one by chance', () => {
-  for (const [chance, wanted] of [[0, 'ice'], [.65, 'light-snow'], [.8, 'wet'], [.999, 'snow']]) assert.equal(load(undefined, chance).look('', july).style, wanted, `Math.random() gives ${chance}`);
-});
-test('each style has a name for the visitor, which look() does not hand on', () => {
-  assert.deepEqual(Object.entries(CF.STYLES).map(([style, { name }]) => [style, name]).sort(), [['ice', 'Ice'], ['light-snow', 'Light snow'], ['snow', 'Snow'], ['wet', 'Thaw']]);
-  for (const style of ALL) assert.deepEqual(look(`?style=${style}`, july, .5), LOOKS[style], style);
-});
 
-test('?style= wears that style on any day and with any luck', () => {
-  for (const style of ALL) for (const luck of LUCKS) wears(`?style=${style}`, [july, christmas, november, march].map(date => [date, LOOKS[style]]), luck);
+// Point 4: what the browser keeps
+const GOOD = [['spring', 1000, 2000], ['winter', 3000, 4000]];
+test('the history is read from one key, the newest last, and look() goes by it without being told', () => {
+  const local = storage(JSON.stringify([running('summer')])), page = load({ local });
+  assert.deepEqual(copy(page.kept()), [running('summer')]);
+  assert.equal(page.look('', july, 0).season, 'summer');
+  assert.deepEqual([...new Set(local.calls.map(([name, key]) => `${name} ${key}`))], [`getItem ${KEY}`]);
 });
-test('?line= without a style wears the usual one with that line, on any day and with any luck', () => {
-  for (const luck of LUCKS) for (const date of [july, christmas, march]) assert.deepEqual(look('?line=fire', date, luck), { style: 'ice', line: 'fire' }, `${date.toDateString()}, luck ${luck}`);
-});
-test('?style= and ?line= together show that style with that line', () => { for (const luck of LUCKS) wears('?style=snow&line=fire', [[july, { style: 'snow', line: 'fire' }], [christmas, { style: 'snow', line: 'fire' }]], luck); });
-test('?line= drops what lies on the ice, also when it asks for the ice', () => {
-  for (const style of ['light-snow', 'wet']) for (const line of CF.LINES) assert.deepEqual(look(`?style=${style}&line=${line}`, july), { style, line }, `${style} with the line ${line}`);
-  // An event with such a style, and somebody who asks for a line: they see the usual style.
-  withEvents([event('07-01', '07-03', 'wet')], () => { wears('', [[july, WET]]); wears('?line=ice', [[july, USUAL]]); });
-});
-test('nothing lies on the usual ice or on the snow', () => {
-  for (const [address, luck] of [['', 0], ['', .95], ['?style=ice', .8], ['?style=snow', .8], ['?line=ice', .8]]) assert.equal(CF.look(address, july, luck).over, undefined, `${address || 'a plain address'} with a luck of ${luck}`);
-});
-test('a line that was asked for stays with that visit', () => { CF.look('?style=snow&line=fire', july, 0); wears('?style=snow', [[july, SNOW]]); });
-test('?date= changes the chances and not the luck', () => {
-  for (const [date, asked, luck, wanted] of [[july, '12-25', 0, SNOW], [july, '12-25', .7, LIGHT_SNOW], [july, '12-25', .999, WET], [christmas, '07-01', 0, USUAL], [christmas, '07-01', .95, SNOW], [july, '03-10', .999, SNOW], [july, '11-20', 0, LIGHT_SNOW]]) {
-    assert.deepEqual(look(`?date=${asked}`, date, luck), wanted, `?date=${asked} on ${date.toDateString()} with a luck of ${luck}`);
+test('no history, broken JSON and a value that is no list give an empty one, and the season of the day', () => {
+  for (const held of [undefined, '', '{', 'nonsense', 'null', '5', 'true', '"spring"', '{"0":["spring",1,2]}', '[]']) {
+    const page = load({ local: storage(held) });
+    assert.deepEqual(copy(page.kept()), [], String(held)); assert.equal(page.look('', july, 0).season, 'frost', String(held));
   }
 });
-test('?date= with a year shows an event that comes only once', () => withEvents([event('2027-03-01', '2027-03-05')], () => {
-  wears('?date=2027-03-02', [[july, SNOW], [day(2029, 7, 1), SNOW]]); wears('?date=2028-03-02', [[july, USUAL]]);
-}));
-// With each nonsense the visit is the same as without it, at every luck.
-const ignored = addresses => { for (const address of addresses) for (const date of [july, christmas]) for (const luck of LUCKS) assert.deepEqual(look(address, date, luck), look('', date, luck), `${address} on ${date.toDateString()} with a luck of ${luck}`); };
-test('nonsense in the address is ignored: the day and the luck decide', () => {
-  ignored(['?style=xmas', '?style=Snow', '?style=constructor', '?style=__proto__', '?style=', '?date=soon', '?date=', '?date=12-25x', '?line=lava', '?line=constructor', '?luck=.999', '?chances=snow', '?x=%E0%A4']);
-  assert.deepEqual([look('?style=xmas', july, 0), look('?style=xmas', christmas, 0), look('?style=xmas', july, .95)], [USUAL, SNOW, SNOW]);
+test('entries that are not sound are left out, and the sound ones stay', () => {
+  const foreign = [null, 5, 'spring', {}, [], ['spring'], ['spring', 1], ['monsoon', 1, 2], ['constructor', 1, 2], ['__proto__', 1, 2], ['spring', '1', '2'], ['spring', null, null], ['spring', 1, null], [1, 2, 3]];
+  assert.deepEqual(copy(load({ local: storage(JSON.stringify([GOOD[0], ...foreign, GOOD[1]])) }).kept()), GOOD);
+  assert.deepEqual(copy(load({ local: storage(JSON.stringify(foreign)) }).kept()), []);
 });
-test('a date that no calendar has is nonsense, too', () => ignored(['?date=99-99', '?date=13-01', '?date=00-00', '?date=02-30']));
+test('keep() writes the history under that one key and nothing anywhere else', () => {
+  const page = load(); page.keep(GOOD);
+  assert.deepEqual([...page.local.kept.keys()], [KEY]); assert.deepEqual(JSON.parse(page.local.kept.get(KEY)), GOOD); assert.deepEqual(copy(page.kept()), GOOD);
+  assert.deepEqual([page.session.calls, page.cookies], [[], []]);
+});
+test('keep() writes only the newest 16', () => {
+  const many = Array.from({ length: 40 }, (_, i) => [IDS[i % 8], i * 1000, i * 1000 + 500]), page = load(); page.keep(many);
+  assert.deepEqual(JSON.parse(page.local.kept.get(KEY)), many.slice(-16));
+  page.keep(many.slice(0, 16)); assert.equal(JSON.parse(page.local.kept.get(KEY)).length, 16);
+});
+test('storage that throws on read, on write or already when it is named costs nothing', () => {
+  for (const [what, local] of [['on read', storage(JSON.stringify([running('summer')]), 'getItem')], ['on write', storage(undefined, 'setItem')], ['on both', storage(undefined, 'getItem setItem')], ['blocked', 'blocked']]) {
+    const page = load({ local });
+    assert.doesNotThrow(() => page.keep(GOOD), `keep(), ${what}`);
+    assert.deepEqual(copy(page.kept()), [], `kept(), ${what}`); assert.equal(page.look('', july, 0).season, 'frost', what);
+    assert.equal(page.after(page.look('', july, 0), july, 0).season, 'first-snow', what);
+  }
+});
 
-const exists = text => {
-  // 2028 is a leap year, so 02-29 is a day for an event that comes every year.
-  const [, year = '2028', month, date] = /^(?:(\d{4})-)?(\d\d)-(\d\d)$/.exec(text) || [], is = new Date(Date.UTC(+year, month - 1, +date));
-  return is.getUTCMonth() === month - 1 && is.getUTCDate() === +date;
+// Point 10: the address
+const silent = (address, date = christmas) => {
+  const page = load({ local: storage(JSON.stringify([running('spring', date)])) }), one = page.look(address, date, 0);
+  page.after(one, date, 0, address);
+  assert.deepEqual([page.local.calls, page.session.calls, page.cookies], [[], [], []], `${address} reads or stores something`);
+  return one;
 };
-test('every event has a name, days that exist, both of the same form, and chances of all four styles with weights above zero', () => {
-  assert.ok(CF.EVENTS.length, 'no event');
-  for (const { name, from, to, chances, style } of CF.EVENTS) {
-    assert.ok(name, `an event from ${from} has no name`);
-    for (const text of [from, to]) assert.ok(exists(text), `${name}: ${text} is no day as MM-DD or YYYY-MM-DD`);
-    assert.equal(from.length, to.length, `${name}: ${from} and ${to} have different forms`);
-    if (from.length > 5) assert.ok(from <= to, `${name} ends before it begins`);
-    assert.equal(style, undefined, `${name} still has a style`);
-    assert.deepEqual(Object.keys(chances ?? {}).sort(), Object.keys(CF.STYLES).sort(), `${name}: the styles of its chances`);
-    for (const [one, weight] of Object.entries(chances)) assert.ok(Number.isFinite(weight) && weight > 0, `${name}: ${one} has the weight ${weight}`);
+const held = (address, wanted) => {
+  for (const date of [july, christmas]) {
+    const one = silent(address, date);
+    assert.deepEqual([dress(one), one.stays, one.until, one.own], [wanted, true, Infinity, false], `${address} on ${date.toDateString()}`);
+    assert.deepEqual(dress(look(address, date, 0, [running('spring', date)])), wanted, `${address}, with a history it is given`);
+  }
+};
+test('?season= shows that one on any day, it stays, and nothing is read or stored', () => {
+  for (const id of IDS) held(`?season=${id}`, dressed(id));
+});
+test('?style= shows the first season of the ring with that style, it stays, and nothing is read or stored', () => {
+  for (const [style, id] of [['ice', 'frost'], ['light-snow', 'first-snow'], ['snow', 'winter'], ['wet', 'thaw']]) held(`?style=${style}`, dressed(id));
+});
+test('?line= shows the usual ice season with that line and nothing on the ice, and it stays', () => {
+  for (const line of CF.LINES) held(`?line=${line}`, { season: 'frost', style: 'ice', line });
+  for (const style of ['light-snow', 'wet']) { const one = silent(`?style=${style}&line=fire`); assert.deepEqual([one.style, one.line, one.over, one.stays], [style, 'fire', undefined, true], style); }
+});
+test('?date= starts as a first visit on that day, reads and stores nothing, and still goes on by itself', () => {
+  for (const [address, wanted] of [['?date=07-01', 'frost'], ['?date=12-25', 'winter'], ['?date=11-20', 'first-snow'], ['?date=2027-03-10', 'thaw']]) {
+    const one = silent(address); fresh(one, christmas, wanted, address); assert.equal(one.own, false, `${address}: own`);
+    assert.equal(look(address, july, 0, [running('spring')]).season, wanted, `${address}, with a history it is given`);
+  }
+  withEvents([event('2027-03-01', '2027-03-05')], () => { assert.equal(season('?date=2027-03-02'), 'winter'); assert.equal(season('?date=2028-03-02'), 'frost'); });
+});
+test('?pace= makes each season last so many seconds, at any luck', () => {
+  for (const luck of [0, 1]) for (const address of ['?pace=5', '?date=07-01&pace=5']) {
+    const first = look(address, july, luck), then = CF.after(first, july, luck, address);
+    assert.deepEqual([lasts(first), lasts(then), then.stays], [5000, 5000, false], `${address} with a luck of ${luck}`);
   }
 });
-test('the usual style exists, and the line of every style is one of the lines', () => {
-  assert.ok(Object.hasOwn(CF.STYLES, CF.USUAL), CF.USUAL);
-  for (const [name, { line }] of Object.entries(CF.STYLES)) assert.ok(CF.LINES.includes(line), `${name} has the line ${line}`);
+test('?pace= does not make a season go on that stays', () => {
+  for (const address of ['?season=winter&pace=5', '?style=wet&pace=5', '?line=fire&pace=5']) { const one = look(address); assert.deepEqual([one.stays, one.until], [true, Infinity], address); assert.equal(CF.after(one, july, 0, address).until, Infinity, `${address}, after a click`); }
 });
+test('nonsense in the address is ignored: the day and the history decide', () => {
+  for (const address of ['?season=monsoon', '?season=Winter', '?season=', '?season=constructor', '?style=xmas', '?style=__proto__', '?style=', '?date=soon', '?date=13-01', '?date=02-30', '?date=', '?line=lava', '?line=constructor', '?x=%E0%A4']) {
+    for (const past of [[], [running('spring')]]) { const is = look(address, july, .5, past), wanted = look('', july, .5, past); assert.deepEqual([dress(is), is.until, is.stays, is.own], [dress(wanted), wanted.until, false, true], address); }
+  }
+});
+test('a pace that is no number of seconds above zero is ignored', () => {
+  const usual = look('', july, .5), then = CF.after(usual, july, .5);
+  assert.ok(lasts(usual) >= 2 * MINUTE, `a plain address gives a season of ${lasts(usual)} ms`);
+  for (const address of ['?pace=', '?pace=0', '?pace=-5', '?pace=soon', '?pace=5x']) {
+    const one = look(address, july, .5);
+    assert.equal(one.until, usual.until, address);
+    assert.equal(CF.after(one, july, .5, address).until, then.until, `${address}, the next season`);
+  }
+});
+test('a pace that never ends does not make a season longer than 10 minutes', () => {
+  for (const address of ['?pace=Infinity', '?pace=1e99']) { const one = look(address, july, 1); assert.ok(lasts(one) > 0 && lasts(one) <= 10 * MINUTE, `${address}: ${lasts(one)} ms`); }
+});
+
+// Point 9: later.js on a page of its own, whose scripts come when the test says so.
+function later(worn) {
+  const SCRIPTS = [['fox', 'pup.js'], ['fox', 'ice-looks.js', 'ice light-snow wet'], ['fox', 'dust.js', 'light-snow'], ['fox', 'water.js', 'wet']];
+  const asked = [], broken = new Set();
+  const page = { setTimeout, document: {
+    documentElement: { dataset: { ...worn } }, querySelectorAll: selector => SCRIPTS.filter(([group]) => new RegExp(`data-for=["']?${group}\\b`).test(selector)).map(([, src, only]) => ({ dataset: { src, ...only && { only } } })),
+    createElement: () => ({ remove() {} }),
+    body: { append: (...scripts) => { for (const script of scripts) { asked.push(script.src); setImmediate(() => broken.has(script.src) ? script.onerror(new Error('offline')) : script.onload()); } } },
+  } };
+  page.window = page; vm.createContext(page); vm.runInContext(read('later.js'), page);
+  return { asked, broken, worn: page.document.documentElement.dataset, load: (...its) => page.CFLater.scripts('fox', ...its), take: () => asked.splice(0) };
+}
+const ICE = { style: 'ice', line: 'ice' }, WET = { style: 'wet', line: 'ice' }, LIGHT = { style: 'light-snow', line: 'ice' };
+test('the scripts of a style load when the style comes, and each file is asked for once', async () => {
+  const page = later(ICE);
+  await page.load(); assert.deepEqual(page.take(), ['pup.js', 'ice-looks.js'], 'at first');
+  await page.load(WET); assert.deepEqual(page.take(), ['water.js'], 'when it gets wet');
+  await page.load(LIGHT); assert.deepEqual(page.take(), ['dust.js'], 'when snow comes');
+  await page.load(WET); await page.load(ICE); await page.load(); assert.deepEqual(page.take(), [], 'a style that was there before');
+});
+test('without a style that it is told, later.js goes by what the page wears at that moment', async () => {
+  const page = later(ICE); await page.load(); page.take();
+  Object.assign(page.worn, WET); await page.load(); assert.deepEqual(page.take(), ['water.js']);
+});
+test('two calls side by side ask for a file once', async () => {
+  const page = later(ICE); await Promise.all([page.load(WET), page.load(WET), page.load(ICE)]);
+  assert.deepEqual([...page.asked].sort(), ['ice-looks.js', 'pup.js', 'water.js']);
+});
+test('a script that does not load is asked for again at the next call, and one that came is not', async () => {
+  const page = later(ICE); await page.load(); page.take();
+  page.broken.add('water.js'); await assert.rejects(page.load(WET), 'the call has to say that a script is missing');
+  assert.deepEqual(page.take(), ['water.js']);
+  page.broken.clear(); await page.load(WET); assert.deepEqual(page.take(), ['water.js'], 'again');
+  await page.load(WET); assert.deepEqual(page.take(), [], 'once it is here');
+});
+
+// What index.html has to hold
+const ONLY = () => [...read('index.html').matchAll(/<script type="text\/plain"[^>]*?\sdata-only="([^"]*)"[^>]*?\sdata-src="([^"]+)">/g)];
 test('a script for one style names a style or a line that exists', () => {
-  const only = [...read('index.html').matchAll(/<script type="text\/plain"[^>]*?\sdata-only="([^"]*)"[^>]*?\sdata-src="([^"]+)">/g)];
+  const only = ONLY();
   assert.ok(only.length, 'no script is for one style');
-  for (const [, names, file] of only) { for (const name of names.split(' ')) assert.ok(Object.hasOwn(CF.STYLES, name) || CF.LINES.includes(name), `${file} is for ${name}`); assert.ok(existsSync(path.join(__dirname, '../page', file)), `${file} is missing`); }
+  for (const [, names, file] of only) { for (const name of names.split(' ')) assert.ok(Object.hasOwn(CF.STYLES, name) || CF.LINES.includes(name), `${file} is for ${name}`); assert.ok(existsSync(path.join(PAGE, file)), `${file} is missing`); }
 });
 test('each style loads the script for its ice and for what lies on it, and no style loads another one', () => {
-  const only = Object.fromEntries([...read('index.html').matchAll(/<script type="text\/plain"[^>]*?\sdata-only="([^"]*)"[^>]*?\sdata-src="([^"]+)">/g)].map(([, names, file]) => [file, names.split(' ').sort()]));
+  const only = Object.fromEntries(ONLY().map(([, names, file]) => [file, names.split(' ').sort()]));
   const styles = test => Object.keys(CF.STYLES).filter(name => test(CF.STYLES[name])).sort();
-  assert.ok(styles(({ over }) => over).length, 'no style has anything on the ice');
-  for (const [name, { over }] of Object.entries(CF.STYLES)) assert.ok([undefined, 'snow', 'water'].includes(over), `${name} has ${over} on the ice`);
   assert.deepEqual(only['ice-looks.js'], styles(({ line }) => line === 'ice'), 'ice-looks.js');
   assert.deepEqual(only['dust.js'], styles(({ over }) => over === 'snow'), 'dust.js');
   assert.deepEqual(only['water.js'], styles(({ over }) => over === 'water'), 'water.js');
@@ -211,7 +341,7 @@ test('events.js stands before take.js in the page', () => {
   const html = read('index.html'), events = html.indexOf('<script src="events.js" defer>'), take = html.indexOf('<script src="take.js" defer>');
   assert.ok(events >= 0 && take >= 0 && events < take, `events.js at ${events}, take.js at ${take}`);
 });
-test('the button is hidden in the page until its script comes, and its script is one of those that come later', () => {
+test('the clock window is hidden in the page until its script comes, and its script is one of those that come later', () => {
   const html = read('index.html');
   assert.match(html, /<div class="season"[^>]*\shidden[\s>=]/, 'no hidden <div class="season">');
   assert.match(html, /<script type="text\/plain"[^>]*\sdata-src="seasons\.js"/, 'seasons.js is not among the later scripts');

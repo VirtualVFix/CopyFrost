@@ -4,22 +4,37 @@
 // on the shortest block and goes down to the last one. Then she follows the pointer or a touch: a step up or down leads around
 // the end of the block above, as on real stairs, and near the pointer she hunts it (pup.js). After a while she's tired and goes to
 // sleep, and only her last steps stay in the snow. On ice there's no snow: she slides along a block to its end,
-// looks down over the edge and hops to the next one. take.js says what lies there (data-line).
+// looks down over the edge and hops to the next one. events.js says what lies there (data-line), and when another season comes, the old
+// blocks fade and she stands on the new ones.
 {
   const { clamp, sheet, print, cover } = CFSnow, list = document.querySelector('.ice'), calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const { line = 'snow', chase } = document.documentElement.dataset, ice = line === 'ice' ? CFIce : null, slid = ice?.marks(() => [rows[row].x0, rows[row].x1]);
-  // What lies on the ice, as in trail.js: a little snow or water
-  const over = ice && document.documentElement.dataset.over ? window.CFOver?.() : null;
+  const worn = document.documentElement.dataset;
   const UP = 16, DOWN = 8, LEFT = 8, SIZE = 1, STEP = 8.8 * SIZE; // the canvas reaches so far over the list, under it and past its left edge
   const KEEP = 20, STAMINA = 12; // so many prints stay (her first walk down leaves that many), and so many seconds she goes after the pointer
   const way = Object.assign(document.createElement('i'), { className: 'stairs' }), canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
   way.setAttribute('aria-hidden', 'true'); way.append(canvas); list.append(way);
   // The ice doesn't end in a straight line, so it's drawn whole, behind the words.
-  const bed = ice ? Object.assign(document.createElement('canvas'), { className: 'bed' }) : null; if (bed) list.append(bed);
-  let rows = [], snow = null, w = 0, h = 0, sharp = 1, key = '', left = 0, row = 0, want = null, plan = [], came = false, count = 0, trod = null, lamp, looked;
+  const bed = Object.assign(document.createElement('canvas'), { className: 'bed' }); list.append(bed);
+  // ice: nothing in snow. over: what lies on the ice, as in trail.js. alone: its own pictures while she sleeps. seen: the list is in view.
+  let ice = null, slid, over, alone, seen = false, rows = [], snow = null, w = 0, h = 0, sharp = 1, key = '', left = 0, row = 0, want = null, plan = [], came = false, count = 0, trod = null, lamp, looked;
+  function dress() {
+    ice = worn.line === 'ice' ? CFIce : null; slid = ice?.marks(() => [rows[row].x0, rows[row].x1]); over = ice ? ice.over() : null; snow = null; key = ''; bed.hidden = !ice;
+    alone?.(false); alone = over?.flows && ice.alone(canvas, dt => { if (over.tick(dt)) draw(); }); if (!ice) list.classList.remove('bare');
+  }
+  // The list as it looks now, over the new one and below the small fox. It fades.
+  function fade() {
+    way.querySelector('.was')?.remove(); const was = Object.assign(document.createElement('i'), { className: 'was', inert: true }), copy = list.cloneNode(true), gone = () => was.remove();
+    copy.classList.toggle('pale', !ice); copy.querySelectorAll('.pup,[hidden]').forEach(el => el.remove()); was.append(copy);
+    for (const it of [canvas, bed]) copy.querySelector(it === bed ? '.bed' : '.stairs>canvas')?.getContext('2d').drawImage(it, 0, 0);
+    canvas.after(was);
+    // Blocks with snow begin a little lower. The words stay where they are.
+    const [to, from] = [list, copy].map(el => el.querySelector('dt').getBoundingClientRect().top); was.style.translate = `0 ${to - from}px`;
+    was.animate([{ opacity: 1 }, { opacity: 0 }], 1400).finished.then(gone, gone);
+  }
 
   // Where the blocks lie: each row of the list is one.
-  function measure() {
+  // stays: she stands where she stood.
+  function measure(stays) {
     w = list.clientWidth; h = list.clientHeight; sharp = Math.min(3, devicePixelRatio || 1);
     const screen = document.documentElement.clientWidth - list.getBoundingClientRect().left, old = rows;
     const next = [...list.querySelectorAll(':scope>div')].map((box, i) => {
@@ -31,7 +46,7 @@
     // Another size: the steps would lie somewhere else.
     if (key) for (const r of next) { r.steps = {}; r.marks = []; }
     key = is; rows = next; const W = Math.max(...rows.map(r => r.x1)) + LEFT + 6, H = h + UP + DOWN;
-    for (const it of [canvas, bed]) if (it) { Object.assign(it.style, { left: -LEFT + 'px', top: -UP + 'px', width: W + 'px', height: H + 'px' }); it.width = Math.ceil(W * sharp); it.height = Math.ceil(H * sharp); }
+    for (const it of [canvas, bed]) { Object.assign(it.style, { left: -LEFT + 'px', top: -UP + 'px', width: W + 'px', height: H + 'px' }); it.width = Math.ceil(W * sharp); it.height = Math.ceil(H * sharp); }
     if (ice) {
       // The shorter a row keeps a copy, the more its ice has melted.
       const c = bed.getContext('2d'); c.scale(sharp, sharp); c.translate(LEFT, UP); lamp = ice.lamps(SIZE, sharp);
@@ -41,7 +56,7 @@
       list.classList.add('bare');
     } else snow = sheet(W, H, sharp, c => { c.translate(LEFT, UP); for (const r of rows) cover(c, r, sharp); });
     draw(); pup.measure(); zone();
-    if (came) pup.place(clamp(pup.x, rows[row].lo, rows[row].hi), rows[row].y);
+    if (came && !stays) pup.place(clamp(pup.x, rows[row].lo, rows[row].hi), rows[row].y);
   }
   function draw() {
     const W = canvas.width / sharp, H = canvas.height / sharp;
@@ -59,7 +74,6 @@
   }
   // Fresh snow covers the oldest prints.
   const covered = (mark, dt) => { if (mark.n > count - KEEP) return false; left = 1; return (mark.gone = (mark.gone || 0) + dt / 1.5) >= 1; };
-  const alone = over?.flows && ice.alone(canvas, dt => { if (over.tick(dt)) draw(); });
   const snowfield = {
     likes: x => over?.likes(x), wants: rested => over?.wants(rested),
     feel(touches, dt, how) { if (!over) return; over.feel(row, touches, dt, how, pup.x); return true; },
@@ -115,12 +129,19 @@
     if (Math.abs(pup.x - edge) > 1.5) return void (Math.abs(pup.at - edge) > 1 && pup.go(edge));
     row += down ? 1 : -1; zone(); pup.leap(down ? Math.min(edge + 36, next.hi) : next.hi - 3, next.y, down ? 15 : 26);
   }
-  const pup = CFPup(way, { trail: snowfield, guide, ice: !!ice, stamina: STAMINA, rests: () => { want = null; plan = []; }, temper: chase ? 'chase' : 'hunt' });
+  dress();
+  const pup = CFPup(way, { trail: snowfield, guide, ice: !!ice, stamina: STAMINA, rests: () => { want = null; plan = []; }, temper: worn.chase ? 'chase' : 'hunt' });
+  document.addEventListener('season', () => {
+    if (rows.length && seen && !calm.matches) fade(); dress(); if (!rows.length) return; const { y } = rows[row];
+    // Her steps stay, and they are old ones now.
+    for (const r of rows) for (const i in r.steps) r.steps[i].t = 9;
+    measure(true); pup.on({ ice: !!ice, temper: worn.chase ? 'chase' : 'hunt', by: rows[row].y - y });
+  });
 
   let soon = 0;
   // She comes when the stairs are in view, and rests while they're out of it.
   new IntersectionObserver(news => {
-    const { isIntersecting: seen, intersectionRatio: much } = news.at(-1);
+    const { isIntersecting, intersectionRatio: much } = news.at(-1); seen = isIntersecting;
     clearTimeout(soon); if (!seen) return pup.hold(true);
     measure(); pup.hold(false);
     if (!came && much >= .6) enter();

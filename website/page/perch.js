@@ -10,14 +10,14 @@ const CFPerch = (() => {
   const button = document.querySelector('.to-top'), root = document.documentElement, rows = document.querySelector('.ice'), calm = matchMedia('(prefers-reduced-motion: reduce)');
   const ALONE = ['lick', 'bounce', 'tap', 'spin', 'shake', 'howl', 'listen', 'yawn', 'hop'], WARM = ['bask', 'knead', 'roll', 'toast'], LOW = 40, MANY = 9;
   // Where she goes in the snow: -1 is the left end, 1 the right one.
-  const WALKS = { pace: [-1, 1, 0], romp: [1, -1, 1, -1, 0] }, snow = () => typeof CFCaps === 'undefined' ? null : CFCaps.get(button);
+  const WALKS = { pace: [-1, 1, 0], romp: [1, -1, 1, -1, 0] }, snow = () => window.CFCaps?.get(button);
   const way = Object.assign(document.createElement('i'), { className: 'perch' }); way.setAttribute('aria-hidden', 'true'); button.after(way);
   // left: so many things she does before she sleeps. pause: until the next one. told: when she last looked at another button.
   // came: how often she has climbed up. climbs: she's on her way up, and does next when she's there. path: where she still wants to go.
   // high: how high she stands on the snow. at: where she was in the last frame.
   let here = false, going = false, busy = false, hot = false, climbs = false, next = '', left = 0, pause = 0, came = 0, bag = [], path = [], high = 0, at = 0, slept = 0, told = 0;
   // A little snow and water have things of their own to do (dust.js, water.js).
-  const own = window.CFOver?.().likes() || [], alone = () => snow() ? [...new Set(['pace', own[0], 'romp', own[1], 'bounce', ...own, 'roll', ...ALONE])].filter(Boolean) : [...ALONE];
+  const alone = () => { if (!snow()) return [...ALONE]; const own = CFIce.over()?.likes() || []; return [...new Set(['pace', own[0], 'romp', own[1], 'bounce', ...own, 'roll', ...ALONE])].filter(Boolean); };
   const pup = CFPup(way, { guide(dt) {
     if (here && !climbs && path.length) { if (!pup.moving) pup.go(middle() + path.shift() * Math.max(5, button.offsetWidth / 2 - 15)); return; }
     if (!pup.moving) pup.hurry(false);
@@ -28,7 +28,7 @@ const CFPerch = (() => {
   }, feel(touches, dt, how) {
     const to = here && snow()?.(touches, dt, dt && (pup.x - at) / dt, pup.hangs, how) || 0; at = pup.x;
     if (touches.length && Math.abs(high - to) > .02) way.style.translate = `0 ${-(high += (to - high) * (1 - Math.exp(-dt * 16))).toFixed(2)}px`;
-    return high > .5 || root.classList.contains('damp');
+    return high > .5 || root.dataset.style === 'wet';
   } });
   const middle = () => way.clientWidth / 2;
   function come() {
@@ -70,6 +70,8 @@ const CFPerch = (() => {
     const box = target.getBoundingClientRect(), now = performance.now(); if (hot || climbs || !left || now - told < 9000 || box.bottom < 0 || box.top > innerHeight) return;
     told = now; pause = Math.max(pause, 2); pup.face(box.left > way.getBoundingClientRect().left ? 1 : -1); act('heed');
   });
+  // What she had in mind belongs to the season before.
+  document.addEventListener('season', () => { bag = []; path = []; });
   check();
   return { get acts() { return [...new Set([...alone(), ...WARM, 'chill', 'heed'])]; }, act };
 })();

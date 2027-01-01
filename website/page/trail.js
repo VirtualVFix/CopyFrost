@@ -105,21 +105,25 @@ const CFIce = (() => {
     return is => { if (is !== on) { on = is; go(); } };
   };
 
-  return { NEAR, sheen, lamps, marks, alone };
+  // What lies on the ice in this season: a little snow (dust.js) or water (water.js)
+  const over = () => window.CFOver?.[document.documentElement.dataset.over]?.();
+
+  return { NEAR, sheen, lamps, marks, alone, over };
 })();
 
 // The line of scenes as the way of the small fox: her steps in the snow are the progress. A row of steps is a scene, and a gap
 // is the leap to the next one. The steps have fixed places, so the line looks the same however the visitor came to a scene.
 // pup.js calls tick() with every frame of hers. kind: snow, or fire: steps of light (in Finland the northern lights are called
-// fox fires), or ice: blue steps that have melted in, and scratches where she slides.
-const CFTrail = (way, kind = 'snow') => {
+// fox fires), or ice: blue steps that have melted in, and scratches where she slides. went: how far she has been already, when another season
+// puts new ground under her.
+const CFTrail = (way, kind = 'snow', went = -99) => {
   const { clamp, ease, wave, sheet, print, grain, glow } = CFSnow, fire = kind === 'fire', ice = kind === 'ice' && CFIce;
-  // What lies on the ice: a little snow (dust.js) or water (water.js). It moves on when she sleeps, so it asks for pictures of its own then.
-  const over = ice && document.documentElement.dataset.over ? window.CFOver?.() : null, shift = list => list.map(([x, ...more]) => [x + SIDE, ...more]);
+  // What lies on the ice moves on when she sleeps, so it asks for pictures of its own then.
+  const over = ice ? ice.over() : null, shift = list => list.map(([x, ...more]) => [x + SIDE, ...more]);
   const UP = 34, DOWN = ice ? 20 : 14, SIDE = 18, LIFE = fire || ice ? 3 : .25; // the canvas reaches so far over the line, under it and past its ends
   const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d'), light = document.createElement('canvas');
-  canvas.className = 'trail'; canvas.style.height = UP + DOWN + 'px'; canvas.setAttribute('aria-hidden', 'true'); way.prepend(canvas); way.classList.add('tread');
-  let w = 0, sharp = 0, key = '', prints = [], loose = [], sparks = [], ground = null, fresh = null, curtain = null, clock = 0, left = 1, seen = -99, fox = 0, slides = false, sheen, lamp, marks;
+  canvas.className = 'trail'; canvas.style.height = UP + DOWN + 'px'; canvas.setAttribute('aria-hidden', 'true'); way.prepend(canvas); way.classList.add('tread'); if (went > -99) canvas.style.animation = 'none';
+  let w = 0, sharp = 0, key = '', prints = [], loose = [], sparks = [], ground = null, fresh = null, curtain = null, clock = 0, left = 1, seen = went, fox = Math.max(0, went), slides = false, sheen, lamp, marks;
 
   function measure(spans) {
     w = way.clientWidth; sharp = Math.min(3, (devicePixelRatio || 1) * (way.getBoundingClientRect().width / w || 1));
@@ -223,5 +227,7 @@ const CFTrail = (way, kind = 'snow') => {
     drop(x, to) { loose.push({ x, y: loose.length % 2 ? 4.6 : .8, t: .01, to }); if (loose.length > 60) loose.shift(); burst(x, 3); },
     land(x) { burst(x, 9); },
     slide(a, b, hard) { slides = true; marks?.slide(a, b, 0, hard); }, spray(x, v, many) { over ? over.kick(0, x + SIDE, v, many) : marks?.spray(x, 1, v, many); },
+    // It lies over the ground of the next season and fades.
+    end() { const gone = () => canvas.remove(); alone?.(false); canvas.animate([{ opacity: 1 }, { opacity: 0 }], 1400).finished.then(gone, gone); },
   };
 };

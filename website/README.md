@@ -53,17 +53,17 @@ node website/tools/check.cjs
 node website/tools/check.cjs full
 ```
 
-The first one takes under a minute and belongs after every change. `full` takes about five, for everything larger than a correction. Its last line names the tree it checked. A name runs only that check, such as `check.cjs play,press`. The single tools, from `website/` with `serve` still open:
+The first one takes under a minute and belongs after every change. `full` takes 15 to 25 minutes, for everything larger than a correction. Its last line names the tree it checked. A name runs only that check, such as `check.cjs play,press`. The single tools, from `website/` with `serve` still open:
 
 | Command | What it finds | Time |
 |---------|---------------|------|
-| `node tools/test.cjs` | Faults in the scrolling of the tour, in the order and loading of the motion (`opening.test.cjs`), in the days of the styles (`events.test.cjs`), films or slides that are behind the page, and pictures that load too early. No browser. | 12 s |
+| `node tools/test.cjs` | Faults in the scrolling of the tour, in the order and loading of the motion (`opening.test.cjs`), in the ring of the seasons, their days and their history (`events.test.cjs`), films or slides that are behind the page, and pictures that load too early. No browser. | 12 s |
 | `node tools/fox.cjs 7` | A small fox that stays in the middle of a turn, jumps from side to side, looks the wrong way after an act, or runs twice in one picture. It plays all she can do on a clock of its own. Another number plays another order. | 5 s |
 | `node tools/visit.cjs` | Broken pictures, errors, dead tabs, requests to other servers, pages that are too wide | 1 min |
 | `node tools/play.cjs` | If the first scroll plays the tour and the next one stops it, with a wheel, a trackpad and a finger | 1.5 min |
 | `node tools/fit.cjs OUT chrome 1440x790,390x664t` | Words that are cut or covered, at any window size. It also saves a picture of each scene, so look at them. It uses the installed Chrome. | 40 s a size |
 | `node tools/press.cjs OUT` | If the pointer of the tour hits what it presses, and the control shows that it's pressed, in 14 sizes. It saves a picture of every press. | 1 min |
-| `node tools/swap.cjs` | If a slow line shows the same page and keeps showing it: first a still picture for each scene, then slides, then the moving tour, without a jump and without an empty stage. Also after a press on **Play the tour** or **Pause**, a scroll or a key before the scripts are here, a reload, **Top**, a turn of the phone, when the pictures of **Customize** come slowly, when a script or a picture is missing, when the frost on the buttons comes slowly, when the visitor goes back up before the opening is here, and with reduced motion. Also if a style comes on its days and changes nothing but its own things, and if `?style=simplify` loads nothing more. It looks at every frame. Behind the size stands the name of a case, such as `node tools/swap.cjs chromium 390x844t tread`: `ice` measures the contrast on the ice and its cracks, `heat` looks where a button begins to get warm, `perch` and `tread` watch the fox and the snow on **Top**, `corner` watches **Top** leave the tour, and `clock` counts what runs in one picture. | 2 min |
+| `node tools/swap.cjs` | If a slow line shows the same page and keeps showing it: first a still picture for each scene, then slides, then the moving tour, without a jump and without an empty stage. Also after a press on **Play the tour** or **Pause**, a scroll or a key before the scripts are here, a reload, **Top**, a turn of the phone, when the pictures of **Customize** come slowly, when a script or a picture is missing, when the frost on the buttons comes slowly, when the visitor goes back up before the opening is here, and with reduced motion. Also if a season comes on its days, follows the one before, and changes nothing but its own things, and if `?style=simplify` loads nothing more. It looks at every frame. Behind the size stands the name of a case, such as `node tools/swap.cjs chromium 390x844t tread`: `ice` measures the contrast on the ice and its cracks, `heat` looks where a button begins to get warm, `perch` and `tread` watch the fox and the snow on **Top**, `corner` watches **Top** leave the tour, and `clock` counts what runs in one picture. | 2 min |
 | `node tools/swipe.cjs chromium 390x664t` | If a swipe to the side leads through the tour and the pictures below it, and if the picture is in view after each choice | 1 min a size |
 | `node tools/slow.cjs` | How the webpage loads on a bad line: when the words, the first picture, the motion and the tour are there, and which parts of the motion were seen as stills and as films | 1.5 min |
 
@@ -100,8 +100,9 @@ This table repeats the headlines of `index.html`. No check compares them, so cha
 | What happens when in a scene | `page/take.js`, see the table in the [style guide](../docs/engineering/site-style.md) | `PAGE` and `FILMS` in `film/tour-film/timeline.cjs`, then both films and the songs again |
 | A part of the motion behind the first words | `film/opening/index.html`, the moments of that part | Its films and stills in both cuts, the numbers and the description on the page: see [film/README.md](film/README.md) |
 | Which part of the motion comes next | `CFOpening.next` in `page/opening.js` | `node tools/test.cjs`, and `node tools/swap.cjs chromium 1440x900 motion` |
-| How often each style comes | `CHANCES` in `page/events.js`. For some days, such as Christmas, a line in `EVENTS`: a name, the first and the last day, the chances with the main style first | `node tools/test.cjs` |
-| A style | `STYLES` in `page/events.js`, with the name that the visitor reads, and its sign in `page/seasons.js`. A script for one style alone gets `data-only="NAME"` in `page/index.html`. | A look with `?style=NAME`, and `node tools/swap.cjs chromium 1440x900,390x664t season` |
+| How long a season lasts | `stays` in `SEASONS` of `page/events.js`, the shortest and the longest time in minutes | `node tools/test.cjs` |
+| Where a visit begins on some days, such as Christmas | A line in `EVENTS` of `page/events.js`: a name, the first and the last day, the season | `node tools/test.cjs` |
+| A season, or the look of one | `SEASONS` in `page/events.js` says which style it wears. A new look is a line in `STYLES`, and its scripts get `data-only="NAME"` in `page/index.html`. Its sign is in `SIGNS` of `page/seasons.js`. | A look with `?season=NAME`, and `node tools/swap.cjs chromium 1440x900,390x664t season` |
 | What the small fox does, and where | `ACTS` in `page/pup.js`, `TRICKS` in `page/take.js` for the tour, `page/stairs.js` for the time rows, `page/perch.js` for the button **Top** | `node tools/fox.cjs`, and large pictures of it. All she can do is under "What moves" in the [style guide](../docs/engineering/site-style.md). |
 | The ice, or the snow on the buttons | `page/ice-looks.js`, `page/snow-caps.js` | `node tools/swap.cjs chromium 1440x900 ice,caps,tread`, and a look with `?style=ice` and `?style=snow` |
 | Snow or water on the ice, or mist and water on the buttons | `page/dust.js`, `page/water.js`, `page/dew.js` | The same with `over,calm` added, and a look with `?style=light-snow` and `?style=wet` |
@@ -117,14 +118,16 @@ A visitor on a slow line sees the same page as slides first, so a change of the 
 After every change: `node website/tools/check.cjs`, and a look at 1440 and 390 px, once more with `?style=simplify` in the address. Everything larger than a correction goes the way in the [guide](../docs/engineering/site.md): a brief, tests first, the change, a review by somebody else.
 
 ## Words for the address
-They work on the public website, too, and change nothing for other visitors. Without `?style=` each visit gets a style by chance. The checks always get the main style of the day, by `steady()` in `tools/browser.cjs`.
+They work on the public website, too, and change nothing for other visitors. Without them the page goes on with the seasons where the visitor left it. The checks always begin with the season of the day and stay in it, by `steady()` in `tools/browser.cjs`.
 
 | Behind the address | Shows |
 |---|---|
-| `?style=snow`, `?style=ice` | The page in this style, whatever the day is |
+| `?season=winter` | The page in this season, and it stays there. The names are in `SEASONS` of `page/events.js`. |
+| `?pace=10` | Each season lasts ten seconds. With `?season=` the page doesn't go on by itself, so use it alone or with `?date=`. |
+| `?style=snow`, `?style=ice` | The same by the name of the look: the first season that wears it |
 | `?style=light-snow`, `?style=wet` | The usual ice with a little snow on it, or melting, with puddles, drops and misted buttons |
 | `?style=simplify` | The page as a very slow line shows it: still pictures and slides, no frost and no fox. The rest is never loaded, except the film of the preview **Video**, when you pick it. |
-| `?date=12-25` | The page with the chances of that day. With a year, too: `?date=2027-03-01`. |
+| `?date=12-25` | A first visit on that day. With a year, too: `?date=2027-03-01`. |
 | `?line=NAME` | Another ground for the small fox. The names are in `LINES` of `page/events.js`. |
 | `?cursor=chase` | The fox runs to the pointer on snow, too, where she hunts it otherwise |
 | `?simple=10` | The slides for ten seconds, then the moving page |

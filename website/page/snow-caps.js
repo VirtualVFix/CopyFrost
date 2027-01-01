@@ -1,25 +1,27 @@
 // Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Snow on the buttons, for the styles snow and light-snow (events.js). It settles when a button comes into view. The pointer, a finger or the focus shakes it off,
-// and some time after it has snowed again. The chosen tab stays clear, as with the frost (rime.js).
+// and some time after it has snowed again. The chosen tab stays clear, as with the frost (rime.js). When another season comes, it slides off, and
+// when a little snow becomes much, more of it falls on what lies there.
 // On the button Top the small fox walks in it (perch.js), and there it gives way: CFCaps has the snow of that button.
-const CFCaps = new Map();
+window.CFCaps ||= new Map();
 {
   const { clamp, ease, wave, sheet, bend, cover } = CFSnow, calm = matchMedia('(prefers-reduced-motion: reduce)');
   const FALL = 30, HANG = 14; // the canvas reaches so far below a button, and the snow so far below its upper edge
   const SETTLE = 1.5, AGAIN = 2400;
   // Under her paws so much of its height is left. After FILL seconds new snow has filled a print.
-  const THIN = document.documentElement.dataset.style === 'light-snow', FLOOR = THIN ? .06 : .3, FILL = 26;
+  const FILL = 26, root = document.documentElement; let FALLS, THIN, FLOOR;
+  const season = () => { const { style } = root.dataset; FALLS = /snow/.test(style); THIN = style === 'light-snow'; FLOOR = THIN ? .06 : .3; }; season();
   function cap(button, n) {
     // soft: the fox walks here. Then there's room for what she throws up, it slides off in finer slices, and top and hang say for each px of its length how much of the snow
     // is left, above the edge and hanging over it. high and low: how far it reached there. edge: where the button begins, lower at its round corners.
     const canvas = Object.assign(document.createElement('canvas'), { className: 'cap' }), c = canvas.getContext('2d'), soft = button.matches('.to-top'), SIDE = soft ? 18 : 7, OVER = soft ? 32 : 13, SLICE = soft ? 1 : 2;
     let top = [], hang = [], high = [], low = [], edge = [], trodden = false, loose = 0, flew = true;
-    let w = 0, h = 0, sharp = 1, snow = null, lies = 0, comes = false, slices = [], flakes = [], last = 0, frame = 0, wait = 0, over = false, warm = false, seen = false;
+    let w = 0, h = 0, sharp = 1, snow = null, thin, under = null, lies = 0, comes = false, slices = [], flakes = [], last = 0, frame = 0, wait = 0, over = false, warm = false, seen = false; // under: the little snow on which more is falling now
     canvas.setAttribute('aria-hidden', 'true'); button.append(canvas);
     function measure() {
-      const wide = button.offsetWidth, tall = button.offsetHeight, fine = Math.min(3, devicePixelRatio || 1); if (!wide || wide === w && tall === h && fine === sharp) return;
-      w = wide; h = tall; sharp = fine;
+      const wide = button.offsetWidth, tall = button.offsetHeight, fine = Math.min(3, devicePixelRatio || 1); if (!wide) return; const same = wide === w && tall === h && fine === sharp; if (same && thin === THIN) return;
+      if (!same) under = null; thin = THIN; w = wide; h = tall; sharp = fine;
       Object.assign(canvas.style, { left: -SIDE - button.clientLeft + 'px', top: -OVER - button.clientTop + 'px', width: w + 2 * SIDE + 'px', height: h + OVER + FALL + 'px' }); canvas.width = (w + 2 * SIDE) * sharp; canvas.height = (h + OVER + FALL) * sharp;
       // A small button carries less.
       const size = clamp(h / 50, .6, 1), corner = THIN ? parseFloat(getComputedStyle(button).borderTopLeftRadius) : 0; snow = sheet(w + 2 * SIDE, OVER + HANG, sharp, s => cover(s, { x0: SIDE, x1: SIDE + w, y: OVER, high: (soft ? 1.1 : size) * (THIN ? .62 : 1), hang: size * (THIN ? .3 : .8), over: THIN ? -corner * .2 : 1.5, turn: 10, at: soft && THIN ? 185 : n * 37, thin: THIN, corner }, sharp)); // 185: a place where some lies, also on the narrow button of a phone
@@ -44,7 +46,7 @@ const CFCaps = new Map();
       c.save(); c.clip(shape); c.drawImage(snow, 0, 0, w + 2 * SIDE, OVER + HANG); c.strokeStyle = 'rgb(96 138 204/.6)'; c.lineWidth = 1.8; c.stroke(floor); c.restore();
     }
     function draw() {
-      c.setTransform(sharp, 0, 0, sharp, 0, 0); c.clearRect(0, 0, w + 2 * SIDE, h + OVER + FALL); const deep = ease(lies);
+      c.setTransform(sharp, 0, 0, sharp, 0, 0); c.clearRect(0, 0, w + 2 * SIDE, h + OVER + FALL); const deep = ease(lies); if (under) c.drawImage(under, 0, 0, w + 2 * SIDE, OVER + HANG);
       if (lies) { c.globalAlpha = clamp(lies * 4); if (trodden) worn(deep); else piece(0, w + 2 * SIDE, 0, deep, deep); }
       // It slides off in thin slices. Those beside each other go nearly together, so they look like one piece.
       for (const l of slices) { c.globalAlpha = clamp((h + 16 - l.y) / 18); piece(l.x, SLICE, l.y, l.above, l.below); }
@@ -52,7 +54,7 @@ const CFCaps = new Map();
     }
     function tick(time) {
       const dt = Math.min(.04, (time - last) / 1000 || .016); last = time; frame = 0;
-      if (comes) { lies = Math.min(1, lies + dt / SETTLE); if (lies === 1) comes = false; else if (Math.random() < dt * w / 9) fly(); }
+      if (comes) { lies = Math.min(1, lies + dt / SETTLE); if (lies === 1) { comes = false; under = null; } else if (Math.random() < dt * w / 9) fly(); }
       for (const l of slices) if ((l.wait -= dt) < 0) { l.v += 420 * dt; l.y += l.v * dt; if (Math.random() < dt * 1.7) fly({ x: l.x, y: l.y + OVER, vx: (Math.random() - .5) * 40, vy: l.v * .5, g: 260, end: 999, t: .5 }); }
       slices = slices.filter(l => l.y < h + 16);
       for (const f of flakes) { f.vy += f.g * dt; f.x += f.vx * dt; f.y += f.vy * dt; if (f.g) f.t -= dt; } flakes = flakes.filter(f => f.t > 0 && f.y < f.end);
@@ -67,13 +69,13 @@ const CFCaps = new Map();
     const fly = flake => flakes.push({ x: SIDE + Math.random() * w, y: 0, vx: 0, vy: 28, g: 0, end: OVER - 2, r: .5 + Math.random() * .7, t: 1, ...flake });
     // x: where it was touched. The snow there goes first.
     function shake(x = w / 2) {
-      clearTimeout(wait); comes = false; if (!lies) return;
+      clearTimeout(wait); comes = false; if (under) { snow = under; under = null; lies = 1; thin = undefined; } if (!lies) return;
       if (calm.matches) { lies = 0; return draw(); }
       if (lies > .3) for (let at = 0; at < w + 2 * SIDE; at += SLICE) slices.push({ x: at, y: 0, v: 0, above: top[at] ?? 1, below: hang[at] ?? 1, wait: Math.abs(at - SIDE - x) / 620 + wave(at / 13 + n * 3) * .13 });
       lies = 0; last = performance.now(); go();
     }
     function settle(after) {
-      clearTimeout(wait); if (warm || !seen || lies || button.getAttribute('aria-selected') === 'true') return;
+      clearTimeout(wait); if (!FALLS || warm || !seen || lies || button.getAttribute('aria-selected') === 'true') return;
       wait = setTimeout(() => { /* Its group may be closed by now. */ if (!button.offsetWidth) return; measure(); if (calm.matches) { lies = 1; return draw(); } if (soft) level(); comes = true; last = performance.now(); go(); }, after);
     }
     // Some of what hangs over the edge lets go, and falls as one lump.
@@ -105,15 +107,23 @@ const CFCaps = new Map();
       if (!frame && (trodden || flakes.length || loose !== before)) { last = performance.now(); go(); }
       return stands / touches.length * ease(lies);
     }
-    if (soft) CFCaps.set(button, press);
+    const own = () => { if (!soft) return; if (FALLS) CFCaps.set(button, press); else if (CFCaps.get(button) === press) CFCaps.delete(button); }; own();
     // The pointer may go while the button still has the focus of the keyboard, and the other way round. A tap leaves no such focus.
     const heat = on => event => { if (calm.matches) return; if (event.type.startsWith('pointer')) over = on; warm = over || button.matches(':focus-visible'); if (warm) shake(event.offsetX); else settle(AGAIN); };
     for (const name of ['pointerenter', 'pointerdown', 'focus']) button.addEventListener(name, heat(true));
     for (const name of ['pointerleave', 'pointercancel', 'blur']) button.addEventListener(name, heat(false));
     new MutationObserver(() => { if (button.getAttribute('aria-selected') === 'true') shake(); else settle(AGAIN); }).observe(button, { attributeFilter: ['aria-selected'] });
-    const again = () => { if (w) measure(); }; new ResizeObserver(again).observe(button); addEventListener('resize', again); // a zoom may keep the size
+    const again = () => { if (w && FALLS) measure(); }; new ResizeObserver(again).observe(button); addEventListener('resize', again); // a zoom may keep the size
     new IntersectionObserver(news => { seen = news.at(-1).isIntersecting; if (seen) settle(300 + 70 * (n % 8)); }, { threshold: .7 }).observe(button);
+    // Another season
+    return () => {
+      const more = FALLS && !THIN && thin && lies === 1 && !soft && !calm.matches; own();
+      if (more) { under = snow; lies = 0; measure(); } else shake();
+      if (!seen) { slices = []; flakes = []; draw(); }
+      settle(more || calm.matches ? 0 : 1300);
+    };
   }
-  document.documentElement.classList.add('snowed');
-  document.querySelectorAll('.store,.go,.to-top,.onward,.pause,.show [role=tab]').forEach(cap);
+  root.classList.add('snowed');
+  const caps = [...document.querySelectorAll('.store,.go,.to-top,.onward,.pause,.show [role=tab]')].map(cap);
+  document.addEventListener('season', () => { season(); for (const turn of caps) turn(); });
 }

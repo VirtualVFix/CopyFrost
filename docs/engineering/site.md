@@ -144,11 +144,11 @@ The tutorial has pictures of its own in `docs/release/docs/images/tutorial/`, be
 | Topic | Rule |
 |---|---|
 | Requests | Nothing is loaded from another server: no fonts, scripts, counters, embedded players. A privacy app can't track its visitors. |
-| Storage | No cookies, no local storage, no access to the visitor's clipboard |
+| Storage | No cookies and no access to the visitor's clipboard. The one thing kept in the browser is the history of the seasons, under one key, and only `events.js` reads and writes it. [PRIVACY.md](../../PRIVACY.md) says so. |
 | Code | Plain HTML, CSS and JavaScript without a build step. It also works when the file is opened directly. |
 | Fonts | At most four `woff2` files with an open license, kept beside them. San Francisco may come from the system (`system-ui`), never as a file or in a film. |
 | Links to GitHub | No `labels=` or `assignees=`: visitors without rights get a 404. The report form sets its label. |
-| Weight | First view up to 1.8 MB without film, a picture up to 500 KB, the opening up to 8 MB, a film up to 15 MB, the code that one visitor loads (`.js` and `.css`, without that of other styles), zipped as GitHub sends it, up to 158 KB in the usual style and 167 KB in another one |
+| Weight | First view up to 1.8 MB without film, a picture up to 500 KB, the opening up to 8 MB, a film up to 15 MB, the code for the season in which a visitor begins (`.js` and `.css`, without that of other styles), zipped as GitHub sends it, up to 160 KB in the usual style and 169 KB in another one. What a later season needs comes with it |
 | Slow lines | The words come first and never wait for a script. Until the opening can play to its end, the visitor sees slides. The frost, the fox and the night load after it. `tools/slow.cjs` measures it. The order is under "Loading" in [the style guide](site-style.md). `site.py publish` leaves the notes in the code out of what goes online, so write as many as the next person needs. |
 | Access | Keyboard, visible focus, contrast 4.5 to 1, alternative texts, headings in order, reduced motion, works at 200 % zoom |
 | Sizes | From 320 px to 3840 px wide, also a phone on its side. The list and the tool are in [the style guide](site-style.md). It never scrolls sideways. |
@@ -206,7 +206,7 @@ The brief numbers what has to be true and marks each point. A **rule** is someth
 | Words, facts | None. `site.py check` knows the forbidden ones. | quick | Both sizes, and the same fact elsewhere |
 | What starts, stops or answers a press | A case in `test.cjs`, or in `play.cjs`, `swipe.cjs` or `press.cjs` | full | The same with keys, a finger and a double press |
 | What loads when | A case in `opening.test.cjs` or `swap.cjs` | full | `?style=simplify`, and what `slow` prints |
-| An event or a style (`events.js`) | A case in `events.test.cjs`, and `style` in `swap.cjs` | full | The page with `?style=NAME`. A reload by chance says nothing, so the days and the chances are for the test. |
+| A season, an event or a style (`events.js`) | A case in `events.test.cjs`, and `season` in `swap.cjs` | full | The page with `?season=NAME`, then the change to it and away from it, with `?pace=15` or a click on the clock window |
 | A scene of the tour | `test.cjs` for its slides and films, `press.cjs` for its presses | full | Every slide, the last picture, the way back |
 | Size, place, a new section | `fit.cjs` or `swipe.cjs`, when something was cut or out of reach | full | The sizes in the [style guide](site-style.md) |
 | A drawing: ice, snow, frost | None for the look. A rule for what it must not do, such as cover words. | full | Large pictures in both sizes, reduced motion, each style |
@@ -214,7 +214,7 @@ The brief numbers what has to be true and marks each point. A **rule** is someth
 | A new animation | `clock` in `swap.cjs`, which counts what runs in one picture | full | The page after a minute of scrolling up and down |
 | The tools and `site.py` | `test_site.py` | quick | |
 
-`quick` is `node website/tools/check.cjs`, under a minute. `full` is `node website/tools/check.cjs full`, about five. Both show the website of this copy on a port of their own, and the last line names the tree they checked.
+`quick` is `node website/tools/check.cjs`, under a minute. `full` is `node website/tools/check.cjs full`, 15 to 25 minutes, so start it in the background. Both show the website of this copy on a port of their own, and the last line names the tree they checked.
 
 ### The steps
 1. **Brief.** The owner's words, the numbered points, what stays, the facts with their source, who owns which file, and what a slow line sees.
@@ -242,7 +242,7 @@ Leave out `-b site` and `origin/` when this clone has the local branch already. 
 
 **Each time:**
 
-1. Merge the change into `dev` first, so that the source of what is online is never lost. Run `node website/tools/check.cjs` there. `publish` alone doesn't notice a slip in a script, and one can take the tour away from every visitor. A slip in an event costs only the event: the day then has the usual chances.
+1. Merge the change into `dev` first, so that the source of what is online is never lost. Run `node website/tools/check.cjs` there. `publish` alone doesn't notice a slip in a script, and one can take the tour away from every visitor. A slip in an event costs only the event: the day then begins in the usual season.
 2. Write the branch and look at it. The live address has a folder too, so serve the folder above it, and stop the server when you're done, because it shows every worktree in there to the programs on this Mac. The page is then at `http://127.0.0.1:8792/site-public/`. If `publish` says that the folder is no worktree, the path is wrong, and nothing in it would go online.
 
    ```sh

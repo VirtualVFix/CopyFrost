@@ -94,6 +94,25 @@ class SiteTests(unittest.TestCase):
             self.write(page % name)
             self.assertEqual(site_tool.check_site(self.site), [name + " uses fetch"] if found else [], text)
 
+    def test_only_the_seasons_are_kept_in_the_browser(self):
+        page, stored = '<script src="%s"></script>', "localStorage.setItem('copyfrost-seasons', past);"
+        for name, text, found in (("a.js", stored, "localStorage"), ("seasons.js", stored, "localStorage"), ("events.js", stored, None),
+                                  ("events.js", "sessionStorage.setItem('a', 1);", "sessionStorage"), ("events.js", "document.cookie = 'a=1';", "document.cookie")):
+            (self.site / name).write_text(text)
+            self.write(page % name)
+            self.assertEqual(site_tool.check_site(self.site), ["%s uses %s" % (name, found)] if found else [], (name, text))
+
+    def test_the_privacy_page_says_what_the_website_keeps(self):
+        pages = (("PRIVACY.md", (ROOT / "PRIVACY.md").read_text("utf-8"), r"^## The website\n(.*?)^## "),
+                 ("privacy.html", (PAGE / "privacy.html").read_text("utf-8"), r'<h2 id="the-website">.*?</h2>(.*?)<h2 '))
+        for name, text, section in pages:
+            with self.subTest(name):
+                part = re.sub("<[^>]+>", "", re.search(section, text, re.M | re.S)[1]).lower()
+                self.assertIn("season", part)
+                self.assertRegex(part, r"\bbrowser\b")
+                self.assertRegex(part, r"stor|kept|keeps|remember|saved")
+                self.assertIn("no cookies", part)
+
     def test_missing_parts_and_motion(self):
         (self.site / "index.html").write_text(HEAD % "" + "<body><h1>A</h1></body></html>")
         self.assertIn('index.html has no data-part="faq"', site_tool.check_site(self.site))

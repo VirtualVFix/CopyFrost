@@ -13,16 +13,9 @@
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), root = document.documentElement;
   // ?style=simplify in the address: the page stays as a slow line shows it, with slides, and loads no more. ?simple=10 holds it for ten seconds.
   const asked = new URLSearchParams(location.search), held = asked.get('style') === 'simplify' ? '' : /^\d*$/.test(asked.get('simple') ?? 'no') ? asked.get('simple') : null;
-  // What the page wears today, or what the address asks for (events.js). On ice and fire, and with ?cursor=chase, the small fox runs to
-  // the pointer. Everywhere else she hunts it.
-  // Without events.js it's the usual ice.
-  const { style, line: ground, over = '' } = window.CFEvents?.look(location.search) || { style: 'ice', line: 'ice' };
-  Object.assign(root.dataset, { style, line: ground, over });
-  // A key has just chosen this style, so its button gets the focus back when it's here (seasons.js).
-  const { chosen, ...place } = history.state || {}; if (chosen) { root.dataset.chosen = 'yes'; try { history.replaceState(place, ''); } catch { /* A browser may limit how often. */ } }
-  if (!/plain|fox|snow/.test(ground) || asked.get('cursor') === 'chase') root.dataset.chase = 'yes';
-  // The rows are plain ice from the beginning. On every other ground ferns of frost grow in them.
-  root.classList.toggle('pale', ground !== 'ice');
+  // The season in which the page opens, or what the address asks for (events.js). Later ones come with seasons.js. Without events.js it's the
+  // usual ice.
+  if (window.CFEvents) CFEvents.wear(CFEvents.look(location.search)); else Object.assign(root.dataset, { style: 'ice', line: 'ice', chase: 'yes' });
   // The page is the tour, or the scenes stand one below the other (reduced motion, or a script is missing).
   const touring = () => root.classList.contains('moves');
   // To the scene beside this one, with an arrow key or a swipe. This one is for scenes below each other.
@@ -138,7 +131,7 @@
   const plain = event => !(event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey);
   function arrow(event) {
     const way = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-    return way && plain(event) && !event.target.closest?.('input,select,textarea,[role=tab],[role=radio],[role=menuitemradio],.season-button[aria-expanded=true]') ? way : 0;
+    return way && plain(event) && !event.target.closest?.('input,select,textarea,[role=tab],[role=radio]') ? way : 0;
   }
 
   // plays: it goes on by itself from the scene it begins with. over: that scene has been seen.
@@ -499,10 +492,15 @@
     // She comes when everything else is here. Until then the line is a plain one.
     let trail = null, pup = { el: document.createElement('i'), measure: none, show: none, play: none, lead: none, act: none, dive: none };
     function whelp() {
-      if (ground === 'plain') return;
-      trail = ground === 'fox' ? null : CFTrail(one('.way'), ground); pup = CFPup(one('.way'), { trail, temper: root.dataset.chase ? 'chase' : 'hunt', ice: ground === 'ice' });
-      // She stands beside Play, so she's cold when it freezes.
-      onward.addEventListener('rime', ({ detail: cold }) => { if (cold) setTimeout(() => { if (!going && clock < length()) pup.act('chill'); }, 800); });
+      const { line, chase } = root.dataset, way = one('.way'), old = trail, her = { ice: line === 'ice', temper: chase ? 'chase' : 'hunt' };
+      if (line === 'plain') return;
+      her.trail = trail = line === 'fox' ? null : CFTrail(way, line, pup.reach); old?.end();
+      // Another season puts new ground under her.
+      if (pup.on) pup.on(her); else {
+        pup = CFPup(way, her);
+        // She stands beside Play, so she's cold when it freezes.
+        onward.addEventListener('rime', ({ detail: cold }) => { if (cold) setTimeout(() => { if (!going && clock < length()) pup.act('chill'); }, 800); });
+      }
       rule(); wake();
     }
     let trick = null, jump;
@@ -1009,7 +1007,7 @@
     return {
       run, seen: () => scene > 0 && flow.goal <= LAST,
       frost() { winter = CFRime(onward, FERNS); label(); },
-      fox: whelp,
+      fox() { whelp(); document.addEventListener('season', whelp); },
       night: () => Sky.start(sky, window.NIGHT).then(() => { ready.sky = true; beat = 1; box.classList.add('night'); sky.addEventListener('webglcontextlost', flat); wake(); }, flat),
       ice: () => Ice.start().then(() => frozen(true), () => frozen(false)),
       setup: fetchSetup,

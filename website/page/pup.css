@@ -24,7 +24,7 @@
 .snowed .cap{position:absolute;inset:auto;z-index:1;border-radius:0;pointer-events:none}
 /* Water runs down behind the words (dew.js). */
 .damp :is(.store,.go,.to-top,.onward,.pause,[role=tab]){isolation:isolate}
-.damp .cap{z-index:-1}
+.snowed .cap.dew{z-index:-1}
 
 /* The line made of her steps (trail.js). She is smaller there, and stands in the middle of it. */
 .tread .track{display:none}
@@ -42,6 +42,11 @@
 .tread,.ice{touch-action:pan-y}
 .stairs{position:absolute;inset:0;pointer-events:none}
 .stairs canvas{position:absolute}
+/* The rows of the season before, while they fade */
+.was{position:absolute;inset:0;font-style:normal}
+.was .ice{margin:0}
+/* In the list itself this margin lies outside of it. */
+.was .ice>div:first-child{margin-top:0!important}
 .stairs .pup{top:2px}
 /* On the button Top (perch.js). She stands on its upper edge, and what is below that edge is behind the button. free: she jumps down in front of it. */
 .perch{position:fixed;z-index:10;right:var(--side);bottom:16px;height:34px;clip-path:inset(-60px -24px calc(100% - 4px));pointer-events:none}
@@ -58,6 +63,7 @@
 /* On ice her mirror image lies below her paws. */
 .pup .flip{position:absolute;left:calc(-400*var(--u));top:0;width:calc(800*var(--u));height:var(--low,13px);overflow:hidden;opacity:.4;pointer-events:none;mask:linear-gradient(#000 20%,transparent)}
 [data-over=snow] .pup .flip svg{opacity:.2}
+.pup .flip[hidden]{display:none}
 .pup .flip svg{left:0;top:calc(-460*var(--u));transform:scaleY(-.7);transform-origin:50% calc(460*var(--u));filter:none}
-.bare .pup{animation:snowfall .3s ease-out}
+.stairs .pup{animation:snowfall .3s ease-out}
 @media (prefers-reduced-motion:reduce){.pup.asleep .curl{animation:none}}
