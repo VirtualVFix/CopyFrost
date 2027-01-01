@@ -108,7 +108,8 @@ h1:focus,.more h2:focus,main>section:focus,#support:focus{outline:none}
 
 /* What the page wears (seasons.js). The place is kept from the beginning, so nothing moves when the button comes. In the tour it is the
    last sign of the menu bar. */
-.season{position:relative;margin-left:auto;animation:snowfall .4s ease-out}
+.season{position:relative;margin-left:auto}
+.season:not([hidden]){animation:snowfall .4s ease-out}
 .scripts .season[hidden]{display:block!important;visibility:hidden}
 .season svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .season-button{display:grid;place-items:center;width:42px;height:42px;padding:0;border:1px solid rgb(180 215 255/.24);border-radius:10px;background:rgb(13 34 74/.66);color:#e4effd;cursor:pointer;pointer-events:auto;transition:width .5s,height .5s,border-color .5s,background-color .2s}
@@ -119,6 +120,8 @@ h1:focus,.more h2:focus,main>section:focus,#support:focus{outline:none}
 #seasons [aria-checked=true]::after{content:"";width:6px;height:11px;margin:-4px 3px 0 auto;border:solid currentColor;border-width:0 2px 2px 0;rotate:40deg}
 .moves .on .season-button{width:30px;height:26px;border-color:transparent;background:none}
 .on .season-button:hover,.moves .on .season-button[aria-expanded=true]{background:#2a5596}
+/* The sign is small there, and a finger isn't. */
+@media (pointer:coarse){.on .season-button{position:relative}.on .season-button::before{content:"";position:absolute;inset:-7px -7px -12px}}
 .on .season svg{width:18px;height:18px}
 .on #seasons svg{width:22px;height:22px}
 .moves .season~.tray{right:calc(var(--side) + 36px)}

@@ -284,6 +284,14 @@ async function season(browser, size, bad) {
     await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' })); await wait(1500); if (!await button(page).isVisible()) bad('back at the top the button is gone');
   });
 
+  // In the bar of the tour the sign is small, and a finger needs more room than that. The pretend phone of WebKit cuts some pixels off the top of the page.
+  if (phone) await part('the button in the tour under a finger', 0, { ...own, viewport: { width: 820, height: 1180 } }, async page => {
+    await visit(page, USUAL_DAY); await page.waitForFunction(() => document.documentElement.classList.contains('runs'), null, { timeout: 9000 });
+    await page.evaluate(() => document.querySelector('.line a[href="#filter"]').click()); await wait(1500);
+    const small = await button(page).evaluate(button => { const { left, right, top, bottom } = button.getBoundingClientRect(), x = (left + right) / 2, y = (top + bottom) / 2, own = (x, y) => button.contains(document.elementFromPoint(x, y)); let wide = 0, high = visualViewport.offsetTop; for (let i = -40; i <= 40; i++) { wide += own(x + i, y); high += own(x, y + i); } return wide < 40 || high < 32 ? `${wide} x ${high} px` : ''; });
+    if (small) bad(`in the tour a finger has only ${small} for the button`);
+  });
+
   // Points 6 and 7: the name, the picture and the mark follow the style of now.
   await part('the name and the picture of each style', 0, own, async page => {
     const seen = [];
@@ -315,6 +323,7 @@ async function season(browser, size, bad) {
     const spot = await page.evaluate(() => { for (let y = innerHeight - 4; y > 0; y -= 12) for (const x of [4, innerWidth - 4]) { const el = document.elementFromPoint(x, y); if (el && !el.closest('a,button,input,summary,.season,[role]')) return [x, y]; } });
     await (phone ? page.touchscreen.tap(...spot) : page.mouse.click(...spot)); await closed('after a click outside');
     await open(page); await press(page, button(page)); await wait(300); if ((await page.evaluate(listed)).open) bad('a second click on the button leaves the list open');
+    if (!phone) { await open(page); await page.mouse.move(...spot); await page.mouse.wheel(0, 40); await closed('after the page is scrolled'); await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' })); await wait(900); }
   });
 
   // Point 7: Tab, the arrow keys, Enter and Space. The page also listens to the arrows and to Space, for its tour.
@@ -334,12 +343,15 @@ async function season(browser, size, bad) {
     const first = await into('Enter'), walked = [first]; for (let i = 0; i < 3; i++) { await page.keyboard.press('ArrowDown'); walked.push(await focused(page)); }
     if (new Set(walked).size !== 4) bad(`the arrow down walks over ${walked.join(', ')}`);
     await page.keyboard.press('ArrowUp'); const back = await focused(page); if (back !== walked.at(-2)) bad(`the arrow up leads from ${walked.at(-1)} to ${back}, not to ${walked.at(-2)}`);
+    const before = await focused(page); for (const key of ['ArrowRight', 'ArrowLeft']) { await page.keyboard.press(key); await still(`after ${key} in the list`); }
+    if (!(await page.evaluate(listed)).open || await focused(page) !== before) bad(`the arrows to the side lead out of the list, to ${await focused(page)}`);
     await still('after the arrows in the list'); await out();
     // Enter takes one style, Space another one.
     for (const [key, style] of [['Enter', 'wet'], ['Space', 'snow']]) {
       await button(page).focus(); await into('Enter'); for (let i = 0; i < 4 && await focused(page) !== style; i++) await page.keyboard.press('ArrowDown');
       if (await focused(page) !== style) { bad(`the arrows never reach ${style}`); await out(); continue; }
       await takes(page, style, () => page.keyboard.press(key)); await wears(page, style, `${key} on ${STYLE_NAMES[style]}`);
+      const on = await focused(page); if (on !== 'the button') bad(`after ${key} on ${STYLE_NAMES[style]} the focus is on ${on}, not on the button`);
     }
   });
 
@@ -352,6 +364,8 @@ async function season(browser, size, bad) {
     if ((await page.evaluate(listed)).open) bad('after the choice the list is open');
     const stored = [...written, ...await page.evaluate(() => [...Object.keys(localStorage), ...Object.keys(sessionStorage), ...document.cookie ? [document.cookie] : []])], cookies = await context.cookies();
     if (stored.length || cookies.length) bad(`the choice is stored in the browser: ${[...stored, ...cookies.map(cookie => 'cookie ' + cookie.name)].slice(0, 3)}`);
+    // A finger or a mouse leaves no focus behind, or the next Space would open the list again and not play the tour.
+    const on = await focused(page); if (on !== 'body') bad(`after a choice without a key the focus is on ${on}`);
     const chosen = page.url(); await page.reload(); await ready(page); await wears(page, 'snow', 'after a reload');
     const linked = await context.newPage(); await linked.goto(chosen); await ready(linked); await wears(linked, 'snow', 'for whoever gets the link');
     await linked.goto(address + USUAL_DAY); await ready(linked); await wears(linked, 'wet', 'a new visit without ?style=');
@@ -1169,8 +1183,8 @@ async function run(browser, size, what) {
       };
       if (water) { await wait(2500); await misted('at rest'); if (!await page.waitForFunction(glass => eval(`(${glass})`)().some(one => one.path > .75), String(glass), { timeout: 20000, polling: 60 }).then(() => true, () => false)) say('no bead that runs down leaves a clear path in the mist'); }
       // Little snow follows the round corners. Deep snow lies over them.
-      // What flies past doesn't count, so each button is looked at three times.
-      const corners = async when => { const looks = []; for (let i = 0; i < 3; i++) { if (i) await wait(300); looks.push(await page.evaluate(glass)); } for (const one of looks[0].filter(one => !one.chosen)) { for (const look of looks) { const same = look.find(({ words }) => words === one.words) || one; one.gap = Math.min(one.gap, same.gap); one.past = Math.min(one.past, same.past); } if (process.env.SAY) console.log(name, style, when, `${one.words}: gap ${one.gap.toFixed(1)}, past ${one.past.toFixed(1)}`); if (one.gap > 1 || one.past > .5) say(`${when}: the snow at the corners of ${one.words} hangs ${one.gap.toFixed(1)} px above it and ${one.past.toFixed(1)} px beside it`); } };
+      // What flies past doesn't count, so each button is looked at six times.
+      const corners = async when => { const looks = []; for (let i = 0; i < 6; i++) { if (i) await wait(300); looks.push(await page.evaluate(glass)); } for (const one of looks[0].filter(one => !one.chosen)) { for (const look of looks) { const same = look.find(({ words }) => words === one.words) || one; one.gap = Math.min(one.gap, same.gap); one.past = Math.min(one.past, same.past); } if (process.env.SAY) console.log(name, style, when, `${one.words}: gap ${one.gap.toFixed(1)}, past ${one.past.toFixed(1)}`); if (one.gap > 1 || one.past > .5) say(`${when}: the snow at the corners of ${one.words} hangs ${one.gap.toFixed(1)} px above it and ${one.past.toFixed(1)} px beside it`); } };
       if (style === 'light-snow') await corners('at rest');
       // A pretend finger leaves a mouse behind in WebKit, and that would warm the button it comes to rest on when the page scrolls.
       const lift = async () => { if (!phone || engine === 'webkit') await away(); };

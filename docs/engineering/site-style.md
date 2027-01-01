@@ -128,7 +128,7 @@ It's one page for every line, and a slow one only takes longer from step to step
 
 **To see the slides on a fast line**, put `?style=simplify` behind the address. The page stays in step 2 then (`posing`) and never loads the rest, also not after a press on **Play**. Only the preview **Video** below the tour gets its film, when somebody picks it. With `?simple=10` it begins to move after ten seconds.
 
-A script with `data-only="NAME"` belongs to one style or one line, and nobody else loads it. It can name several, with a space between them. The ice doesn't come on a day with snow, and the snow on no other day. `site.py check` weighs what one visitor loads, so a new style costs the others nothing. A style's own scripts are the group `style`, which loads after the frost and the fox.
+A script with `data-only="NAME"` belongs to one style or one line, and nobody else loads it. It can name several, with a space between them. A visit wears one style, so it loads the scripts of that one alone. `site.py check` weighs what one visitor loads, so a new style costs the others nothing. A style's own scripts are the group `style`, which loads after the frost and the fox.
 
 A rule for all scenes, such as `.moves .scene>.say`, hits the first screen too. The size and place of the still pictures in step 1 repeat what `measure()` in `take.js` calculates (`--s`, `--edge`, `--beside`), so change both. `node tools/swap.cjs` holds each step back and lets it come. It looks at every frame, also for an empty stage, and at the page with reduced motion: nobody sees that one by chance, so run its case `calm` after each change of `load()`.
 

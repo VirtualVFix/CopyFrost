@@ -302,6 +302,19 @@ class SiteTests(unittest.TestCase):
         self.finds("leads nowhere: gone.js", '<script type="text/plain" data-src="gone.js"></script>')
         self.finds("leads nowhere: gone.webp", '<picture><source data-srcset="gone.webp"><img data-src="here.webp" alt="" width="1" height="1"></picture>')
 
+    def test_pictures_show_the_usual_style(self):
+        class Browser:
+            asked = []
+            def call(self, name, **options):
+                self.asked += [options["url"]] if name == "Page.navigate" else []
+                return {"data": ""}
+            def run(self, code):
+                return [] if "__errors" in code else 0
+            def close(self):
+                pass
+        site_tool.shoot_size(Browser(), "phone", self.site, self.site, "index.html")
+        self.assertEqual([url.split("?")[1:] for url in Browser.asked], [["style=" + site_tool.USUAL_STYLE]])
+
 
 if __name__ == "__main__":
     unittest.main()
