@@ -53,7 +53,7 @@ node website/tools/check.cjs
 node website/tools/check.cjs full
 ```
 
-The first one takes under a minute and belongs after every change. `full` takes 15 to 25 minutes, for everything larger than a correction. Its last line names the tree it checked. A name runs only that check, such as `check.cjs play,press`. The single tools, from `website/` with `serve` still open:
+The first one takes under a minute and belongs after every change. `full` takes 25 to 40 minutes, for everything larger than a correction. Its last line names the tree it checked. A name runs only that check, such as `check.cjs play,press`. The single tools, from `website/` with `serve` still open:
 
 | Command | What it finds | Time |
 |---------|---------------|------|
