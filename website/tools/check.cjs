@@ -52,9 +52,10 @@ const run = ([name, [program, ...words], , , read], address) => new Promise(done
   const heavy = jobs.filter(job => job[3]), lane = async () => { const all = []; while (heavy.length) all.push(await run(heavy.shift(), address)); return all; };
   const results = (await Promise.all([...jobs.filter(job => !job[3]).map(job => run(job, address).then(result => [result])), lane(), lane()])).flat(), again = [];
   // Two browsers side by side can be late, and that looks like a fault. So whoever found one looks once more, alone.
-  for (const job of jobs.filter(job => job[3])) { const at = results.findIndex(result => result.name === job[0] && !result.fine); if (at < 0) continue; console.log(`again  ${job[0]}, alone`); results[at] = await run(job, address); if (results[at].fine) again.push(job[0]); }
+  for (const job of jobs.filter(job => job[3])) { const at = results.findIndex(result => result.name === job[0] && !result.fine); if (at < 0) continue; console.log(`again  ${job[0]}, alone`); results[at] = { ...await run(job, address), first: results[at].text }; if (results[at].fine) again.push(job[0]); }
   const bad = results.filter(result => !result.fine);
-  for (const { name, text } of results.filter(result => result.read || !result.fine)) console.log(`\n${name}:\n${text.trim().split('\n').slice(-40).join('\n')}`);
+  const say = (name, text) => console.log(`\n${name}:\n${text.trim().split('\n').slice(-40).join('\n')}`);
+  for (const { name, text, fine, read, first } of results) { if (first) say(`${name}, beside another browser`, first); if (read || !fine) say(name, text); }
   // Whoever changes a file while the checks run has checked something that never existed.
   const after = git('status', '--porcelain'), files = after ? after.split('\n').length : 0;
   console.log(`\n${results.length - bad.length} of ${results.length} checks found no fault${again.length ? ` (${again.join(', ')} only when it ran alone)` : ''}. Tree ${git('rev-parse', '--short', 'HEAD^{tree}')}${files ? ` and ${files} files that aren't committed` : ''}${before === after ? '' : ', and files CHANGED while the checks ran'}. Pictures: ${OUT}`);
