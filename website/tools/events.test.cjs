@@ -283,6 +283,11 @@ test('a pace that is no number of seconds above zero is ignored', () => {
     assert.equal(CF.after(one, july, .5, address).until, then.until, `${address}, the next season`);
   }
 });
+test('?pace= has a lower limit of 1 second', () => {
+  for (const [address, wanted] of [['?pace=0.01', 1000], ['?pace=0.999', 1000], ['?pace=1', 1000], ['?pace=2', 2000]]) {
+    const one = look(address, july, .5); assert.equal(lasts(one), wanted, address); assert.equal(lasts(CF.after(one, july, .5, address)), wanted, `${address}, the next season`);
+  }
+});
 test('a pace that never ends does not make a season longer than 10 minutes', () => {
   for (const address of ['?pace=Infinity', '?pace=1e99']) { const one = look(address, july, 1); assert.ok(lasts(one) > 0 && lasts(one) <= 10 * MINUTE, `${address}: ${lasts(one)} ms`); }
 });

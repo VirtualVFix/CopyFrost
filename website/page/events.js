@@ -51,8 +51,8 @@ window.CFEvents = (() => {
 
   // luck goes from 0, the shortest time, to 1, the longest.
   function begin({ id, style, stays: [least, most] }, now, luck, asked, more) {
-    const pace = Math.min(+asked.get('pace') * 1000, LONGEST);
-    return { season: id, style, ...STYLES[style], from: now, until: now + Math.round(pace > 0 ? pace : (least + (most - least) * luck) * MINUTE), stays: false, own: true, ...more };
+    const pace = +asked.get('pace') * 1000;
+    return { season: id, style, ...STYLES[style], from: now, until: now + Math.round(pace > 0 ? Math.min(Math.max(pace, 1000), LONGEST) : (least + (most - least) * luck) * MINUTE), stays: false, own: true, ...more };
   }
   // What the page shows when it opens.
   function look(address, date = new Date(), luck = Math.random(), past) {

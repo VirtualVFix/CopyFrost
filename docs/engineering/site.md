@@ -209,8 +209,8 @@ The brief numbers what has to be true and marks each point. A **rule** is someth
 | A season, an event or a style (`events.js`) | A case in `events.test.cjs`, and `season` in `swap.cjs` | full | The page with `?season=NAME`, then the change to it and away from it, with `?pace=15` or a click on the clock window |
 | A scene of the tour | `test.cjs` for its slides and films, `press.cjs` for its presses | full | Every slide, the last picture, the way back |
 | Size, place, a new section | `fit.cjs` or `swipe.cjs`, when something was cut or out of reach | full | The sizes in the [style guide](site-style.md) |
-| A drawing: ice, snow, frost | None for the look. A rule for what it must not do, such as cover words. | full | Large pictures in both sizes, reduced motion, each style |
-| Something the small fox does | `fox.cjs` for her turns, `perch` and `tread` in `swap.cjs` for the button **Top**, `line` for the tour and the rows | full | Twelve large pictures of the act, one after the other, in both sizes |
+| A drawing: ice, snow, frost | None for the look. A rule for what it must not do, such as cover words. `round` in `swap.cjs` for snow on the corners of a button. | full | Large pictures in both sizes, reduced motion, each style |
+| Something the small fox does | `fox.cjs` for her turns, `perch`, `store` and `tread` in `swap.cjs` for the buttons, `line` for the tour and the rows | full | Twelve large pictures of the act, one after the other, in both sizes |
 | A new animation | `clock` in `swap.cjs`, which counts what runs in one picture | full | The page after a minute of scrolling up and down |
 | The tools and `site.py` | `test_site.py` | quick | |
 

@@ -546,7 +546,7 @@ def shoot_size(browser, size, site, out, name):
             data = browser.call("Page.captureScreenshot", format="jpeg", quality=82)["data"]
             (out / ("%s-%s-%s.jpg" % (Path(name).stem, size, label))).write_bytes(base64.b64decode(data))
 
-        # Without a style in its address the page wears one by chance.
+        # Without a style in its address the page begins with the season of the day, or goes on where the last visit ended.
         browser.call("Page.navigate", url=(site / name).resolve().as_uri() + "?style=" + USUAL_STYLE)
         for moment in (0.6, 2.4, 5):
             wait(moment)

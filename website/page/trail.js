@@ -34,11 +34,12 @@ const CFSnow = (() => {
   const bend = (x, x0, x1, r) => r - Math.sqrt(r * r - (r - clamp(Math.min(x - x0, x1 - x), 0, r)) ** 2);
   const cover = (c, { x0, x1, y, high = 1, hang = 1, over = 4, turn = 7, at = y * 3.7, thin, corner = 0 }, sharp) => {
     const much = x => thin ? clamp(wave((x + at) / 27 + 5) * 1.9 - .35, .1) : 1;
-    const from = x0 - over, to = x1 + over + .5, round = x => { const e = clamp(Math.min(x - from, to - x) / turn); return 1 - Math.sqrt(1 - (1 - e) ** 2); };
+    const from = x0 - over, to = x1 + over + (corner ? 0 : .5), step = corner ? .5 : 1.2, round = x => { const e = clamp(Math.min(x - from, to - x) / turn); return 1 - Math.sqrt(1 - (1 - e) ** 2); };
     const up = x => (4 + wave((x + at) / 19) * 2.8 + wave((x + at) / 5) * .6) * high * much(x), down = x => (4 + wave((x + at) / 9 + 70) ** 2 * 6.5 + wave((x + at) / 3.6) * .6) * hang * much(x), least = thin ? .8 : 2.6, ground = x => y + bend(x, x0, x1, corner);
-    const top = x => corner ? ground(x) - up(x) * (1 - round(x)) : y - up(x) + round(x) * 6.5, low = x => corner ? ground(x) + Math.max(down(x) * (1 - round(x)), least) : Math.max(y + down(x) - round(x) * 3.4, y + least);
-    c.beginPath(); c.moveTo(from, ground(from) + least);
-    for (let x = from; x <= to; x += 1.2) c.lineTo(x, top(x)); c.lineTo(to, ground(to) + least); for (let x = to; x >= from; x -= 1.2) c.lineTo(x, low(x));
+    const tip = x => { const e = clamp(Math.min(x - from, to - x) / 3.5); return Math.sqrt(1 - (1 - e) ** 2); }, lip = x => thin ? 0 : 3.2 * clamp(ground(x) - y);
+    const top = x => corner ? ground(x) - up(x) * (1 - round(x)) : y - up(x) + round(x) * 6.5, low = x => corner ? ground(x) + Math.max(down(x) * (1 - round(x)), least, lip(x)) * (thin ? 1 : tip(x)) : Math.max(y + down(x) - round(x) * 3.4, y + least);
+    c.beginPath(); c.moveTo(from, low(from));
+    for (let x = from; x <= to; x += step) c.lineTo(x, top(x)); c.lineTo(to, low(to)); for (let x = to; x >= from; x -= step) c.lineTo(x, low(x));
     c.closePath();
     const g = c.createLinearGradient(0, y - 7, 0, y + 11); g.addColorStop(0, '#fff'); g.addColorStop(.42, '#eef5ff'); g.addColorStop(.72, '#cfe1f9'); g.addColorStop(1, '#a3c3ec');
     c.save(); c.shadowColor = 'rgb(14 48 120/.6)'; c.shadowBlur = 5 * sharp; c.shadowOffsetY = 2 * sharp; c.fillStyle = g; c.fill(); c.restore();
@@ -49,7 +50,8 @@ const CFSnow = (() => {
 
 // Ice instead of snow: what she leaves on it. How it looks is in ice-looks.js, and how she slides in pup.js.
 const CFIce = (() => {
-  const { clamp, ease, rnd, sheet, paw } = CFSnow, NEAR = 6.5; // the edge in front of her, seen from the line she stands on
+  // the edge in front of her, seen from the line she stands on
+  const { clamp, ease, rnd, sheet, paw } = CFSnow, NEAR = 6.5;
 
   // Soft streaks of light on the top. On the line they hang back when she passes, as a reflection does.
   const sheen = (c, x, end, y) => {
@@ -101,8 +103,8 @@ const CFIce = (() => {
     let on = false, seen = false, frame = 0, last = 0; const calm = matchMedia('(prefers-reduced-motion: reduce)');
     const run = time => { step(Math.min(.05, (time - last) / 1000)); last = time; frame = requestAnimationFrame(run); };
     const go = () => { cancelAnimationFrame(frame); frame = 0; if (on && seen && !calm.matches) { last = performance.now(); frame = requestAnimationFrame(run); } };
-    new IntersectionObserver(news => { seen = news.at(-1).isIntersecting; go(); }).observe(el);
-    return is => { if (is !== on) { on = is; go(); } };
+    const watch = new IntersectionObserver(news => { seen = news.at(-1).isIntersecting; go(); }); watch.observe(el);
+    return { on(is) { if (is !== on) { on = is; go(); } }, end() { this.on(false); watch.disconnect(); } };
   };
 
   // What lies on the ice in this season: a little snow (dust.js) or water (water.js)
@@ -120,7 +122,8 @@ const CFTrail = (way, kind = 'snow', went = -99) => {
   const { clamp, ease, wave, sheet, print, grain, glow } = CFSnow, fire = kind === 'fire', ice = kind === 'ice' && CFIce;
   // What lies on the ice moves on when she sleeps, so it asks for pictures of its own then.
   const over = ice ? ice.over() : null, shift = list => list.map(([x, ...more]) => [x + SIDE, ...more]);
-  const UP = 34, DOWN = ice ? 20 : 14, SIDE = 18, LIFE = fire || ice ? 3 : .25; // the canvas reaches so far over the line, under it and past its ends
+  // the canvas reaches so far over the line, under it and past its ends
+  const UP = 34, DOWN = ice ? 20 : 14, SIDE = 18, LIFE = fire || ice ? 3 : .25;
   const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d'), light = document.createElement('canvas');
   canvas.className = 'trail'; canvas.style.height = UP + DOWN + 'px'; canvas.setAttribute('aria-hidden', 'true'); way.prepend(canvas); way.classList.add('tread'); if (went > -99) canvas.style.animation = 'none';
   let w = 0, sharp = 0, key = '', prints = [], loose = [], sparks = [], ground = null, fresh = null, curtain = null, clock = 0, left = 1, seen = went, fox = Math.max(0, went), slides = false, sheen, lamp, marks;
@@ -209,7 +212,7 @@ const CFTrail = (way, kind = 'snow', went = -99) => {
     // reach: how far the steps go. While she plays with the pointer she is somewhere else.
     tick(dt, reach, asleep, x) {
       if (!w) return;
-      if (over?.tick(dt)) left = .1; alone?.(asleep);
+      if (over?.tick(dt)) left = .1; alone?.on(asleep);
       if (ice) { if (Math.abs(x - fox) > .3) { fox = x; left = .1; } if (marks.any) { marks.tick(dt); left = .1; } }
       if (fire) { clock += dt; if (!asleep) left = .1; for (const s of sparks) { s.t += dt; s.x += s.vx * dt + Math.sin(clock * 5 + s.r * 9) * 5 * dt; s.y += s.vy * dt; s.vy *= 1 - .7 * dt; } sparks = sparks.filter(s => s.t < s.long); }
       if (reach !== seen) { seen = reach; left = LIFE + .1; }
@@ -228,6 +231,6 @@ const CFTrail = (way, kind = 'snow', went = -99) => {
     land(x) { burst(x, 9); },
     slide(a, b, hard) { slides = true; marks?.slide(a, b, 0, hard); }, spray(x, v, many) { over ? over.kick(0, x + SIDE, v, many) : marks?.spray(x, 1, v, many); },
     // It lies over the ground of the next season and fades.
-    end() { const gone = () => canvas.remove(); alone?.(false); canvas.animate([{ opacity: 1 }, { opacity: 0 }], 1400).finished.then(gone, gone); },
+    end() { const gone = () => canvas.remove(); alone?.end(); canvas.animate([{ opacity: 1 }, { opacity: 0 }], 1400).finished.then(gone, gone); },
   };
 };

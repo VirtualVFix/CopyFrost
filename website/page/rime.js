@@ -26,7 +26,8 @@ const CFRime = (button, source) => {
     ctx.drawImage(art, 0, 0, 690, 366, 0, 0, part, tall);
     ctx.drawImage(art, 830, 592, 755, 400, w - part, h - tall, part, tall);
     let pixels;
-    try { pixels = ctx.getImageData(0, 0, w, h).data; } catch { w = 0; return false; } // opened from the disk: the button stays clear
+    // opened from the disk: the button stays clear
+    try { pixels = ctx.getImageData(0, 0, w, h).data; } catch { w = 0; return false; }
     ctx.globalCompositeOperation = 'source-over';
     [thick, grows, holds, melts] = [0, 0, 0, 0].map(() => new Float32Array(size));
     now = new Float32Array(size).fill(now && icy ? 1 : 0); picture = ctx.createImageData(w, h);

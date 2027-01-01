@@ -9,8 +9,10 @@
 {
   const { clamp, sheet, print, cover } = CFSnow, list = document.querySelector('.ice'), calm = matchMedia('(prefers-reduced-motion: reduce)');
   const worn = document.documentElement.dataset;
-  const UP = 16, DOWN = 8, LEFT = 8, SIZE = 1, STEP = 8.8 * SIZE; // the canvas reaches so far over the list, under it and past its left edge
-  const KEEP = 20, STAMINA = 12; // so many prints stay (her first walk down leaves that many), and so many seconds she goes after the pointer
+  // the canvas reaches so far over the list, under it and past its left edge
+  const UP = 16, DOWN = 8, LEFT = 8, SIZE = 1, STEP = 8.8 * SIZE;
+  // so many prints stay (her first walk down leaves that many), and so many seconds she goes after the pointer
+  const KEEP = 20, STAMINA = 12;
   const way = Object.assign(document.createElement('i'), { className: 'stairs' }), canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
   way.setAttribute('aria-hidden', 'true'); way.append(canvas); list.append(way);
   // The ice doesn't end in a straight line, so it's drawn whole, behind the words.
@@ -19,7 +21,7 @@
   let ice = null, slid, over, alone, seen = false, rows = [], snow = null, w = 0, h = 0, sharp = 1, key = '', left = 0, row = 0, want = null, plan = [], came = false, count = 0, trod = null, lamp, looked;
   function dress() {
     ice = worn.line === 'ice' ? CFIce : null; slid = ice?.marks(() => [rows[row].x0, rows[row].x1]); over = ice ? ice.over() : null; snow = null; key = ''; bed.hidden = !ice;
-    alone?.(false); alone = over?.flows && ice.alone(canvas, dt => { if (over.tick(dt)) draw(); }); if (!ice) list.classList.remove('bare');
+    alone?.end(); alone = over?.flows && ice.alone(canvas, dt => { if (over.tick(dt)) draw(); }); if (!ice) list.classList.remove('bare');
   }
   // The list as it looks now, over the new one and below the small fox. It fades.
   function fade() {
@@ -78,7 +80,7 @@
     likes: x => over?.likes(x), wants: rested => over?.wants(rested),
     feel(touches, dt, how) { if (!over) return; over.feel(row, touches, dt, how, pup.x); return true; },
     tick(dt, reach, asleep) {
-      if (over?.tick(dt)) left = 1; alone?.(asleep);
+      if (over?.tick(dt)) left = 1; alone?.on(asleep);
       if (slid?.any) { slid.tick(dt); left = 1; }
       for (const r of rows) {
         for (const i in r.steps) { const step = r.steps[i]; if (step.t < (ice ? 3 : .3)) { step.t += dt; left = 1; } if (covered(step, dt)) delete r.steps[i]; }

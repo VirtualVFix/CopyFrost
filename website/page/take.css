@@ -97,7 +97,7 @@ h1:focus,.more h2:focus,main>section:focus,#support:focus{outline:none}
 .moves .on nav{gap:18px}
 .on nav a{font-size:14px}
 .bar.on a{line-height:24px}
-.moves .on :is(a,.season-button):focus-visible{outline-width:2px;outline-offset:-1px}
+.moves .on a:focus-visible{outline-width:2px;outline-offset:-1px}
 .moves .on.big{height:38px}
 .big .brand,.big nav a{font-size:15.5px}
 .moves .tray{position:absolute;inset:0 calc(var(--side) - 8px) 0 auto;display:flex;align-items:center;gap:18px;font:500 13.5px/1 Albert,system-ui,sans-serif;color:#e8f1ff;opacity:0;transition:opacity .3s,font-size .5s}
@@ -106,27 +106,28 @@ h1:focus,.more h2:focus,main>section:focus,#support:focus{outline:none}
 .early .tray{opacity:0}
 .tray time{white-space:nowrap;font-variant-numeric:tabular-nums}
 
-/* The seasons (seasons.js): a window with a turning disc behind it, like the one for the date on a watch. The place is kept from the
-   beginning, so nothing moves when it comes. In the tour it is the last sign of the menu bar. --k: how large the disc is. */
-.season{--wide:72px;--high:44px;--k:1;position:relative;margin-left:auto}
+/* The seasons (seasons.js): a small window with a turning disc behind it, like the one for the date on a watch. The place is kept from the
+   beginning, so nothing moves when it comes. In the tour it is the last sign of the menu bar. The button around it is for a finger. */
+.season{position:relative;margin-left:auto}
 .season:not([hidden]){animation:snowfall .4s ease-out}
 .scripts .season[hidden]{display:block!important;visibility:hidden}
-.season-button{display:block;width:var(--wide);height:var(--high);padding:2px;border:0;border-radius:10px;background:linear-gradient(#e6f1ff,#8fb2e2 34%,#3a5f9c 72%,#9fc2ef);box-shadow:0 1px 2px rgb(0 8 30/.6);cursor:pointer;pointer-events:auto;transition:width .5s,height .5s}
-.season-button:hover{background:linear-gradient(#fff,#b9d4f8 34%,#5f88c8 72%,#d2e6ff)}
-.dial{position:relative;display:block;height:100%;border-radius:8px;overflow:hidden;background:#0a2358;isolation:isolate}
-.dial::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(105deg,rgb(255 255 255/.2) 24%,rgb(255 255 255/0) 24.5%);box-shadow:inset 0 2px 5px rgb(0 8 30/.75),inset 0 0 0 1px rgb(0 10 36/.55)}
+.season-button{display:grid;place-items:center;width:44px;height:44px;margin:-10px -6px;padding:0;border:0;background:none;cursor:grab;pointer-events:auto;touch-action:pan-y;-webkit-user-select:none;user-select:none}
+.held .season-button{cursor:grabbing}
+/* The menu bar is low, so a finger gets more room below the window there. */
+.moves .on .season-button{box-sizing:border-box;margin:-3px -6px -19px;padding-bottom:16px}
+.held .disc{transition:none}
+.dial{position:relative;box-sizing:border-box;width:32px;height:22px;border:1px solid #a9c8f0;border-radius:6px;overflow:hidden;isolation:isolate;transition:border-color .2s}
+.season-button:hover .dial{border-color:#fff}
+.season-button:focus-visible{outline:0}
+.season-button:focus-visible .dial{outline:3px solid #a8d4ff;outline-offset:2px}
+.dial::after{content:"";position:absolute;inset:0;border-radius:5px;box-shadow:inset 0 1px 3px rgb(0 8 30/.8)}
 /* Its middle lies below the window, so that the upper sign stands in it. */
-.disc{position:absolute;left:calc(50% - 80px);top:calc(50% + 50px*var(--k) - 80px);width:160px;height:160px;border-radius:50%;scale:var(--k);transition:rotate .75s cubic-bezier(.3,1.45,.5,1)}
+.disc{position:absolute;left:calc(50% - 46px);top:calc(50% - 15px);width:92px;height:92px;border-radius:50%;transition:rotate 1.1s cubic-bezier(.35,1.3,.5,1)}
 .disc svg{display:block;width:100%;height:100%;overflow:visible}
-.marks{fill:none;stroke:rgb(255 255 255/.5);stroke-width:1}
 .season-name{position:absolute;right:0;top:calc(100% + 8px);padding:7px 11px 8px;border-radius:8px;background:#0b1d40;color:#e8f1ff;font:600 14px/1 Albert,system-ui,sans-serif;white-space:nowrap;box-shadow:0 0 0 1px rgb(180 215 255/.24),0 10px 26px -8px #000a1e;opacity:0;translate:0 -4px;pointer-events:none;transition:opacity .2s,translate .2s}
-.season:is(.named,:hover,:has(:focus-visible)) .season-name{opacity:1;translate:0 0}
-.moves .on .season{--wide:48px;--high:24px;--k:.68}
-.moves .on .season-button{border-radius:7px}
-.moves .on .dial{border-radius:5px}
-/* The window is small there, and a finger isn't. */
-@media (pointer:coarse){.on .season-button{position:relative}.on .season-button::before{content:"";position:absolute;inset:-9px -5px -13px}}
-.moves .season~.tray{right:calc(var(--side) + 54px)}
+.season:is(.named,:has(:focus-visible)) .season-name{opacity:1;translate:0 0}
+@media (hover:hover){.season:hover .season-name{opacity:1;translate:0 0}}
+.moves .season~.tray{right:calc(var(--side) + 38px)}
 
 /* The page without the take: the loop behind the first words, then one real picture beside each scene. */
 .take{position:relative}
@@ -150,7 +151,7 @@ h1{font-size:clamp(38px,min(4vw,9vh),86px);line-height:1.04;max-width:8.2em}
 h1 span,.privacy h2 span,.last span{display:block}
 .lead{font-size:clamp(17.5px,1.3vw,22px);line-height:1.52;color:#dce9fb}
 .hero .lead{margin-top:1.2em;width:min(33vw,560px)}
-.doors{display:flex;flex-wrap:wrap;align-items:center;gap:12px 26px;margin:26px 0 16px;width:min(38vw,640px)}
+.doors{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:12px 26px;margin:26px 0 16px;width:min(38vw,640px)}
 .play{display:grid;justify-items:center;gap:7px}
 /* Under the words, not under the mark before them */
 .play .hint{margin-left:1.6em}
@@ -384,7 +385,7 @@ html:not(.touring) .pointer{visibility:hidden}
   .moves .bar.on{justify-content:flex-start;gap:16px}
   .moves .on nav{gap:14px}
   .brand img{width:28px;height:28px}
-  .take{--low:.55;--words:474px;--loop:clamp(150px,100svh - var(--words),90vw)}
+  .take{--low:.55;--words:486px;--loop:clamp(150px,100svh - var(--words),90vw)}
   .moves .scene .still>img:first-child{left:10px;right:auto;top:46px;width:calc(100% - 20px);height:calc(var(--low)*100svh - 54px)}
   /* The motion has a cut of its own for this format, 4:3, with the window in the middle. --words is what the words need. */
   .stage .loop{inset:46px 0 auto;margin:auto;translate:none;width:min(100%,var(--loop)*1.6);height:var(--loop);aspect-ratio:auto;--fade:max(0px,(100cqw - var(--loop)*1.6)*.7);--cut:linear-gradient(90deg,transparent,#000 var(--fade),#000 calc(100% - var(--fade)),transparent);-webkit-mask-composite:source-over;mask-composite:add}
@@ -395,7 +396,7 @@ html:not(.touring) .pointer{visibility:hidden}
   h1{font-size:clamp(36px,10.6vw,74px)}
   .hero .lead,.doors{width:auto;max-width:34em}
   .hero .lead{margin-top:.7em;line-height:1.45}
-  .doors{margin:18px 0 10px;gap:8px 22px}
+  .doors{margin:30px 0 10px;gap:8px 22px}
   .store{padding:13px 20px 14px;font-size:17px}
   .moves .scenes .scene>.say{align-content:start;justify-items:start;padding:calc((var(--low) + .01)*100svh + 6px) var(--side) 50px}
   .moves .scenes .scene>.say>:not(.cm,.cub,.flip){width:100%}
@@ -421,6 +422,7 @@ html:not(.touring) .pointer{visibility:hidden}
   .moves #customize .pick span{display:none}
 }
 @media (min-width:700px) and (min-height:1000px) and (max-aspect-ratio:1079/1000){
+  .doors{margin-top:18px}
   .take{--low:.63;--words:486px}
   .hero .say,.moves .take .say{font-size:21px}
   .hero .lead{font-size:23px}
@@ -467,6 +469,8 @@ html:not(.touring) .pointer{visibility:hidden}
   .fox{filter:brightness(.5)}
   .mast .bar:not(.on) .brand img{width:27px;height:27px}
 }
+/* Room for the small fox on the first button. On lower and narrower screens there is none, and she stays away. */
+@media (min-aspect-ratio:108/100) and (min-width:800px) and (max-height:500px){.doors{margin-top:27px;width:min(50vw,430px)}}
 @media (max-height:400px) and (min-aspect-ratio:108/100){
   .moves #find .caps+p{display:none}
   .moves .scenes .say p{line-height:1.36}
@@ -488,12 +492,13 @@ html:not(.touring) .pointer{visibility:hidden}
   .doors{margin:8px 0 0;width:min(52vw,430px)}
   .store{padding:6px 14px 7px;font-size:14px;white-space:nowrap}
 }
-@media (max-width:430px){.bar{gap:10px}.bar nav{gap:14px;font-size:14.5px}.scripts .brand{gap:0;font-size:0}.brand{gap:6px;font-size:15px}.brand img{width:28px;height:28px}}
+@media (max-width:540px){.bar{gap:10px}.bar nav{gap:14px;font-size:14.5px}.brand{gap:6px;font-size:15px}.brand img{width:28px;height:28px}}
+@media (max-width:459px){.scripts .brand{gap:0;font-size:0}}
 @media (max-width:389px){.bar nav{gap:11px;font-size:14px}}
 @media (max-width:759px) and (max-aspect-ratio:1079/1000){.take #customize{--low:.51}.moves #customize .pick li{padding:2px 0}}
 @media (max-width:759px) and (max-aspect-ratio:1079/1000) and (max-height:790px){.moves #customize .fine,.moves #find .caps+p{display:none}.moves #customize .pick li{padding:1px 0}.take #screenshot{--low:.57}}
 @media (max-width:759px) and (max-aspect-ratio:1079/1000) and (max-height:700px){
-  .take{--low:.53;--words:430px}
+  .take{--low:.53;--words:444px}
   .take #paste{--low:.47}
   .take #screenshot{--low:.53}
   .take #menu{--low:.62}
@@ -501,7 +506,7 @@ html:not(.touring) .pointer{visibility:hidden}
   .take #customize{--low:.475}
   h1{font-size:34px}
   .hero .lead{font-size:16px;line-height:1.4}
-  .doors{margin:14px 0 6px}
+  .doors{margin:28px 0 6px}
   .store{padding:11px 18px 12px;font-size:16px}
   .hero .fine{font-size:14px;line-height:1.4}
 }
@@ -509,7 +514,7 @@ html:not(.touring) .pointer{visibility:hidden}
 @media (max-width:759px) and (max-aspect-ratio:1079/1000) and (max-height:620px){
   h1{font-size:31px}
   h2::before{display:none}
-  .take{--words:366px}
+  .take{--words:380px}
   .take #customize{--low:.45}
   .hero .lead{font-size:15px}
   .hero .fine{display:none}
@@ -522,7 +527,7 @@ html:not(.touring) .pointer{visibility:hidden}
   .moves #views .pick span{display:none}
 }
 @media (max-width:370px){.bar nav{gap:9px;font-size:13px}.brand{font-size:14px}}
-@media (max-width:350px){.bar{gap:6px}.bar nav{gap:7px;font-size:12.5px}.bar .brand{gap:0;font-size:0}.brand img{width:25px;height:25px}.season{--wide:50px}}
+@media (max-width:350px){.bar{gap:6px}.bar nav{gap:7px;font-size:12.5px}.bar .brand{gap:0;font-size:0}.brand img{width:25px;height:25px}}
 @media (max-width:350px) and (max-height:660px){.take .hero .lead{font-size:14.2px}}
 @media (max-width:600px) and (max-height:340px) and (min-aspect-ratio:108/100){.take .hero .lead{font-size:13.4px}}
 /* Twelve names need room. In a narrow window they are dots, and only the scene that plays has its name. */

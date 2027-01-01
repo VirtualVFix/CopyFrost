@@ -3,28 +3,31 @@
 // Snow on the buttons, for the styles snow and light-snow (events.js). It settles when a button comes into view. The pointer, a finger or the focus shakes it off,
 // and some time after it has snowed again. The chosen tab stays clear, as with the frost (rime.js). When another season comes, it slides off, and
 // when a little snow becomes much, more of it falls on what lies there.
-// On the button Top the small fox walks in it (perch.js), and there it gives way: CFCaps has the snow of that button.
+// On Top and on the first button of the page the small fox walks in it (perch.js), and there it gives way: CFCaps has the snow of those two.
 window.CFCaps ||= new Map();
 {
   const { clamp, ease, wave, sheet, bend, cover } = CFSnow, calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const FALL = 30, HANG = 14; // the canvas reaches so far below a button, and the snow so far below its upper edge
+  // the canvas reaches so far below a button, and the snow so far below its upper edge
+  const FALL = 30, HANG = 16;
   const SETTLE = 1.5, AGAIN = 2400;
   // Under her paws so much of its height is left. After FILL seconds new snow has filled a print.
   const FILL = 26, root = document.documentElement; let FALLS, THIN, FLOOR;
   const season = () => { const { style } = root.dataset; FALLS = /snow/.test(style); THIN = style === 'light-snow'; FLOOR = THIN ? .06 : .3; }; season();
   function cap(button, n) {
-    // soft: the fox walks here. Then there's room for what she throws up, it slides off in finer slices, and top and hang say for each px of its length how much of the snow
+    // soft: the fox walks here. Then there's room for what she throws up, and top and hang say for each px of its length how much of the snow
     // is left, above the edge and hanging over it. high and low: how far it reached there. edge: where the button begins, lower at its round corners.
-    const canvas = Object.assign(document.createElement('canvas'), { className: 'cap' }), c = canvas.getContext('2d'), soft = button.matches('.to-top'), SIDE = soft ? 18 : 7, OVER = soft ? 32 : 13, SLICE = soft ? 1 : 2;
+    const canvas = Object.assign(document.createElement('canvas'), { className: 'cap' }), c = canvas.getContext('2d'), soft = button.matches('.to-top,.hero .store'), SIDE = soft ? 18 : 7, OVER = soft ? 32 : 13, SLICE = button.matches('.to-top') ? 1 : 2;
     let top = [], hang = [], high = [], low = [], edge = [], trodden = false, loose = 0, flew = true;
-    let w = 0, h = 0, sharp = 1, snow = null, thin, under = null, lies = 0, comes = false, slices = [], flakes = [], last = 0, frame = 0, wait = 0, over = false, warm = false, seen = false; // under: the little snow on which more is falling now
+    // under: the little snow on which more is falling now
+    let w = 0, h = 0, sharp = 1, snow = null, thin, under = null, lies = 0, comes = false, slices = [], flakes = [], last = 0, frame = 0, wait = 0, over = false, warm = false, seen = false;
     canvas.setAttribute('aria-hidden', 'true'); button.append(canvas);
     function measure() {
       const wide = button.offsetWidth, tall = button.offsetHeight, fine = Math.min(3, devicePixelRatio || 1); if (!wide) return; const same = wide === w && tall === h && fine === sharp; if (same && thin === THIN) return;
       if (!same) under = null; thin = THIN; w = wide; h = tall; sharp = fine;
       Object.assign(canvas.style, { left: -SIDE - button.clientLeft + 'px', top: -OVER - button.clientTop + 'px', width: w + 2 * SIDE + 'px', height: h + OVER + FALL + 'px' }); canvas.width = (w + 2 * SIDE) * sharp; canvas.height = (h + OVER + FALL) * sharp;
       // A small button carries less.
-      const size = clamp(h / 50, .6, 1), corner = THIN ? parseFloat(getComputedStyle(button).borderTopLeftRadius) : 0; snow = sheet(w + 2 * SIDE, OVER + HANG, sharp, s => cover(s, { x0: SIDE, x1: SIDE + w, y: OVER, high: (soft ? 1.1 : size) * (THIN ? .62 : 1), hang: size * (THIN ? .3 : .8), over: THIN ? -corner * .2 : 1.5, turn: 10, at: soft && THIN ? 185 : n * 37, thin: THIN, corner }, sharp)); // 185: a place where some lies, also on the narrow button of a phone
+      // 185: a place where some lies, also on the narrow button of a phone
+      const size = clamp(h / 50, .6, 1), corner = parseFloat(getComputedStyle(button).borderTopLeftRadius); snow = sheet(w + 2 * SIDE, OVER + HANG, sharp, s => cover(s, { x0: SIDE, x1: SIDE + w, y: OVER, high: (soft ? 1.1 : size) * (THIN ? .62 : 1), hang: size * (THIN ? .3 : .8), over: THIN ? -corner * .2 : .8, turn: 10, at: soft && THIN ? 185 : n * 37, thin: THIN, corner }, sharp));
       if (soft) {
         const { data, width, height } = snow.getContext('2d').getImageData(0, 0, snow.width, snow.height), filled = (x, y) => data[(y * width + Math.floor((x + .5) * sharp)) * 4 + 3] > 200; edge = Array.from({ length: w + 2 * SIDE }, (_, x) => OVER + bend(x + .5, SIDE, SIDE + w, corner));
         const reach = way => Array.from({ length: w + 2 * SIDE }, (_, x) => { const from = Math.round(edge[x] * sharp); let y = [0, 1, 2].map(i => from + way * i).find(y => filled(x, y)); /* A point that is only partly covered isn't the end of it. */ if (y === undefined) return 0; while (y >= 0 && y < height && filled(x, y)) y += way; return Math.abs(y - from) / sharp; }); [high, low] = [reach(-1), reach(1)]; level();
@@ -113,7 +116,8 @@ window.CFCaps ||= new Map();
     for (const name of ['pointerenter', 'pointerdown', 'focus']) button.addEventListener(name, heat(true));
     for (const name of ['pointerleave', 'pointercancel', 'blur']) button.addEventListener(name, heat(false));
     new MutationObserver(() => { if (button.getAttribute('aria-selected') === 'true') shake(); else settle(AGAIN); }).observe(button, { attributeFilter: ['aria-selected'] });
-    const again = () => { if (w && FALLS) measure(); }; new ResizeObserver(again).observe(button); addEventListener('resize', again); // a zoom may keep the size
+    // a zoom may keep the size
+    const again = () => { if (w && FALLS) measure(); }; new ResizeObserver(again).observe(button); addEventListener('resize', again);
     new IntersectionObserver(news => { seen = news.at(-1).isIntersecting; if (seen) settle(300 + 70 * (n % 8)); }, { threshold: .7 }).observe(button);
     // Another season
     return () => {

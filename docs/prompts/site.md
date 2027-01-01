@@ -74,7 +74,7 @@ Reuse, don't build again:
 
 ## Something the small fox does
 
-> The small fox should [do what] when [what happens], [on the line, on the time rows, on the button Top]. Read "What moves" in site-style.md first, and use an act that is there if one fits. A new act is a list in ACTS of pup.js, made of poses that exist or of new ones in POSES. It begins and ends with her on her feet, stays within the room she has there, lasts a few seconds, and can be cut off at any moment. She never covers words, never takes a click and never waits for the visitor. Run website/tools/fox.cjs with five different numbers, then the case of swap.cjs for that place. Take twelve large pictures of the act at 1440 and at 390 px, in each style, and look at her legs, her thickness and her feet on the ground.
+> The small fox should [do what] when [what happens], [on the line, on the time rows, on the button Top, on the first button of the page]. Read "What moves" in site-style.md first, and use an act that is there if one fits. A new act is a list in ACTS of pup.js, made of poses that exist or of new ones in POSES. It begins and ends with her on her feet, stays within the room she has there, lasts a few seconds, and can be cut off at any moment. She never covers words, never takes a click and never waits for the visitor. Run website/tools/fox.cjs with five different numbers, then the case of swap.cjs for that place. Take twelve large pictures of the act at 1440 and at 390 px, in each style, and look at her legs, her thickness and her feet on the ground.
 
 ## The opening
 

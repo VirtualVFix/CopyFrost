@@ -70,7 +70,8 @@ const CFWater = (() => {
 (window.CFOver ||= {}).water = () => {
   const { clamp } = CFSnow, { pool, spray, coat, force, light, FALL } = CFWater, DEEP = 4.3;
   // tips: the ends of the icicles, each with the drop that grows on it. runs: the water on its way down there. next: until the next one starts.
-  let blocks = [], pools = [], tips = [], runs = [], next = 1, licked = 0, at = 0, turn = 1; // at, turn: her row, and where she looks
+  // at, turn: her row, and where she looks
+  let blocks = [], pools = [], tips = [], runs = [], next = 1, licked = 0, at = 0, turn = 1;
   const drops = spray(), fur = coat(drops);
   const under = (row, x) => pools[row]?.find(one => one.holds(x));
   const splash = (row, x, v, force, high) => {

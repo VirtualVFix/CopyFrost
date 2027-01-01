@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// node tools/fox.cjs [SEED]     plays the small fox (pup.js) on the line, on the rows and on a button, with a clock of its own, so an hour of her
+// node tools/fox.cjs [SEED]     plays the small fox (pup.js) on the line, on the rows, on a button and on a wide one, with a clock of its own, so an hour of her
 // takes seconds: each act, each act cut off, and many situations in a random order. She looks to the right (1) or to the left (-1), and between
 // them she's thin only for the moment of a turn. After each act her joints come back. A fault names what she did before it. The same SEED plays
 // the same again. Once more with the acts of each style that brings its own (CFPup.more, one entry for the snow and one for the water),
@@ -10,12 +10,13 @@ const seed = +process.argv[2] || 1, page = file => readFileSync(path.join(proces
 // Runs in the page.
 function play([ground, seed, rounds, coats]) {
   const random = Math.random = () => (seed = seed * 16807 % 2147483647) / 2147483647, pick = list => list[Math.floor(random() * list.length)];
-  const wide = { button: 90, line: 900, rows: 400 }[ground], middle = wide / 2, bad = {}, log = [], nothing = () => {};
+  // wide: the store button of the first screen.
+  const onButton = ground === 'button' || ground === 'wide', wide = { button: 90, wide: 299, line: 900, rows: 400 }[ground], middle = wide / 2, bad = {}, log = [], nothing = () => {};
   const way = document.body.appendChild(Object.assign(document.createElement('div'), { style: `position:absolute;left:100px;top:300px;height:34px;width:${wide}px` }));
   const trail = Object.fromEntries(['tick', 'land', 'spray', 'slide', 'drop', 'walk', 'measure'].map(name => [name, nothing])), ice = { trail, ice: true, temper: 'chase' };
   // Whoever leads her starts things from inside a picture, as perch.js and stairs.js do.
   let word = null; const guide = () => { const now = word; word = null; now?.(); };
-  const pup = CFPup(way, { button: { guide }, line: ice, rows: { ...ice, guide, stamina: 8 } }[ground]), turn = pup.el.querySelector('.turn');
+  const pup = CFPup(way, { button: { guide }, wide: { guide }, line: ice, rows: { ...ice, guide, stamina: 8 } }[ground]), turn = pup.el.querySelector('.turn');
   const fault = (what, now) => { bad[what] ||= `${what}: ${log.slice(-5).join(', ')} (${now})`; };
   let was = null, thin = 0;
   function run(seconds) {
@@ -35,9 +36,9 @@ function play([ground, seed, rounds, coats]) {
   come(); pup.face(-1); run(.4); const still = listens(), own = coats.flatMap(coat => { const acts = Object.keys(CFPup.more?.[coat]?.({}) || {}); if (!acts.length) fault(`CFPup.more has no acts for ${coat}`); return acts; });
   if (coats.length === 1) for (const act of own) if (!pup.acts.includes(act)) fault('she doesn\'t know an act of the style', act);
   // Nothing cuts off caught, the end of the tour: it's always played whole.
-  for (const act of pup.acts) for (const cut of ground === 'button' && act !== 'caught' ? [9, .2, .5, .8, 1.1, 1.4, 2] : [9]) {
+  for (const act of pup.acts) for (const cut of onButton && act !== 'caught' ? [9, .2, .5, .8, 1.1, 1.4, 2] : [9]) {
     come(); pup.face(-1); run(.4); log.push(`${act}${cut < 9 ? ` for ${cut} s` : ''}`); pup.act(act); run(Math.min(cut, 5)); if (cut < 9) { log.push('listen'); pup.act('listen'); run(1.2); }
-    if (ground === 'button' && pup.to !== -1) fault('she looks the other way after an act', pup.to);
+    if (onButton && pup.to !== -1) fault('she looks the other way after an act', pup.to);
     const is = listens(), off = Object.keys(still.joints).filter(id => !(Math.abs(is.joints[id] - still.joints[id]) <= 1.5));
     if (off.length) fault('her joints don\'t come back after an act', off.map(id => `${id} ${is.joints[id]} and not ${still.joints[id]}`).slice(0, 3).join(', '));
     if (is.shape.some((by, i) => !(Math.abs(by - still.shape[i]) <= .05))) fault('she stays squeezed after an act', `${is.shape} and not ${still.shape}`);
@@ -56,7 +57,7 @@ function play([ground, seed, rounds, coats]) {
     act: () => { const act = pick(pup.acts); pup.act(act); return act; }, go: () => { const to = Math.round(random() * wide); pup.go(to, random() < .3); return `go to ${to}`; }, mouse: () => { const x = Math.round(random() * wide); mouse(100 + x, 280 + random() * 30); return `pointer at ${x}`; }, off: () => { mouse(5, 5); return 'pointer away'; },
     hold: () => { pup.hold(true); for (let i = 0; i < 9; i++) tick(16); pup.hold(false); was = null; return 'out of sight for a moment'; }, come: () => { come(); return 'comes anew'; }, leap: () => { pup.leap(random() * wide, 0, 20, null, random() < .5); return 'leap'; }, sleep: () => { pup.sleep(); return 'sleep'; }, rest: () => { run(4); return 'rest'; },
     ...ground !== 'line' ? { word: () => { const act = pick(pup.acts), to = random() * wide; word = () => random() < .5 ? pup.act(act) : pup.go(to); return `is told ${act}`; } } : {},
-    ...ground === 'button' ? { climb: () => { pup.face(-1); pup.climb(middle, 40, random() < .5); return 'climb'; } } : { play: () => { const is = random() < .5; pup.play(is); return is ? 'play' : 'pause'; }, dive: () => { pup.dive(); return 'dive'; }, lead: () => { const at = Math.round(random() * wide); pup.lead(at, at + 90); return `frost at ${at}`; } },
+    ...onButton ? { climb: () => { pup.face(-1); pup.climb(middle, 40, random() < .5); return 'climb'; } } : { play: () => { const is = random() < .5; pup.play(is); return is ? 'play' : 'pause'; }, dive: () => { pup.dive(); return 'dive'; }, lead: () => { const at = Math.round(random() * wide); pup.lead(at, at + 90); return `frost at ${at}`; } },
   }, names = [...Object.keys(deeds), 'act', 'mouse'];
   for (let i = 0; i < rounds; i++) { log.push(deeds[pick(names)]()); run(random() * random() * 3); }
   return Object.values(bad);
@@ -64,7 +65,7 @@ function play([ground, seed, rounds, coats]) {
 (async () => {
   const browser = await chromium.launch({ executablePath: exe, args: gpu });
   const FILES = { snow: 'dust.js', water: 'water.js' };
-  const faults = (await Promise.all([[], ['snow'], ['water'], ['snow', 'water']].flatMap(coats => ['button', 'line', 'rows'].map(ground => [coats, ground])).map(async ([coats, ground]) => {
+  const faults = (await Promise.all([[], ['snow'], ['water'], ['snow', 'water']].flatMap(coats => ['button', 'wide', 'line', 'rows'].map(ground => [coats, ground])).map(async ([coats, ground]) => {
     const tab = await browser.newPage({ viewport: { width: 1200, height: 600 } }), errors = []; tab.on('pageerror', error => errors.push(error.message)); tab.on('console', line => { if (line.type() === 'error') errors.push(line.text()); });
     await tab.evaluate(() => {
       let time = 0, count = 0; const calls = new Map(); performance.now = () => time;
