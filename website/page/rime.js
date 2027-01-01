@@ -9,7 +9,7 @@ const CFRime = (button, source) => {
   const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true }), art = new Image();
   const GROW = 2.6, MELT = 1.25, SOFT = .16, calm = matchMedia('(prefers-reduced-motion: reduce)');
   // after: ms. One button freezes after the other, because the first ferns of each are much work, and the picture of them comes for all at once.
-  const wet = () => document.documentElement.dataset.style === 'wet', after = 60 * ((CFRime.many = (CFRime.many || 0) + 1) % 8);
+  const wet = () => document.documentElement.dataset.style === 'wet', after = calm.matches ? 0 : 60 * ((CFRime.many = (CFRime.many || 0) + 1) % 8);
   // frozen: the button is cold. icy: so there's frost on it, or it's just coming.
   let icy = false, w = 0, h = 0, size = 0, thick, grows, holds, melts, touch = null, warmth = null, now, picture, frozen = false, from = 0, frame = 0;
   const soft = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };

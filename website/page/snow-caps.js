@@ -81,7 +81,9 @@ window.CFCaps ||= new Map();
     const go = () => { frame ||= requestAnimationFrame(tick); };
     // A flake. If nothing else is said, it comes down from the sky and ends on the button.
     const fly = flake => flakes.push({ x: SIDE + Math.random() * w, y: 0, vx: 0, vy: 28, g: 0, end: OVER - 2, r: .5 + Math.random() * .7, t: 1, ...flake });
-    const none = () => { lies = melts = false; share = 1; art = null; own(); };
+    // The water waits until nothing lies there any more (dew.js).
+    const lay = on => { lies = on; canvas.classList.toggle('lies', on); };
+    const none = () => { lay(false); melts = false; share = 1; art = null; own(); };
     // x: where it was touched. The snow there goes first.
     function shake(x = w / 2) {
       clearTimeout(wait); if (!lies) return;
@@ -90,15 +92,21 @@ window.CFCaps ||= new Map();
     }
     // From what lies there now to what the season wants
     function change() {
+      // Its group may be closed by now. Then it comes when the button does.
+      if (!button.offsetWidth) { none(); return draw(); }
       const old = snow, deep = !thin, now = [0, 1].map(side => high.map((_, x) => lies ? reach(x, side) : 0)); melts = !FALLS;
-      if (FALLS) { measure(); level(); } lies = true; was = now[0].length === high.length ? now : [0, 1].map(() => high.map(() => 0)); rises = FALLS && !(THIN && deep && now[0].some(up => up)); art = rises ? snow : old;
+      if (FALLS) { measure(); level(); } lay(true); was = now[0].length === high.length ? now : [0, 1].map(() => high.map(() => 0)); rises = FALLS && !(THIN && deep && now[0].some(up => up)); art = rises ? snow : old;
       // Nobody sees the button, or nobody wants to see it move.
       if (calm.matches || button.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) === false) { if (melts) none(); share = 1; art = null; return draw(); }
-      share = 0; last = performance.now(); go();
+      // At once, because measure() has drawn it as it will be.
+      share = 0; draw(); last = performance.now(); go();
     }
+    // With reduced motion nothing waits for its turn.
+    const start = after => { clearTimeout(wait); wait = setTimeout(change, calm.matches ? 0 : after); };
     function settle(after) {
-      clearTimeout(wait); if (!FALLS || warm || !seen || lies || button.getAttribute('aria-selected') === 'true') return;
-      wait = setTimeout(() => { /* Its group may be closed by now. */ if (button.offsetWidth) change(); }, after);
+      // What lies there may be about to change, and that has to go on.
+      if (lies) return; clearTimeout(wait); if (!FALLS || warm || !seen || button.getAttribute('aria-selected') === 'true') return;
+      start(after);
     }
     // Some of what hangs over the edge lets go, and falls as one lump.
     function lump(mid) {
@@ -140,7 +148,7 @@ window.CFCaps ||= new Map();
     const again = () => { if (w && FALLS) measure(); }; new ResizeObserver(again).observe(button); addEventListener('resize', again);
     new IntersectionObserver(news => { seen = news.at(-1).isIntersecting; if (seen) settle(300 + 70 * (n % 8)); }, { threshold: .7 }).observe(button);
     // Another season. It comes to one button after the other, and where nobody sees it, it comes when the button does.
-    return after => { clearTimeout(wait); if (!seen) { none(); slices = []; flakes = []; draw(); } else if (lies) wait = setTimeout(change, after); else settle(500 + after); own(); };
+    return after => { clearTimeout(wait); if (!seen) { none(); slices = []; flakes = []; draw(); } else if (lies) start(after); else settle(500 + after); own(); };
   }
   root.classList.add('snowed');
   const caps = [...document.querySelectorAll('.store,.go,.to-top,.onward,.pause,.show [role=tab]')].map(cap);

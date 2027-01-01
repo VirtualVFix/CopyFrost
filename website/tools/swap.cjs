@@ -1237,7 +1237,8 @@ async function store(browser, size, bad) {
     await open(page, '?style=wet'); if (!await there(page, say, '')) return; await wait(3000);
     if (!await page.evaluate(spot => typeof CFCaps === 'object' && !!CFCaps.get(document.querySelector(spot)), SPOT)) return say('CFCaps has nothing of the store button');
     const own = await page.evaluate(() => CFPerch.acts), most = async name => { let most = 0; await page.evaluate(name => CFPerch.act(name), name); for (let i = 0; i < 30; i++) { most = Math.max(most, await page.evaluate(flying, SPOT)); await wait(40); } return most; };
-    const calm = await page.evaluate(flying, SPOT), thrown = await most(own.includes('plop') ? 'plop' : 'romp'); if (!(thrown > calm + 3)) say(`no water flies over the button when she plays in it (${thrown} points, ${calm} before)`);
+    // She may be playing in it already, so the calmest of some moments counts.
+    let calm = 99; for (let i = 0; i < 20; i++) { calm = Math.min(calm, await page.evaluate(flying, SPOT)); await wait(60); } const thrown = await most(own.includes('plop') ? 'plop' : 'romp'); if (!(thrown > calm + 3)) say(`no water flies over the button when she plays in it (${thrown} points, ${calm} before)`);
   });
   part('a change of season', async (page, say) => {
     await open(page, '?date=07-01'); if (!await there(page, say, '')) return;
@@ -1267,6 +1268,29 @@ async function store(browser, size, bad) {
     if ((await frames(page)).some(one => one.on)) say('there is a fox on the button');
     if (!await page.evaluate(() => { const button = document.querySelector('.hero .store'), b = button.getBoundingClientRect(); return button.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)); })) say('the store button is missing or covered');
   });
+  // Her ears and the words above the button. over: how far the highest of her drawing reaches into a line of those words, in px.
+  for (const [view, season, most, options] of [['1440x900', 'frost', 8, { viewport: { width: 1440, height: 900 }, hasTouch: false, isMobile: false }], ['390x844t', 'winter', 14, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: engine !== 'firefox' }]]) part(`her ears stay off the words when she leaps, ${view} in ${season}`, async (page, say) => {
+    await open(page, `?season=${season}`); if (!await there(page, say, '')) return; await wait(2500);
+    for (const act of ['vault', 'hops']) {
+      let worst = { over: -99 }, rose = 0;
+      for (let turn = 0; turn < 3; turn++) {
+        await there(page, say, `before ${act}, `);
+        const one = await page.evaluate(([spot, act]) => new Promise(done => {
+          const words = document.querySelector(spot).parentNode.previousElementSibling, range = document.createRange(); range.selectNodeContents(words);
+          let over = -99, first, highest = 1e9; const from = performance.now(), look = () => {
+            const boxes = [...document.querySelectorAll('.perch .pup svg *')].map(el => el.getBoundingClientRect()).filter(box => box.width && box.height);
+            if (boxes.length) { const top = Math.min(...boxes.map(box => box.top)), left = Math.min(...boxes.map(box => box.left)), right = Math.max(...boxes.map(box => box.right)); first ??= top; highest = Math.min(highest, top);
+              for (const line of range.getClientRects()) if (line.right > left && line.left < right) over = Math.max(over, line.bottom - top); }
+            if (performance.now() - from < 2600) requestAnimationFrame(look); else done({ over, rose: first - highest });
+          };
+          CFPerch.act(act); look();
+        }), [SPOT, act]);
+        if (one.over > worst.over) worst = one; rose = Math.max(rose, one.rose);
+      }
+      if (rose < 6) say(`${act}: she doesn't leap, so this says nothing`);
+      if (worst.over > most) say(`${act}: her ears reach ${worst.over.toFixed(1)} px into the words above the button, ${most} at most`);
+    }
+  }, options);
   await parts(browser, size, bad, list);
 }
 // Runs in the page: how the snow lies on the two upper corners of a button. gap: the air between the round corner and the snow above it. bare: how much
@@ -1364,7 +1388,9 @@ async function melt(browser, size, bad) {
   const look = page => page.evaluate(onButton);
   // Looks 20 times a second, from now on, and says what lay there just before. change: how the season is changed.
   const record = async (page, change, ms) => {
-    const before = await look(page); await page.evaluate(() => { window.seen = []; painted.length = 0; changed = 0; window.looking = setInterval(() => seen.push(onButton()), 50); });
+    const before = await look(page); await page.evaluate(() => { window.seen = []; painted.length = 0; changed = 0; window.looking = setInterval(() => seen.push(onButton()), 50);
+      // At the beginning each picture counts, as it is when the frame is done: one wrong one is a flash.
+      const { port1, port2 } = new MessageChannel(), next = () => requestAnimationFrame(() => port2.postMessage(0)); port1.onmessage = () => { seen.push(onButton()); if (!changed || performance.now() - changed < 900) next(); }; next(); });
     await change(); await page.waitForFunction(() => changed, null, { timeout: 9000 }).catch(() => { throw new Error('the season never changes'); }); await wait(ms);
     const { all, at } = await page.evaluate(() => { clearInterval(looking); return { all: seen, at: changed }; });
     // In seconds from the change on
@@ -1389,6 +1415,7 @@ async function melt(browser, size, bad) {
     tell(`${when}deeper`, all); const low = Math.min(...all.map(one => one.high)), face = Math.max(...all.map(one => one.face)), end = all.findLast(one => one.s <= 4)?.high;
     if (!(before.high > .3)) say(`${when}nothing lies there before (${before.high.toFixed(2)} px)`);
     if (low < before.high * .9) say(`${when}there is less snow than before: ${low.toFixed(1)} of ${before.high.toFixed(1)} px, ${all.find(one => one.high === low).s.toFixed(2)} s after the change`);
+    let most = 0; const flash = end && all.find(one => { const less = one.s < 1.2 && one.high < most - (end - before.high) * .4; most = Math.max(most, one.high); return less; }); if (flash) say(`${when}the snow jumps up and back again: ${most.toFixed(1)} px, then ${flash.high.toFixed(1)} px ${flash.s.toFixed(2)} s after the change`);
     if (face > 60) say(`${when}snow falls down over the button, ${face.toFixed(0)} px² of it below the edge`);
     if (target && !(Math.abs(end - target) <= target * .12)) say(`${when}4 s after the change the snow is ${end?.toFixed(1)} px high, and ${target.toFixed(1)} with ?season=winter`);
   };
@@ -1474,6 +1501,68 @@ async function melt(browser, size, bad) {
     await now('thaw', 'winter to thaw', one => one.all < 30 && one.water > .9, 'the snow is not gone and the water not there at once');
     await now('frost', 'thaw to frost', one => !one.water, 'the water is not gone at once');
   }, { reducedMotion: 'reduce' });
+  // A change that meets the unexpected. lain: the snow (px²) and the water (pixels) that can be seen on each button of these that is in view.
+  const lain = spot => [...document.querySelectorAll(spot)].filter(el => { const b = el.getBoundingClientRect(); return b.height && b.bottom > 0 && b.top < innerHeight && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }); }).map(button => {
+    let snow = 0, water = 0; for (const canvas of button.querySelectorAll('canvas.cap')) {
+      const seen = opacity(canvas); if (!canvas.width || seen < .02) continue; const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height), one = canvas.width / parseFloat(canvas.style.width), dew = canvas.classList.contains('dew');
+      let n = 0; for (let i = 3; i < data.length; i += 4) if (data[i] * seen > (dew ? 10 : 40)) n++; if (dew) water += n; else snow += n / one / one;
+    }
+    return { name: button.textContent.trim(), snow: Math.round(snow), water };
+  });
+  const TABS = '.show [role=tab]', snowy = list => list.filter(one => one.snow > 30).map(one => `${one.snow} px² on "${one.name}"`).join(', ');
+  const armed = async page => { await ready(page); await page.addInitScript(`window.lain = ${lain};`); };
+  const seenOn = (page, spot) => page.evaluate(spot => lain(spot), spot);
+  // Does this in the page at the change, and clicks the disc on to the season.
+  const onChange = async (page, to, does, its) => { await page.evaluate(`document.addEventListener('season', () => (${does})(${JSON.stringify(its ?? null)}), { once: true })`); await click(page, to)(); };
+  const noSnowOnTabs = async (page, say) => { const left = snowy(await seenOn(page, TABS)); if (left) say(`4 s after the change there is snow on the tabs: ${left}`); };
+  for (const [to, after] of [['thaw', 60], ['thaw', 250], ['frost', 60]]) part(`melts, a tab chosen ${after} ms after the change, winter to ${to}`, async (page, say) => {
+    await armed(page); await open(page, 'winter', MELTS[2]); const tab = page.locator(TABS).nth(2), box = await tab.boundingBox(), x = box.x + box.width / 2, y = box.y + box.height / 2;
+    await page.mouse.move(x, y + 130); await page.evaluate(() => { window.come = new Promise(done => document.addEventListener('season', done, { once: true })); });
+    await click(page, to)(); await page.evaluate(() => come.then(() => 0)); await wait(after); await page.mouse.click(x, y); await page.mouse.move(x, y + 200); await wait(4000);
+    if (await tab.getAttribute('aria-selected') !== 'true') return say('the tab is not chosen, so this says nothing'); await noSnowOnTabs(page, say);
+  });
+  part('melts, the tabs leave the view at the change and come back at once, winter to thaw', async (page, say) => {
+    await armed(page); await open(page, 'winter', MELTS[2]); if (!(await seenOn(page, TABS)).some(one => one.snow > 30)) return say('no snow lies on a tab before, so this says nothing');
+    await onChange(page, 'thaw', () => { const was = scrollY, away = was + document.querySelector('[data-looked]').getBoundingClientRect().bottom + 20; setTimeout(() => scrollTo({ top: away, behavior: 'instant' }), 20); setTimeout(() => scrollTo({ top: was, behavior: 'instant' }), 110); });
+    await wait(4000); await noSnowOnTabs(page, say);
+  });
+
+  // With reduced motion, also where nothing lies yet.
+  const soon = (page, to, spot) => onChange(page, to, spot => { const from = performance.now(); window.soon = []; const look = () => { const ms = performance.now() - from; soon.push({ ms, list: lain(spot) }); if (ms < 900) setTimeout(look, 20); }; look(); }, spot).then(() => wait(1300)).then(() => page.evaluate(() => soon));
+  const there = (samples, ms, test) => samples.some(one => one.ms <= ms && one.list.length && one.list.every(test));
+  for (const from of ['frost', 'thaw']) for (const [spot, name] of [[MELTS[0], 'the first button'], [MELTS[2], 'the tabs']]) part(`reduced motion, snow is there at once, ${from} to winter, ${name}`, async (page, say) => {
+    await armed(page); await open(page, from, spot); const all = await soon(page, 'winter', spot[0]); if (!await arrived(page, say, 'winter')) return;
+    if (!there(all, 150, one => one.snow > 30)) { const first = all.find(one => one.list.length && one.list.every(one => one.snow > 30)); say(`no snow within 150 ms: ${first ? `it is there after ${first.ms.toFixed(0)} ms` : `after 900 ms ${all.at(-1).list.map(one => `${one.snow} px²`).join(', ')}`}`); }
+  }, { reducedMotion: 'reduce' });
+  for (const [spot, name] of [[MELTS[0], 'the first button'], [MELTS[2], 'the tabs']]) part(`reduced motion, water at once and no snow, winter to thaw, ${name}`, async (page, say) => {
+    await armed(page); await open(page, 'winter', spot); const all = await soon(page, 'thaw', spot[0]); if (!await arrived(page, say, 'thaw')) return;
+    if (there(all, 250, one => one.water > 0 && one.snow <= 30)) return;
+    const at = all.findLast(one => one.ms <= 250) || all[0], later = test => all.find(one => one.list.length && one.list.every(test))?.ms.toFixed(0) ?? 'more than 900';
+    say(`250 ms after the change ${at.list.filter(one => one.snow > 30).length} of ${at.list.length} have snow and ${at.list.filter(one => one.water > 0).length} have water; the snow is gone after ${later(one => one.snow <= 30)} ms, the water is there after ${later(one => one.water > 0)} ms`);
+  }, { reducedMotion: 'reduce' });
+
+  // Pictures that come slowly: 30 a second, or none at all for some seconds.
+  const slowly = () => { const real = requestAnimationFrame.bind(window); let odd = 0, queue = new Map(), id = 0; const beat = () => { if (odd++ % 2) { const all = queue; queue = new Map(); for (const f of all.values()) f(performance.now()); } real(beat); }; real(beat); window.requestAnimationFrame = f => { queue.set(++id, f); return id; }; window.cancelAnimationFrame = i => queue.delete(i); };
+  const held = () => { const real = requestAnimationFrame.bind(window), go = f => real(t => window.paused ? go(f) : f(t)); window.requestAnimationFrame = go; };
+  for (const [name, init] of [['30 pictures a second', slowly], ['no pictures from 0.3 to 4 s after it', held]]) for (const [spot, which] of [[MELTS[0], 'the first button'], [MELTS[2], 'the tabs']]) part(`melts, winter to thaw with ${name}, ${which}`, async (page, say) => {
+    await armed(page); await page.addInitScript(init); await open(page, 'winter', spot);
+    await onChange(page, 'thaw', ([spot, stop]) => { const from = performance.now(); window.soon = []; if (stop) { setTimeout(() => { window.paused = true; }, 300); setTimeout(() => { window.paused = false; }, 4000); } const look = () => { const ms = performance.now() - from; soon.push({ ms, list: lain(spot) }); if (ms < 10000) setTimeout(look, 50); }; look(); }, [spot[0], init === held]);
+    await wait(10400); const all = await page.evaluate(() => soon); if (!await arrived(page, say, 'thaw')) return;
+    const both = all.flatMap(({ ms, list }) => list.filter(one => one.snow > 30 && one.water > 0).map(one => ({ ms, ...one }))); if (both.length) say(`snow and water are on "${both[0].name}" at once, ${(both[0].ms / 1000).toFixed(2)} s after the change (${both[0].snow} px² of snow), in ${both.length} looks`);
+    if (!all.at(-1).list.some(one => one.water > 0)) say('10 s after the change there is no water');
+  });
+
+  part('freezes, turned on and back again within a second, thaw', async (page, say) => {
+    await armed(page); await open(page, 'thaw', MELTS[0]); const [{ water: before }] = await seenOn(page, MELTS[0][0]);
+    await click(page, 'frost')(); await page.waitForFunction(() => document.documentElement.dataset.season === 'frost'); await wait(500); await click(page, 'thaw')(); await wait(6000); if (!await arrived(page, say, 'thaw')) return;
+    const [{ water: after }] = await seenOn(page, MELTS[0][0]); if (!(before > 0 && after > before * .5)) say(`6 s after it is thaw again ${after} pixels of water are on the button, ${before} before`);
+  });
+  part('freezes, a button leaves the view and comes back, thaw to frost', async (page, say) => {
+    await armed(page); await open(page, 'thaw', MELTS[2]); await page.evaluate(() => { painted.length = 0; });
+    await onChange(page, 'frost', () => { const was = scrollY; setTimeout(() => scrollTo({ top: was + 800, behavior: 'instant' }), 300); setTimeout(() => scrollTo({ top: was, behavior: 'instant' }), 600); });
+    await wait(6500); const late = await page.evaluate(() => painted.filter(one => one.dew && one.t > changed + 2000).length); if (!await arrived(page, say, 'frost')) return;
+    if (late) say(`water canvases are painted ${late} times more than 2 s after the change, and it is frozen`);
+  });
   await parts(browser, size, bad, list);
 }
 async function run(browser, size, what) {

@@ -398,7 +398,7 @@ html:not(.touring) .pointer{visibility:hidden}
   h1{font-size:clamp(36px,10.6vw,74px)}
   .hero .lead,.doors{width:auto;max-width:34em}
   .hero .lead{margin-top:.7em;line-height:1.45}
-  .doors{margin:30px 0 10px;gap:8px 22px}
+  .doors{margin:34px 0 10px;gap:8px 22px}
   .store{padding:13px 20px 14px;font-size:17px}
   .moves .scenes .scene>.say{align-content:start;justify-items:start;padding:calc((var(--low) + .01)*100svh + 6px) var(--side) 50px}
   .moves .scenes .scene>.say>:not(.cm,.cub,.flip){width:100%}
@@ -508,7 +508,7 @@ html:not(.touring) .pointer{visibility:hidden}
   .take #customize{--low:.475}
   h1{font-size:34px}
   .hero .lead{font-size:16px;line-height:1.4}
-  .doors{margin:28px 0 6px}
+  .doors{margin:32px 0 6px}
   .store{padding:11px 18px 12px;font-size:16px}
   .hero .fine{font-size:14px;line-height:1.4}
 }

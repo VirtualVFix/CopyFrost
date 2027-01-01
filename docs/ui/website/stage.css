@@ -25,8 +25,9 @@ body{margin:0;color:#b4c9e6;font:16px/1.4 system-ui,sans-serif}
 /* The fox, large */
 .big{position:relative;height:330px;overflow:hidden;background:radial-gradient(90% 130% at 82% 0,#0d2a5c,transparent 60%),linear-gradient(#020817,#051230)}
 .big .row{position:absolute;left:0;top:0;zoom:3.4}
-.big .row.hero{inset:0;display:grid;justify-content:center;align-content:start}
-.big .hero p{margin:0 0 46px}
+.big:has(.hero){height:auto;padding-bottom:30px}
+.big .row.hero{position:relative;display:grid;justify-content:center}
+.big .hero p{margin:0 0 54px}
 .big .store{white-space:nowrap}
 .big .way{position:relative;height:42px;margin:0 16px}
 .big ol{height:100%;margin:0;padding:0;list-style:none}

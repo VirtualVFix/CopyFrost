@@ -12,8 +12,8 @@ const CFPerch = (() => {
   // ROOM: so much she needs between the button and the words above it. END: so far from its ends she stops, so nothing of her hangs over. WIDE: from there on she has room to go.
   const ROOM = 25, END = 28, WIDE = 160, snow = () => window.CFCaps?.get(button), long = () => button === store, roams = () => button.offsetWidth > WIDE;
   const between = (least, most) => least + Math.random() * (most - least), shuffle = list => list.map(it => [Math.random(), it]).sort(([a], [b]) => a - b).map(([, it]) => it);
-  // Places to go to one after the other, each so far from the one before. She turns around where the button ends. high: she leaps there.
-  const places = (many, least, most, high, turns) => { const last = button.offsetWidth - END, list = []; let at = pup.x, to = at > middle() ? -1 : 1; for (; many-- > 0; list.push([at, high])) { const far = between(least, most); if (turns && Math.random() < .4 || at + to * far < END || at + to * far > last) to = -to; at = Math.min(last, Math.max(END, at + to * far)); } return list; };
+  // Places to go to one after the other, each so far from the one before. She turns around where the button ends. lift: she leaps there, so high, but not into the words above. Their letters end some px higher than their line.
+  const places = (many, least, most, lift, turns) => { const last = button.offsetWidth - END, list = []; let at = pup.x, to = at > middle() ? -1 : 1; for (; many-- > 0; list.push([at, lift && Math.max(8, Math.min(lift, free() + 2 - high))])) { const far = between(least, most); if (turns && Math.random() < .4 || at + to * far < END || at + to * far > last) to = -to; at = Math.min(last, Math.max(END, at + to * far)); } return list; };
   // Up to 70 px she walks, further than that she runs (pup.js).
   const WAYS = { stroll: () => places(between(2, 5), 26, 66, 0, true).flatMap(it => Math.random() < .3 ? [it, 'sniff'] : [it]), romp: () => places(between(2, 5), 90, 200), hops: () => places(between(2, 5), 24, 42, 11), vault: () => places(1, 76, 116, 22) };
   const way = Object.assign(document.createElement('i'), { className: 'perch' }); way.setAttribute('aria-hidden', 'true'); top.after(way);
@@ -53,11 +53,11 @@ const CFPerch = (() => {
     way.classList.add('free'); if (long()) { document.body.append(way); Object.assign(way.style, { left: left + 'px', top: from + 'px' }); }
     pup.leap(long() ? pup.x + 40 : -30, long() ? innerHeight - from + 60 : 96, 50, gone, true);
   }
-  // Where the words stand close above the long button, there's no room for her.
-  const roomy = () => store.getBoundingClientRect().top - store.parentNode.previousElementSibling.getBoundingClientRect().bottom > ROOM;
+  // free: px above her head. Where the words stand close above the long button, there's no room for her.
+  const free = () => store.getBoundingClientRect().top - store.parentNode.previousElementSibling.getBoundingClientRect().bottom - ROOM;
   // After a jump past the tour its first scene still is the one that shows, somewhere above.
   function check() {
-    const to = store && shows && hero.matches('.here') && !root.matches('.moves:not(.touring)') && roomy() ? store : top.matches('.on:not(.away)') && !root.matches('.touring,.lined') && !busy ? top : null;
+    const to = store && shows && hero.matches('.here') && !root.matches('.moves:not(.touring)') && free() > 0 ? store : top.matches('.on:not(.away)') && !root.matches('.touring,.lined') && !busy ? top : null;
     if (!going && (here ? to !== button : to)) here ? leave() : come(to);
   }
   // She never catches the pointer, because something to click may lie behind her. A click that hits nothing else is for her.

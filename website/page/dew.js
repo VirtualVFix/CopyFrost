@@ -11,10 +11,8 @@ if (typeof CFWater === 'undefined') document.currentScript.onerror?.(); else {
   const { clamp, ease, rnd, sheet } = CFSnow, { pool, spray, coat, force, FALL } = CFWater, calm = matchMedia('(prefers-reduced-motion: reduce)'), root = document.documentElement, mild = () => root.dataset.style === 'wet';
   // the canvas reaches so far beside a button. A bead of this size runs.
   const SIDE = 16, AGAIN = 2000, HEAVY = 2.5;
-  // seconds until a button is misted, until it's clear, and until a path in the mist has closed. ms until the snow has melted (snow-caps.js), and until the frozen water has faded
-  const COMES = 3.4, GOES = .8, CLOSES = 7, MELTS = 1900, FADES = 1500;
-  // When the snow has melted. On the first thaw of a visit this file comes just before the change, and the buttons are seen just after it.
-  let melted = 0;
+  // seconds until a button is misted, until it's clear, and until a path in the mist has closed. ms until the frozen water has faded
+  const COMES = 3.4, GOES = .8, CLOSES = 7, FADES = 1500;
   // The mist: a pale breath in soft clouds, and in it more fine drops than can be counted. Behind the words it's thinner.
   const breath = (c, w, h, r, n, words) => {
     c.beginPath(); c.roundRect(0, 0, w, h, r); c.clip();
@@ -86,14 +84,15 @@ if (typeof CFWater === 'undefined') document.currentScript.onerror?.(); else {
     const fill = () => { while (beads.length < w * h / 170) beads.push(bead()); };
     // One bead gets too heavy, and then it takes a while until the next one does. Some of the fine ones dry away, so there's room for new ones that grow.
     function rain() {
-      clearTimeout(wait); if (!wet || warm || !seen || calm.matches) return; wait = setTimeout(() => {
+      clearTimeout(wait); if (!wet || iced || warm || !seen || calm.matches) return; wait = setTimeout(() => {
         if (!button.offsetWidth) return; if (button.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) === false) return rain(); measure(); const big = beads.filter(one => !one.v && one.r > .9), one = big[Math.floor(Math.random() * big.length)]; if (one) { one.r = Math.max(one.r, HEAVY * .8); one.v = 6; }
         for (const one of beads) if (!one.v && one.full < .9 && Math.random() < .25) one.full = 0; fill(); if (Math.random() < .4) pools[0].hit(pools[0].x + (Math.random() - .5) * pools[0].wide, .16); go(); rain();
       }, 1500 + Math.random() * 4200);
     }
     function settle(after) {
       clearTimeout(wait); if (!mild() || warm || !seen || button.getAttribute('aria-selected') === 'true') return;
-      wait = setTimeout(() => { if (!button.offsetWidth) return; measure(); if (gone) fog = gone = 0; wet = true; dry = false; own(); fill(); if (calm.matches) { fog = full = 1; for (const one of beads) one.r = one.full; return draw(); } go(); rain(); }, Math.max(0, melted - performance.now()) + after);
+      // It waits until the last snow has melted (snow-caps.js), and until the old water is gone.
+      wait = setTimeout(() => { if (!button.offsetWidth) return; if (iced || button.querySelector('.lies')) return settle(99); measure(); if (gone) fog = gone = 0; wet = true; dry = false; own(); fill(); if (calm.matches) { fog = full = 1; for (const one of beads) one.r = one.full; return draw(); } go(); rain(); }, calm.matches ? 0 : after);
     }
     // She stands at touches (pup.js) and moves with speed. She stands in the water, not on it, so she's never lifted.
     function press(touches, dt, speed, hangs, how) {
@@ -127,5 +126,5 @@ if (typeof CFWater === 'undefined') document.currentScript.onerror?.(); else {
   }
   root.classList.add('snowed', 'damp');
   const dews = [...document.querySelectorAll('.store,.go,.to-top,.onward,.pause,.show [role=tab]')].map(dew);
-  document.addEventListener('season', () => { melted = mild() && !calm.matches ? performance.now() + MELTS : 0; dews.forEach((turn, n) => turn(60 * (n % 8))); });
+  document.addEventListener('season', () => { dews.forEach((turn, n) => turn(60 * (n % 8))); });
 }
