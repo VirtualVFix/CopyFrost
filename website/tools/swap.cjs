@@ -551,16 +551,19 @@ async function run(browser, size, what) {
         const read = (c, x, y, w, h) => { const { data } = c.getImageData(x * SHARP, y * SHARP, w * SHARP, h * SHARP), lights = []; for (let i = 0; i < data.length; i += 4) lights.push(.2126 * part(data[i]) + .7152 * part(data[i + 1]) + .0722 * part(data[i + 2])); return lights.sort((a, b) => a - b); };
         // How blue it is: 0 is gray. Young ice is thin, and the night makes it gray. Pale ice doesn't get lighter or darker with its age, only bluer.
         const tint = (c, x, y, w, h) => { const { data } = c.getImageData(x * SHARP, y * SHARP, w * SHARP, h * SHARP), sum = [0, 0]; for (let i = 0; i < data.length; i += 4) { sum[0] += data[i]; sum[1] += data[i + 2]; } return 1 - sum[0] / sum[1]; };
+        // Draws a block and says how much of it is cracked: the length of all cracks times how clear they are, for 100 px. Its blue tells a crack from the rest.
+        const draw = (c, block) => {
+          let cracked = 0, last = null, long = 0; const { stroke, moveTo, lineTo, beginPath } = c;
+          Object.assign(c, { beginPath() { long = 0; beginPath.call(c); }, moveTo(x, y) { last = [x, y]; moveTo.call(c, x, y); }, lineTo(x, y) { long += Math.hypot(x - last[0], y - last[1]); last = [x, y]; lineTo.call(c, x, y); }, stroke() { if (c.strokeStyle === '#1852a4') cracked += long * c.globalAlpha; stroke.call(c); } });
+          Object.assign(block, CFLooks.draw(c, block)); return cracked / (block.x1 - block.x0) * 100;
+        };
         const at = (lights, much) => lights[Math.floor((lights.length - 1) * much)], lamp = CFIce.lamps(1, SHARP), Y = 30;
         const faces = {}, blue = {}, bright = {}, broken = {}, [r, g, b] = getComputedStyle(document.querySelector('.ice>div')).color.match(/[\d.]+/g).map(part), ink = .2126 * r + .7152 * g + .0722 * b;
         for (const [name, wide, down, age] of [['the line', 900, 13.4], ['the line on a phone', 330, 9.4], ...[0, .25, .5, .75, 1].flatMap(age => [180, 600].map(wide => [`a row of ${wide} px and the age ${age}`, wide, 32, age]))]) {
           let c = CFSnow.sheet(wide + 20, 90, SHARP, c => { c.fillStyle = '#03123a'; c.fillRect(0, 0, wide + 20, 90); }).getContext('2d'); const words = age === undefined ? [] : [[23, 80], [wide - 76, wide - 6]];
           // What lies on the ice in this style: a little snow or water, as trail.js and stairs.js lay it (dust.js, water.js).
           const over = window.CFOver?.(), block = { x0: 10, x1: wide + 10, y: Y, down, age, words, ...over?.ice(age ?? .5) };
-          // How much is cracked: the length of all cracks times how clear they are, for 100 px of the row. Its blue tells a crack from the rest.
-          let cracked = 0, last = null, long = 0; const { stroke, moveTo, lineTo, beginPath } = c;
-          Object.assign(c, { beginPath() { long = 0; beginPath.call(c); }, moveTo(x, y) { last = [x, y]; moveTo.call(c, x, y); }, lineTo(x, y) { long += Math.hypot(x - last[0], y - last[1]); last = [x, y]; lineTo.call(c, x, y); }, stroke() { if (c.strokeStyle === '#1852a4') cracked += long * c.globalAlpha; stroke.call(c); } });
-          Object.assign(block, CFLooks.draw(c, block)); if (age !== undefined) broken[age] = (broken[age] || 0) + cracked / wide * 100;
+          const cracked = draw(c, block); if (age !== undefined) broken[age] = (broken[age] || 0) + cracked;
           over?.lay([block], wide + 20, 90, SHARP, 0, 0);
           const places = []; for (let x = 40; x < wide - 20; x += 26) places.push(x);
           // The words are read with all of it on them, the steps in the place where she has trodden it away.
@@ -581,6 +584,10 @@ async function run(browser, size, what) {
         // Ice that melts breaks, and ice of a hundred years is whole.
         const ages = Object.keys(broken).sort((a, b) => a - b);
         ages.slice(1).forEach((age, i) => all.push({ name: `the rows of the age ${ages[i]} and ${age}`, what: 'the cracks of the younger one against the older one', least: 1.25, is: broken[ages[i]] / Math.max(broken[age], 1), more: `${broken[ages[i]].toFixed(0)} and ${broken[age].toFixed(0)}` }));
+        // And on the page: the words cover most of the shortest row, and cracks are faint under words, but it still has to look the most broken.
+        const list = document.querySelector('.ice'), screen = document.documentElement.clientWidth - list.getBoundingClientRect().left, real = [...list.querySelectorAll(':scope>div')];
+        const torn = real.map((box, i) => { const x0 = box.offsetLeft, x1 = Math.min(x0 + box.offsetWidth, screen + 20); return draw(document.createElement('canvas').getContext('2d'), { x0, x1, y: box.offsetTop + box.clientTop, down: box.offsetHeight - box.clientTop - (i ? 0 : 16), age: i / (real.length - 1), words: [...box.children].map(word => [word.offsetLeft, word.offsetLeft + word.offsetWidth]) }); });
+        all.push({ name: `"${real[0].children[0].textContent}" on the page`, what: 'its cracks against those of the next rows', least: 1.5, is: torn[0] / Math.max(...torn.slice(1)), more: torn.map(one => one.toFixed(0)).join(', ') });
         // The frost belongs to the buttons. It covers 11 to 22 % of a row with bright places. The cracks and the layers of an old block are faint.
         for (const [age, light] of Object.entries(bright)) if (age >= .5) all.push({ name: `a row of the age ${age}`, what: 'the bright places in it', most: 5, is: light });
         return all;
@@ -882,7 +889,7 @@ async function run(browser, size, what) {
       const water = style === 'wet', away = () => page.mouse.move(width / 2, 4), next = engine === 'webkit' ? 'Alt+Tab' : 'Tab', box = spot => page.locator(spot).first().boundingBox();
       // part: the third of the button that gets clear first. The one furthest from it is clear last.
       const goes = async (spot, part, how, act) => {
-        const which = water ? '.cap' : 'canvas:not(.cap)', run = code => page.evaluate(([code, spot, which]) => eval(`(${code})`)(spot, which), [String(code), spot, which]); await wait(1200); await run(settled); const left = run(thirds); await act(await box(spot)); const now = await left, [glow, spills] = await page.evaluate(spot => { const button = document.querySelector(spot), at = parseFloat(button.style.getPropertyValue('--warmth')), look = getComputedStyle(button, '::after'); return [Math.round(at / button.offsetWidth * 2), look.translate !== 'none' || look.scale !== 'none' || parseFloat(look.width) > button.offsetWidth]; }, spot), far = part === 1 ? Math.min(now[0], now[2]) : now[2 - part];
+        const which = water ? '.cap' : 'canvas:not(.cap)', run = code => page.evaluate(([code, spot, which]) => eval(`(${code})`)(spot, which), [String(code), spot, which]); await wait(1200); await run(settled); const left = run(thirds); await act(await box(spot)); const now = await left, [glow, spills] = await page.evaluate(spot => { const button = document.querySelector(spot), look = getComputedStyle(button, '::after'), at = parseFloat(look.backgroundImage.match(/ at ([\d.]+px)/)?.[1]); return [Math.round(at / button.offsetWidth * 2), look.translate !== 'none' || look.scale !== 'none' || parseFloat(look.width) > button.offsetWidth]; }, spot), far = part === 1 ? Math.min(now[0], now[2]) : now[2 - part];
         if (process.env.SAY) console.log(name, style, spot, how, now.map(much => much.toFixed(2)).join(' ')); if (!(now[part] < .5 && far > now[part] + .25)) bad(`${style}, ${spot}, ${how}: of the ${water ? 'mist' : 'frost'} in its left, middle and right part there are left ${now.map(much => Math.round(much * 100) + ' %').join(', ')}`);
         if (glow !== part) bad(`${style}, ${spot}, ${how}: the glow comes from ${['the left', 'the middle', 'the right'][glow] || 'nowhere'}`); if (spills) bad(`${style}, ${spot}, ${how}: the glow reaches past the button`);
       };
