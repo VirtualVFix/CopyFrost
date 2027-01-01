@@ -870,7 +870,8 @@ async function run(browser, size, what) {
         const ink = () => eval(`(${lies})`)(spot).ink, end = performance.now() + 12000; let from = 0;
         const look = () => { const now = performance.now(); const on = ink(); if (!on) from ||= now; else if (from && on > .01) return done(now - from); if (from && now - from > 5000 || now > end) return done(from ? now - from : -1); requestAnimationFrame(look); }; look();
       }), [String(lies), spot]);
-      const rested = ms => { if (!(ms >= 1500 && ms <= 3000)) say(ms < 0 ? `${spot} never gets dry` : `${spot} is wet again ${(ms / 1000).toFixed(1)} s after it got dry`); };
+      const rested = (ms, which = spot) => { if (!(ms >= 1500 && ms <= 3000)) say(ms < 0 ? `${which} never gets dry` : `${which} is wet again ${(ms / 1000).toFixed(1)} s after it got dry`); };
+      const visit = async (spot, grows) => { const rests = dries(spot); await page.hover(spot); await wait(300); await away(); if (grows) await page.evaluate(spot => { const button = document.querySelector(spot); button.style.width = button.offsetWidth + 12 + 'px'; }, spot); rested(await rests, spot + (grows || '')); if (grows) await page.evaluate(spot => { document.querySelector(spot).style.width = ''; }, spot); };
       // Adds up how much water is on the button in each picture, until there's none. step: the largest part of it that is gone from one to the next.
       const runsOff = spot => page.evaluate(spot => new Promise(done => {
         const canvas = document.querySelector(spot + ' .cap'), much = () => { const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height); let sum = 0; for (let i = 3; i < data.length; i += 4) sum += data[i]; return sum; };
@@ -905,13 +906,13 @@ async function run(browser, size, what) {
       if (phone) { const rests = water && dries(spot); await page.tap(spot); await wanted(false, 'under a finger', spot, [...both].reverse()); await dry('under a finger'); if (water) rested(await rests); await wanted(true, 'after the finger'); await lift(); }
       else {
         await page.hover(spot); await wanted(false, 'under the pointer'); await dry('under the pointer'); if (again) await stays('under the resting pointer'); const rests = water && dries(spot); await away(); if (water) rested(await rests); await wanted(true, 'after the pointer');
-        // Short visits, while clear paths are still in the mist
         // The mist goes where the warmth comes from: first beside the pointer, then further away.
         if (water) { await wait(3500); const box = await page.locator(spot).first().boundingBox(), halves = page.evaluate(spot => new Promise(done => {
             const canvas = document.querySelector(spot + ' .cap'), end = performance.now() + 4000, half = from => { const wide = Math.floor(canvas.width / 2), { data } = canvas.getContext('2d').getImageData(from * wide, 0, wide, canvas.height); let n = 0; for (let i = 3; i < data.length; i += 4) n += data[i] > 10; return n; }, cold = [half(0), half(1)];
             const look = () => { const now = [half(0) / cold[0], half(1) / cold[1]]; if (Math.min(...now) < .5 || performance.now() > end) done(now); else requestAnimationFrame(look); }; look();
           }), spot); await page.mouse.move(box.x + 14, box.y + box.height / 2); const [near, far] = await halves; await away(); if (!(near < .5 && far > near + .3)) say(`the pointer at the left end of ${spot}: ${(near * 100).toFixed(0)} % of the mist is left there, and ${(far * 100).toFixed(0)} % at the other end`); }
-        if (water) for (let i = 0; i < 3; i++) { await wait(3500); const rests = dries(spot); await page.hover(spot); await wait(300); await away(); rested(await rests); }
+        // Short visits, while clear paths are still in the mist. After the last one the button gets another size.
+        if (water) { for (let i = 0; i < 4; i++) { await wait(3500); await visit(spot, i === 3 && ' (new size)'); } await wait(3500); }
         // With the keyboard: the focus keeps the button clear, also when the pointer comes by, and the pointer does so when the focus goes.
         if (again) {
           for (let i = 0; i < 20 && !await page.evaluate(spot => document.activeElement.matches(spot), spot); i++) await page.keyboard.press(next);
@@ -920,8 +921,14 @@ async function run(browser, size, what) {
         }
       }
       const tab = '.show [role=tab]', chosen = tab + '[aria-selected=true]'; await page.evaluate(spot => document.querySelector(spot).scrollIntoView({ block: 'center', behavior: 'instant' }), chosen); await wait(5000); await free('at the choices'); if (water) await misted('at the choices'); if (style === 'light-snow') await corners('at the choices');
+      // Her wet coat drips on Top. That doesn't keep the button dry.
+      if (water && !phone) for (let i = 0; i < 2; i++) { await page.evaluate(() => CFCaps.get(document.querySelector('.to-top'))([[30, 0, 'all']], 5, 0, 0, { fresh: [], slides: [] })); await visit('.to-top'); await wait(3500); }
       const [first, second] = await page.evaluate(tab => { const all = [...document.querySelectorAll(tab)].filter(el => el.offsetWidth), at = all.findIndex(el => el.getAttribute('aria-selected') === 'true'); all[at].id ||= 'was-chosen'; all[at + 1].id ||= 'is-next'; return ['#' + all[at].id, '#' + all[at + 1].id]; }, tab);
       await wanted(false, 'chosen', first); await dry('chosen', first); await wanted(true, 'not chosen', second);
+      // Out of view while it dries, and then half in view again: it doesn't stay half dry.
+      if (water && !phone) {
+        const by = far => page.evaluate(far => scrollBy({ top: far, behavior: 'instant' }), far), { y, height: tall } = await page.locator(second).boundingBox(); await page.hover(second); await wait(300); await away(); await by(y + tall + 60); await wait(300); await by(-60 - tall / 2); await dry('half in view', second); await by(-y - tall / 2); await wanted(true, 'in view again', second);
+      }
       // Chosen with a real click or tap. Its water runs off, and isn't cut off in one picture.
       if (water) {
         await wait(700); const runs = runsOff(second); await press(second); const off = await runs; if (process.env.SAY) console.log(name, style, `the water of the chosen one: ${(off.ms / 1000).toFixed(1)} s, at most ${(off.step * 100).toFixed(0)} % at once`);
