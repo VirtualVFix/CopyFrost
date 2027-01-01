@@ -19,7 +19,7 @@ window.CFEvents = (() => {
     wet: { line: 'ice', over: 'water' },
   };
   const USUAL = 'ice';
-  // ice is clear ice with fine cracks (ice-looks.js). fire has steps of light. plain is the line of frost from before the fox came,
+  // ice is pale blue ice with fine cracks (ice-looks.js). fire has steps of light. plain is the line of frost from before the fox came,
   // and fox the same with her. ?line= in the address shows any of them.
   const LINES = ['ice', 'snow', 'fire', 'fox', 'plain'];
 

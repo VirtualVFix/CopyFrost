@@ -15,6 +15,7 @@
 //        a line in the address takes what lies on the ice away),
 //        caps (snow, water and frost leave a button under the pointer, the focus or a finger, come back after it, and never lie on a word or on the chosen one; water
 //        that has run off stays away for a moment, and the chosen one's runs off; wet buttons mist over and never freeze; light snow follows the round corners),
+//        heat (the frost and the mist go first where the pointer or the finger is, and from the middle for the keyboard),
 //        ice (on each kind of ice, from the melted to the oldest, her steps are easy to see, the words are easy to read, and a young row looks unlike an old one; with
 //        light snow or water on it, too; the words on the buttons are easy to read in each style; and the fox has one size on the line and on the rows),
 //        clock (no script draws the same thing twice in one picture, or the page gets slower the longer it's open),
@@ -25,7 +26,7 @@
 //        perch (the fox is on Top only where she is neither on the line nor on the rows, she never lies in the way of the button, and all that she does fits on it). OUT gets a picture before and after, but not from Firefox.
 // In top, middle, play and press every frame of the change is looked at: no words of another scene, no opening behind a later scene, no empty stage.
 const playwright = require('playwright-core'), { exe, gpu } = require('./browser.cjs'), { mkdirSync } = require('node:fs'), http = require('node:http');
-const ALL = 'top,middle,below,play,later,early,moved,soon,steps,up,press,swipe,turn,reload,broken,frost,motion,film,line,stuck,away,calm,simple,style,caps,ice,clock,corner,tread,over,perch';
+const ALL = 'top,middle,below,play,later,early,moved,soon,steps,up,press,swipe,turn,reload,broken,frost,motion,film,line,stuck,away,calm,simple,style,caps,heat,ice,clock,corner,tread,over,perch';
 const [engine = 'chromium', sizes = '1440x900,390x664t,844x390t', cases = ALL, out = ''] = process.argv.slice(2);
 const FILM = /video\/opening\/[a-z-]+\.mp4/, address = process.env.ADDRESS || 'http://127.0.0.1:8791/page/', wait = ms => new Promise(done => setTimeout(done, ms)), faults = [], left_out = [];
 if (out) mkdirSync(out, { recursive: true });
@@ -76,6 +77,18 @@ const rime = spot => {
   if (!window.twin) { twin = Object.assign(document.createElement('button'), { style: `position:fixed;left:-999px;top:0;padding:0;border:0;width:${button.offsetWidth}px;height:${button.offsetHeight}px` }); document.body.append(twin); CFRime(twin, '../shared/art/ice-bloom-dark.webp').set(true); }
   return [much(button), much(twin)];
 };
+// Runs in the page: the frost or the mist on a button goes. How much is left in its left, middle and right third when the first of them has lost
+// half of it. Frost that only gets thinner counts, too.
+const thirds = (spot, which) => new Promise(done => {
+  const canvas = document.querySelector(spot).querySelector(which), ctx = canvas.getContext('2d'), end = performance.now() + 4000;
+  const much = () => [0, 1, 2].map(part => { const wide = Math.floor(canvas.width / 3), { data } = ctx.getImageData(part * wide, 0, wide, canvas.height); let sum = 0; for (let i = 3; i < data.length; i += 4) sum += data[i]; return sum; }), cold = much();
+  const look = () => { const now = much().map((n, i) => n / cold[i]); if (Math.min(...now) < .5 || performance.now() > end) done(now); else requestAnimationFrame(look); }; look();
+});
+// Runs in the page: waits until as much lies on a button as will, so nothing changes any more for a moment.
+const settled = (spot, which) => new Promise(done => {
+  const canvas = document.querySelector(spot).querySelector(which), end = performance.now() + 14000; let was = 0, same = 0;
+  const look = () => { const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height); let sum = 0; for (let i = 3; i < data.length; i += 4) sum += data[i]; same = sum && Math.abs(sum - was) < sum * .01 ? same + 1 : 0; was = sum; if (same > 3 || performance.now() > end) done(); else setTimeout(look, 200); }; look();
+});
 // Runs in the page: something is drawn on the snow of a button that is in view.
 const snowed = () => [...document.querySelectorAll('canvas.cap')].some(canvas => {
   const box = canvas.parentElement.getBoundingClientRect(); if (!canvas.width || !box.width || box.top < 0 || box.bottom > innerHeight) return false;
@@ -132,8 +145,8 @@ const looks = () => [...document.querySelectorAll('html,.bar :is(a,span),.hero :
     const name = el === document.documentElement ? 'the page itself' : `${el.tagName.toLowerCase()} "${el.textContent.trim().slice(0, 24)}"`;
     return [place.join('.'), name, `${display} ${fontSize} ${color} ${marginLeft} ${marginRight}`];
   });
-// The rows of "How long a copy stays on ice": the color of their words, the lightest point of what lies behind them, and the contrast where it's the weakest.
-// mostly: the contrast without the lightest 3 % of the points, as the case ice measures, so a single flake of snow doesn't count.
+// The rows of "How long a copy stays on ice": the color of their words, the ice behind them, and the contrast where it's the weakest.
+// mostly: the contrast without the 3 % of the points that are the most like the words, as the case ice measures, so a single drop or flake doesn't count.
 async function rows(page) {
   const light = ([r, g, b]) => [.2126, .7152, .0722].reduce((sum, part, i) => { const c = [r, g, b][i] / 255; return sum + part * (c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4); }, 0), all = [];
   for (const words of await page.locator('.ice :is(dt,dd)').all()) {
@@ -145,7 +158,7 @@ async function rows(page) {
     }, picture);
     await words.evaluate(el => el.removeAttribute('style'));
     const text = light(ink.match(/[\d.]+/g).map(Number)), under = behind.map(light).sort((a, b) => a - b), against = ice => (Math.max(text, ice) + .05) / (Math.min(text, ice) + .05);
-    all.push({ words: await words.textContent(), text, ice: under.at(-1), contrast: Math.min(...under.map(against)), mostly: against(under[Math.floor((under.length - 1) * .97)]) });
+    all.push({ words: await words.textContent(), text, ice: under[under.length >> 1], contrast: Math.min(...under.map(against)), mostly: against(under[Math.floor((under.length - 1) * (text < .2 ? .03 : .97))]) });
   }
   return all;
 }
@@ -452,13 +465,13 @@ async function run(browser, size, what) {
       await page.goto('about:blank'); const asked = []; page.on('request', ask => asked.push(ask.url().split('?')[0]));
       const still = () => page.evaluate(() => [...document.querySelectorAll('.loop .slides picture')].findIndex(picture => picture.classList.contains('on')));
       const changes = async () => { const was = await still(); return page.waitForFunction(was => [...document.querySelectorAll('.loop .slides picture')].findIndex(picture => picture.classList.contains('on')) !== was, was, { timeout: 9000 }).then(() => true, () => false); };
-      for (const date of ['07-01', '12-25']) {
+      let plain; for (const date of ['07-01', '12-25']) {
         asked.length = 0; await page.goto(`${address}?style=simplify&date=${date}`); await wait(2500);
         const stays = async when => { const { is } = await view(page); if (is !== 'posing') bad(`with ?style=simplify on ${date} the page is ${is} ${when}`); };
         await stays('after it has loaded'); await press('.tour'); await wait(2500); await stays('after Play the tour');
         await page.evaluate(() => document.querySelector('.ice').scrollIntoView({ block: 'center', behavior: 'instant' })); await wait(1500); await stays('at the rows');
         if (date === '07-01') {
-          for (const { words, text, ice, contrast } of await rows(page)) if (text < .7 || ice > .25 || contrast < 4.5) bad(`"${words}" isn't light on dark ice: words ${text.toFixed(2)}, ice ${ice.toFixed(2)}, contrast ${contrast.toFixed(1)} to 1`);
+          plain = await rows(page); for (const { words, text, ice, contrast } of plain) if (text > .1 || ice < .35 || contrast < 4.5) bad(`"${words}" isn't dark on pale ice: words ${text.toFixed(2)}, ice ${ice.toFixed(2)}, contrast ${contrast.toFixed(1)} to 1`);
           if (await page.evaluate(() => document.querySelectorAll('.ice canvas').length)) bad('a script has drawn on the rows');
           if (await page.evaluate(() => [...document.querySelectorAll('.ice>div')].some(row => ['::before', '::after'].some(part => getComputedStyle(row, part).content !== 'none')))) bad('frost lies on the plain rows, and it belongs to the buttons');
         }
@@ -469,9 +482,12 @@ async function run(browser, size, what) {
         const wrong = asked.filter(file => file.endsWith('.mp4') || later.some(name => file.endsWith('/' + name))); if (wrong.length) bad(`with ?style=simplify on ${date} the page asks for ${wrong.map(file => file.split('/').pop())}`);
         await shot('simplify-' + date);
       }
-      // The rows are dark from the first moment on: no script has to run for it.
+      // The rows are pale from the first moment on: no script has to run for it.
       await page.route(/\.js$/, route => route.abort()); await page.goto(address + '?style=simplify&date=07-01');
-      for (const { words, text, ice } of await rows(page)) if (text < .7 || ice > .25) bad(`without scripts "${words}" isn't light on dark ice`);
+      for (const { words, text, ice } of await rows(page)) if (text > .1 || ice < .35) bad(`without scripts "${words}" isn't dark on pale ice`);
+      // And they look like the ice that a script draws later, so nothing flashes.
+      await page.unrouteAll(); await page.goto(address + '?style=ice'); if (!await comes('loaded')) bad('it never is loaded'); await page.evaluate(() => document.querySelector('.ice').scrollIntoView({ block: 'center', behavior: 'instant' })); await page.waitForSelector('.ice.bare'); await page.addStyleTag({ content: '.ice .pup{visibility:hidden!important}' });
+      (await rows(page)).forEach(({ words, ice }, i) => { const was = plain[i].ice, much = (Math.max(ice, was) + .05) / (Math.min(ice, was) + .05); if (process.env.SAY) console.log(name, `"${words}": plain ${was.toFixed(2)}, drawn ${ice.toFixed(2)}`); if (much > 1.3) bad(`the ice behind "${words}" changes from ${was.toFixed(2)} to ${ice.toFixed(2)} when it's drawn`); });
     }
     if (what === 'style') {
       const asked = []; page.on('request', ask => asked.push(ask.url().split('?')[0]));
@@ -533,32 +549,35 @@ async function run(browser, size, what) {
       const found = await page.evaluate(() => {
         const SHARP = 2, all = [], part = v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4, vs = (a, b) => ((Math.max(a, b) + .05) / (Math.min(a, b) + .05)).toFixed(2);
         const read = (c, x, y, w, h) => { const { data } = c.getImageData(x * SHARP, y * SHARP, w * SHARP, h * SHARP), lights = []; for (let i = 0; i < data.length; i += 4) lights.push(.2126 * part(data[i]) + .7152 * part(data[i + 1]) + .0722 * part(data[i + 2])); return lights.sort((a, b) => a - b); };
+        // How blue it is: 0 is gray. Young ice is thin, and the night makes it gray. Pale ice doesn't get lighter or darker with its age, only bluer.
+        const tint = (c, x, y, w, h) => { const { data } = c.getImageData(x * SHARP, y * SHARP, w * SHARP, h * SHARP), sum = [0, 0]; for (let i = 0; i < data.length; i += 4) { sum[0] += data[i]; sum[1] += data[i + 2]; } return 1 - sum[0] / sum[1]; };
         const at = (lights, much) => lights[Math.floor((lights.length - 1) * much)], lamp = CFIce.lamps(1, SHARP), Y = 30;
-        const faces = {}, bright = {}, broken = {};
+        const faces = {}, blue = {}, bright = {}, broken = {}, [r, g, b] = getComputedStyle(document.querySelector('.ice>div')).color.match(/[\d.]+/g).map(part), ink = .2126 * r + .7152 * g + .0722 * b;
         for (const [name, wide, down, age] of [['the line', 900, 13.4], ['the line on a phone', 330, 9.4], ...[0, .25, .5, .75, 1].flatMap(age => [180, 600].map(wide => [`a row of ${wide} px and the age ${age}`, wide, 32, age]))]) {
           let c = CFSnow.sheet(wide + 20, 90, SHARP, c => { c.fillStyle = '#03123a'; c.fillRect(0, 0, wide + 20, 90); }).getContext('2d'); const words = age === undefined ? [] : [[23, 80], [wide - 76, wide - 6]];
           // What lies on the ice in this style: a little snow or water, as trail.js and stairs.js lay it (dust.js, water.js).
           const over = window.CFOver?.(), block = { x0: 10, x1: wide + 10, y: Y, down, age, words, ...over?.ice(age ?? .5) };
-          // How much is cracked: the length of all cracks times how clear they are, for 100 px of the row. Its color tells a crack from the rest.
+          // How much is cracked: the length of all cracks times how clear they are, for 100 px of the row. Its blue tells a crack from the rest.
           let cracked = 0, last = null, long = 0; const { stroke, moveTo, lineTo, beginPath } = c;
-          Object.assign(c, { beginPath() { long = 0; beginPath.call(c); }, moveTo(x, y) { last = [x, y]; moveTo.call(c, x, y); }, lineTo(x, y) { long += Math.hypot(x - last[0], y - last[1]); last = [x, y]; lineTo.call(c, x, y); }, stroke() { if (c.strokeStyle === '#e6f1ff') cracked += long * c.globalAlpha; stroke.call(c); } });
+          Object.assign(c, { beginPath() { long = 0; beginPath.call(c); }, moveTo(x, y) { last = [x, y]; moveTo.call(c, x, y); }, lineTo(x, y) { long += Math.hypot(x - last[0], y - last[1]); last = [x, y]; lineTo.call(c, x, y); }, stroke() { if (c.strokeStyle === '#1852a4') cracked += long * c.globalAlpha; stroke.call(c); } });
           Object.assign(block, CFLooks.draw(c, block)); if (age !== undefined) broken[age] = (broken[age] || 0) + cracked / wide * 100;
           over?.lay([block], wide + 20, 90, SHARP, 0, 0);
           const places = []; for (let x = 40; x < wide - 20; x += 26) places.push(x);
           // The words are read with all of it on them, the steps in the place where she has trodden it away.
           const dressed = steps => { const on = CFSnow.sheet(wide + 20, 90, SHARP, () => {}).getContext('2d'); on.drawImage(bare.canvas, 0, 0, wide + 20, 90); over.below(on, put => steps.forEach(x => put(x, Y + 1, 1)), [], 0, 0); return on; }, bare = c;
           if (over) { c = dressed([]); over.above(c); }
-          if (age !== undefined) { const face = read(c, 84, Y + 10, wide - 164, 18); faces[age] = at(face, .5); bright[age] = Math.max(bright[age] || 0, +(100 * face.filter(light => vs(light, at(face, .5)) > 2).length / face.length).toFixed(1)); for (const [a, b] of words) all.push({ name, what: 'the words', least: 4.5, is: vs(part(245), at(read(c, a, Y + 10, b - a, 17), .97)) }); }
-          // The light of a paw against the ice around it, at the place where it's hardest to see
+          if (age !== undefined) { const face = read(c, 84, Y + 10, wide - 164, 18); faces[age] = at(face, .5); blue[age] = tint(c, 84, Y + 10, wide - 164, 18); bright[age] = Math.max(bright[age] || 0, +(100 * face.filter(light => vs(light, at(face, .5)) > 2).length / face.length).toFixed(1)); for (const [a, b] of words) all.push({ name, what: 'the words', least: 4.5, is: vs(ink, at(read(c, a, Y + 10, b - a, 17), ink < .2 ? .03 : .97)) }); }
+          // A paw against the ice around it, at the place where it's hardest to see. On pale ice it's dark, in snow and on a dark ground it may be light.
           if (over) c = dressed(places); else c = bare;
           for (const x of places) lamp(c, x, Y + 1, 9, 1, 1, Y + 6.5);
           over?.above(c);
           // In light snow a paw shines in the hollow it has trodden, with the white snow around that. So there the ring of the hollow counts, 3 px wide and as high as the paw.
           const [far, broad, up, tall, much] = document.documentElement.dataset.over === 'snow' ? [4, 3, 1, 5, .5] : [6, 4, 4, 9, .6];
-          const steps = places.map(x => vs(at(read(c, x - 5, Y - 4, 10, 9), .93), at([...read(c, x - far - broad, Y - up, broad, tall), ...read(c, x + far, Y - up, broad, tall)].sort((a, b) => a - b), much)));
+          const steps = places.map(x => { const paw = read(c, x - 5, Y - 4, 10, 9), ground = at([...read(c, x - far - broad, Y - up, broad, tall), ...read(c, x + far, Y - up, broad, tall)].sort((a, b) => a - b), much); return Math.max(vs(at(paw, .93), ground), vs(at(paw, .07), ground)); });
           all.push({ name, what: 'a step', least: 3.6, is: steps.sort((a, b) => a - b)[0] });
         }
-        all.push({ name: 'the rows', what: 'the oldest against the youngest one', least: 1.15, is: vs(faces[1], faces[0]) });
+        for (const age in faces) all.push({ name: `a row of the age ${age}`, what: 'how light the ice is', least: .35, is: faces[age] });
+        all.push({ name: 'the rows', what: 'how blue the oldest one is against the youngest', least: 1.15, is: (blue[1] / blue[0]).toFixed(2) });
         // Ice that melts breaks, and ice of a hundred years is whole.
         const ages = Object.keys(broken).sort((a, b) => a - b);
         ages.slice(1).forEach((age, i) => all.push({ name: `the rows of the age ${ages[i]} and ${age}`, what: 'the cracks of the younger one against the older one', least: 1.25, is: broken[ages[i]] / Math.max(broken[age], 1), more: `${broken[ages[i]].toFixed(0)} and ${broken[age].toFixed(0)}` }));
@@ -570,7 +589,7 @@ async function run(browser, size, what) {
       // How old a block looks is for the usual ice. The others have to be read and to show her steps.
       const held = style === 'ice' ? found : found.filter(one => one.what === 'the words' || one.what === 'a step');
       if (process.env.SAY) {
-        for (const what of new Set(held.map(one => one.what))) { const [worst] = held.filter(one => one.what === what).sort((a, b) => a.most ? b.is - a.is : a.is - b.is); console.log(`${style}: ${what} ${(+worst.is).toFixed(2)} ${worst.most ? '%' : 'to 1'} on ${worst.name}`); }
+        for (const what of new Set(held.map(one => one.what))) { const [worst] = held.filter(one => one.what === what).sort((a, b) => a.most ? b.is - a.is : a.is - b.is); console.log(`${style}: ${what} ${(+worst.is).toFixed(2)} ${worst.most ? '%' : worst.least < 1 ? '' : 'to 1'} on ${worst.name}`); }
         for (const one of held) if (one.more) console.log(`the cracks on ${one.name}: ${one.more}`);
       }
       for (const { name, what, most, is } of held) if (most && !(is <= most)) bad(`${style}: ${what} on ${name} cover ${is} % of it, and ${most} % is the most`);
@@ -856,6 +875,26 @@ async function run(browser, size, what) {
         judge(all, `${style}, `);
       }
     }
+    // Warmth comes from where the visitor touches a button, and spreads from there.
+    if (what === 'heat') for (const style of ['ice', 'wet']) {
+      await page.goto('about:blank'); await page.goto(address + '?style=' + style); if (!await comes('loaded')) bad(`${style}: it never is loaded`);
+      const water = style === 'wet', away = () => page.mouse.move(width / 2, 4), next = engine === 'webkit' ? 'Alt+Tab' : 'Tab', box = spot => page.locator(spot).first().boundingBox();
+      // part: the third of the button that gets clear first. The one furthest from it is clear last.
+      const goes = async (spot, part, how, act) => {
+        const which = water ? '.cap' : 'canvas:not(.cap)', run = code => page.evaluate(([code, spot, which]) => eval(`(${code})`)(spot, which), [String(code), spot, which]); await wait(1200); await run(settled); const left = run(thirds); await act(await box(spot)); const now = await left, [glow, spills] = await page.evaluate(spot => { const button = document.querySelector(spot), at = parseFloat(button.style.getPropertyValue('--warmth')), look = getComputedStyle(button, '::after'); return [Math.round(at / button.offsetWidth * 2), look.translate !== 'none' || look.scale !== 'none' || parseFloat(look.width) > button.offsetWidth]; }, spot), far = part === 1 ? Math.min(now[0], now[2]) : now[2 - part];
+        if (process.env.SAY) console.log(name, style, spot, how, now.map(much => much.toFixed(2)).join(' ')); if (!(now[part] < .5 && far > now[part] + .25)) bad(`${style}, ${spot}, ${how}: of the ${water ? 'mist' : 'frost'} in its left, middle and right part there are left ${now.map(much => Math.round(much * 100) + ' %').join(', ')}`);
+        if (glow !== part) bad(`${style}, ${spot}, ${how}: the glow comes from ${['the left', 'the middle', 'the right'][glow] || 'nowhere'}`); if (spills) bad(`${style}, ${spot}, ${how}: the glow reaches past the button`);
+      };
+      const ends = [[0, 'its left end', 14], [2, 'its right end', -14]], at = (b, x) => [b.x + (x < 0 ? b.width : 0) + Math.sign(x) * Math.min(Math.abs(x), b.width / 5), b.y + b.height / 2];
+      for (const [part, end, x] of ends) { if (phone) await goes('.store', part, `a finger on ${end}`, b => page.touchscreen.tap(...at(b, x))); else { await goes('.store', part, `the pointer on ${end}`, b => page.mouse.move(...at(b, x))); await away(); } }
+      // Pause motion freezes while the motion rests. It isn't warmed by the pointer, only by a press.
+      const press = (b, x) => phone ? page.touchscreen.tap(...at(b, x)) : page.mouse.click(...at(b, x));
+      if (!water) for (const [part, end, x] of ends) { await press(await box('.pause'), 30); await goes('.pause', part, `pressed on ${end}`, b => press(b, x)); }
+      if (phone) continue;
+      // The focus comes from what stands before the button.
+      await away(); await page.focus('.bar a'); for (let i = 0; i < 20 && !await page.evaluate(() => document.activeElement.matches('.store')); i++) await page.keyboard.press(next);
+      await page.keyboard.press('Shift+' + next); await goes('.store', 1, 'the focus of the keyboard', () => page.keyboard.press(next));
+    }
     // snow: what lies on the buttons is called so here, also the water of wet. Each style has its own measure of how much of it is there.
     if (what === 'caps') for (const [style, least] of [['snow', .06], ['light-snow', .015], ['wet', .012]]) {
       await page.goto('about:blank'); await page.goto(address + '?style=' + style); if (!await comes('loaded')) bad(`${style}: it never is loaded`);
@@ -906,11 +945,6 @@ async function run(browser, size, what) {
       if (phone) { const rests = water && dries(spot); await page.tap(spot); await wanted(false, 'under a finger', spot, [...both].reverse()); await dry('under a finger'); if (water) rested(await rests); await wanted(true, 'after the finger'); await lift(); }
       else {
         await page.hover(spot); await wanted(false, 'under the pointer'); await dry('under the pointer'); if (again) await stays('under the resting pointer'); const rests = water && dries(spot); await away(); if (water) rested(await rests); await wanted(true, 'after the pointer');
-        // The mist goes where the warmth comes from: first beside the pointer, then further away.
-        if (water) { await wait(3500); const box = await page.locator(spot).first().boundingBox(), halves = page.evaluate(spot => new Promise(done => {
-            const canvas = document.querySelector(spot + ' .cap'), end = performance.now() + 4000, half = from => { const wide = Math.floor(canvas.width / 2), { data } = canvas.getContext('2d').getImageData(from * wide, 0, wide, canvas.height); let n = 0; for (let i = 3; i < data.length; i += 4) n += data[i] > 10; return n; }, cold = [half(0), half(1)];
-            const look = () => { const now = [half(0) / cold[0], half(1) / cold[1]]; if (Math.min(...now) < .5 || performance.now() > end) done(now); else requestAnimationFrame(look); }; look();
-          }), spot); await page.mouse.move(box.x + 14, box.y + box.height / 2); const [near, far] = await halves; await away(); if (!(near < .5 && far > near + .3)) say(`the pointer at the left end of ${spot}: ${(near * 100).toFixed(0)} % of the mist is left there, and ${(far * 100).toFixed(0)} % at the other end`); }
         // Short visits, while clear paths are still in the mist. After the last one the button gets another size.
         if (water) { for (let i = 0; i < 4; i++) { await wait(3500); await visit(spot, i === 3 && ' (new size)'); } await wait(3500); }
         // With the keyboard: the focus keeps the button clear, also when the pointer comes by, and the pointer does so when the focus goes.

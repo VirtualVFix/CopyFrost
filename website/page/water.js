@@ -22,10 +22,11 @@ const CFWater = (() => {
         for (let left = dt; left > 0; left -= .012) { const step = Math.min(left, .012), pull = (SPEED / GAP) ** 2; for (let i = 0; i <= many; i++) fast[i] += (((high[i - 1] ?? high[i]) + (high[i + 1] ?? high[i]) - 2 * high[i]) * pull - high[i] * 90 - fast[i] * 2.4) * step; for (let i = 0; i <= many; i++) high[i] = clamp(high[i] + fast[i] * step, -2.4, 4.6); }
         rings = rings.filter(ring => { ring.r += 30 * dt; ring.a -= dt * 1.15; return ring.a > 0; }); if (moves <= 0) { high.fill(0); fast.fill(0); rings = []; } return true;
       },
-      // The water itself. Her steps shine through it.
+      // The water itself. On the pale ice it's shallow and light, so her blue steps are seen in it, and a dark rim shows where it begins. On a button it's darker, like the glass.
       draw(c) {
         const body = new Path2D(); for (let i = 0; i <= many; i++) body[i ? 'lineTo' : 'moveTo'](...rim(i, -1)); for (let i = many; i >= 0; i--) body.lineTo(...rim(i, 1)); body.closePath();
-        const g = c.createLinearGradient(0, y - deep - 1, 0, y + (flat ? 1 : deep)); g.addColorStop(0, 'rgb(120 172 232/.62)'); g.addColorStop(.38, 'rgb(38 82 150/.66)'); g.addColorStop(1, flat ? 'rgb(150 196 246/.5)' : 'rgb(7 28 78/.8)'); c.fillStyle = g; c.fill(body);
+        const g = c.createLinearGradient(0, y - deep - 1, 0, y + (flat ? 1 : deep)); (flat ? ['120 172 232/.62', '38 82 150/.66', '150 196 246/.5'] : ['112 172 236/.8', '138 194 246/.8', '186 224 255/.85']).forEach((tone, i) => g.addColorStop([0, .38, 1][i], `rgb(${tone})`)); c.fillStyle = g; c.fill(body);
+        if (!flat) { c.strokeStyle = 'rgb(20 78 162/.6)'; c.lineWidth = 1.2; c.stroke(body); }
       },
       // Its surface: the rings, the sky in it, and the light on its edges
       shine(c) {

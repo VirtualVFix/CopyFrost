@@ -1,7 +1,7 @@
 // Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
 // A little snow on the ice, for the style light-snow (events.js): it lies on the line of the tour and on the rows of "How long a copy
-// stays on ice", thick in some places and thin in others. The small fox treads it away, so the clear ice shows under her steps. It
+// stays on ice", thick in some places and thin in others. The small fox treads it away, so the ice shows under her steps. It
 // flies where she runs, she pushes it along where she slides, and what she carries in her fur flies off when she shakes herself.
 // CFOver() is the snow of one drawing. trail.js and stairs.js ask it for the same things as the water (water.js).
 window.CFOver = () => {
