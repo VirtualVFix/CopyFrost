@@ -12,7 +12,7 @@ The gallery is [gallery.html](gallery.html), opened from the disk. It's the one 
 ## What belongs in it
 | You change | In the same change |
 |---|---|
-| A screen of the app | The studio, its record and [updates.md](studio/updates.md). The block **Design studio** shows it at once. |
+| A screen of the app | The modules of the studio, its record, [updates.md](studio/updates.md), and then `snapshot.js`, which `python3 -B docs/ui/studio/build.py` makes again. The studio page shows nothing new without it. The steps are in [spec maintenance](../engineering/spec-maintenance.md). |
 | An act of the small fox | Its button in `ACTS` in `website/gallery.js`, in the group where somebody would look for it |
 | A style of the webpage | A card in **The line of the tour**, one in **The rows**, one in **The buttons**, and a button with `data-style` in **What the fox does** and in **All kinds of ice** |
 | The ice of the webpage | The former ice becomes an old kind, and the new one is **On the page now** |
@@ -40,8 +40,9 @@ All blocks have the same form, and the order is fixed: studio, comparison, artwo
 ```
 
 - **Title:** what it is, in two to five words. The whole block is a link to its page.
-- **Picture:** 960 x 540 px, WebP, under `assets/gallery/` with the name of the block. It shows the real thing of today and no words of its own.
-- **Date:** the day of the last change, written as `1 Jan 2027`. `data-paths` names the files it comes from, and `refresh.py gallery` reads the day from git.
+- **Picture:** 960 x 540 px, WebP, under `assets/gallery/` with the name of the block. It shows the real thing of today, without words added to it. Only the picture of the initial design shows something old.
+- **Date:** the day of the last change, written as `1 Jan 2027`. `data-paths` names the files it comes from, and `refresh.py gallery` reads the day of their last commit. So commit the change first, then run the script and commit the date.
+- **Dates of another kind:** two blocks have no `data-paths`, and that's on purpose. The comparison has `id="compare-date"`, and the script takes that day from `compare.html`. The initial design has two fixed days, because a small fix in an old page doesn't make it new.
 - **Description:** plain words, no praise, no count that gets old. The count of the comparison is filled in by the same script.
 - **Links:** three to six, each with one or two words. They lead to a part of the page.
 
