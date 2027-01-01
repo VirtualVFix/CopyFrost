@@ -19,7 +19,7 @@
 > [Build and test](docs/building.md): what you need, the commands and how to sign the app  
 > [Developer documentation](https://github.com/VirtualVFix/CopyFrost/blob/dev/README.md): features, code, design and workflow, on the `dev` branch
 
-CopyFrost is a clipboard history for your Mac. It lives in the menu bar, keeps what you copy and finds it again when you need it. The history stays on your Mac, its contents are encrypted, and the app makes no network connections.
+CopyFrost is an open source clipboard manager for your Mac. It lives in the menu bar, keeps a history of what you copy and finds it again when you need it. The history stays on your Mac, its contents are encrypted, and the app makes no network connections.
 
 > **Under development.** CopyFrost isn't released yet and has no download. You can [build it yourself](docs/building.md), but it isn't ready for daily use. The history and the settings can still change between versions. The [`dev` branch](https://github.com/VirtualVFix/CopyFrost/blob/dev/README.md) has more features that aren't in this version yet, and the [instructions for AI tools](https://github.com/VirtualVFix/CopyFrost/blob/dev/docs/engineering/ai-workflow.md).
 
@@ -45,7 +45,8 @@ You choose how History opens. On the left it has the preview beside the list, he
 The pictures show the real app with made-up items.
 
 ## What it does
-- **Finds what you copied.** Open History with ⌥⌘V, type a word and press Return. Filters narrow the list to links, images, code and other types.
+- **Brings back what you copied.** Open History with ⌥⌘V and pick an item with the mouse, the arrow keys or ⌘1 to ⌘9. In a long list, search for a word, or use the filters for links, images, code and other types.
+- **Copies or pastes.** At first CopyFrost only copies the item you pick, and you press ⌘V. You can let it paste for you, and make one click on a row enough.
 - **Shows it first.** Preview text, Markdown, code, colors, images, PDFs, video and audio before you use them.
 - **Keeps what matters.** Pin an item and it stays. Everything else expires after a time you choose. Only colors have no time limit at first.
 - **Protects secrets.** Keys, card numbers and most random strings of 20 characters or more are hidden, and they expire after 10 minutes. Other passwords look like ordinary text, so protect them with the shield. Copies that a password manager marks as confidential are never saved.
@@ -56,10 +57,19 @@ The pictures show the real app with made-up items.
 ## Quick start
 1. Start CopyFrost and go through the setup, or choose **Skip setup**. Nothing is saved before that.
 2. Copy a few things in other apps.
-3. Press **⌥⌘V**, select an item with the arrow keys and press **Return**.
+3. Press **⌥⌘V** and copy an item: click it and then **Copy**, press **⌘1** to **⌘9**, or go to it with the arrow keys and press **Return**.
 4. Press **⌘V** where you want it.
 
-CopyFrost can press ⌘V for you. That is off until you turn it on. The [tutorial](docs/tutorial.md) shows how, and explains the rest of the app.
+You don't have to type anything. The search is there for a long list.
+
+Two choices in Settings make it shorter:
+
+| Where | Choice | What it does |
+|---|---|---|
+| **General → Menu & paste** | **Paste into active app** | CopyFrost presses ⌘V for you. It's off at first, and macOS asks for a permission. |
+| **View → Row actions** | **Copy on click** for **History** | One click on a row is enough. It's called **Paste on click** when CopyFrost pastes for you. In the Quick strip it's on from the start. |
+
+The [tutorial](docs/tutorial.md) shows both, and explains the rest of the app.
 
 ## Privacy in short
 - No account, no analytics, no ads, no sync.

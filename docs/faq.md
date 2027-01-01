@@ -7,6 +7,22 @@
 > [Privacy policy](../PRIVACY.md): what the app keeps and for how long
 
 ## Getting started
+**What is CopyFrost?**
+
+A clipboard manager for the Mac. It keeps a history of the text, links, images and files you copy, and finds them again with ⌥⌘V. The history stays on your Mac, its contents are encrypted, and the app makes no network connections.
+
+**How do I see the clipboard history on a Mac?**
+
+On macOS 26 and later, press ⌘Space, then ⌘4. Spotlight shows your recent copies, and may ask for permission the first time. Earlier versions of macOS keep only the last copy. In the Finder, choose **Edit → Show Clipboard** to see it. With CopyFrost, on macOS 15 and later, press ⌥⌘V.
+
+**Can I get back something I copied earlier?**
+
+Only if something saved it at that time, because the clipboard itself holds just the last copy. CopyFrost saves what you copy after you finish or skip the setup. It can't bring back older copies.
+
+**Is CopyFrost open source?**
+
+Yes. The [source code](https://github.com/VirtualVFix/CopyFrost) is public under the GNU GPL v3 or later, and you can [build the app yourself](building.md). The App Store version will come under separate terms.
+
 **Where can I download CopyFrost?**
 
 There is no download yet. The app is planned for the App Store. Until then you can [build it yourself](building.md).
@@ -32,9 +48,9 @@ This is the default. Press ⌘V in the app where you want it. To let CopyFrost p
 
 macOS hasn't allowed it yet. Open **Settings → Permissions** and check Accessibility. Until it's allowed, History shows an accessibility sign at the bottom. Point at it to read "Allow Accessibility to paste". A wide window shows the words themselves.
 
-**How do I paste without the formatting?**
+**How do I paste without formatting on a Mac?**
 
-Press ⌥Return instead of Return, or use **Copy as text** in the preview.
+In many apps, ⌥⇧⌘V pastes text in the style of the text around it. From CopyFrost, press ⌥Return instead of Return, or use **Copy as text** in the preview.
 
 **New copies don't appear in History. What can I check?**
 
@@ -64,6 +80,10 @@ CopyFrost keeps a link to large files and to media files, not a second copy. If 
 **Settings → Clean Up History** removes the items you choose, or all that aren't pinned. The [privacy policy](../PRIVACY.md) explains how to remove all data of the app.
 
 ## Passwords and privacy
+**Is a clipboard manager safe for passwords?**
+
+That depends on what it saves. Copies your password manager marks as confidential are never saved by CopyFrost. Keys, card numbers and most random strings of 20 characters or more are hidden, and they leave the history after 10 minutes. Other passwords look like ordinary text, so CopyFrost can miss them. Click the shield to protect one.
+
 **Does CopyFrost send my data anywhere?**
 
 No. It has no account, no sync and no analytics, and it makes no network connections. When you put an ordinary item back on the clipboard, macOS can share it with your other Apple devices through Handoff. CopyFrost asks macOS to keep protected items on your Mac.
