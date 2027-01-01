@@ -6,8 +6,9 @@
   const asked = new URLSearchParams(location.search), get = (name, usual) => asked.get(name) || usual, root = document.documentElement, page = new URL('../../../website/page/', location.href);
   const style = get('style', 'ice'), show = get('show', 'both'), [from, kind] = get('ice', '-').split('-');
   const OVER = { 'light-snow': 'snow', wet: 'water' }, CAPS = { snow: 'snow-caps', 'light-snow': 'snow-caps', wet: 'dew' }, line = get('line', style === 'snow' ? 'snow' : 'ice'), over = OVER[style] || '', temper = get('temper', line === 'snow' ? 'hunt' : 'chase');
-  // A kind of ice that was asked for stays below each style, below deep snow, too. DUSK: how much darker an older one is where she hasn't been.
-  const here = location.href, DUSK = { first: .42, melting: .42, clear: .3, frosted: .3 }, looks = new URL(...from === 'pale' ? ['pale.js', here] : DUSK[from] ? [`old/${from}.js`, here] : ['ice-looks.js', page]), deep = from && line === 'snow';
+  // A kind of ice that was asked for stays below each style, below deep snow, too. The ones in old/ are dark. DUSK: those that need kinds.js, and how
+  // much darker each of them is where she hasn't been.
+  const here = location.href, DUSK = { first: .54, melting: .54, clear: .44, frosted: .44 }, dark = DUSK[from] || from === 'fine', looks = new URL(...from === 'pale' ? ['pale.js', here] : dark ? [`old/${from}.js`, here] : ['ice-looks.js', page]), deep = from && line === 'snow';
   // The time rows of the page (#privacy)
   const ROWS = '<dl class="ice"><div><dt>Secrets</dt><dd>10 minutes</dd></div><div><dt>Media</dt><dd>24 hours</dd></div><div><dt>Text, code and data</dt><dd>7 days</dd></div><div><dt>Links and files</dt><dd>30 days</dd></div><div><dt>Colors and pins</dt><dd>No time limit</dd></div></dl>';
   const NAMES = ['Kept', 'Find', 'Filter', 'Paste', 'Menu', 'Screenshot', 'Transform', 'Edit', 'Four views', 'Key and pin', 'Customize', 'Enjoy'], LONG = 3.4, PLAIN = ['plain', 'fox'];
@@ -20,7 +21,7 @@
   const { get: read, set: write } = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
   Object.defineProperty(HTMLImageElement.prototype, 'src', { configurable: true, get: read, set(to) { write.call(this, /ice-bloom-dark/.test(to) ? FERNS : to); } });
   Object.assign(root.dataset, { style, line, over, tone: from === 'pale' ? kind : '' }); if (temper === 'chase') root.dataset.chase = 'yes';
-  // The rows are pale on every ground but the ice (take.js).
+  // Ferns of frost grow in the rows on every ground but the ice (take.js).
   root.classList.toggle('pale', line !== 'ice' && !deep);
   // The large stages are enlarged by CSS, so their canvases need more points.
   if (show === 'fox' || show === 'top') { const real = devicePixelRatio; Object.defineProperty(window, 'devicePixelRatio', { get: () => real * 3.4 }); }
@@ -28,8 +29,8 @@
   await Promise.all(['below', 'pup', 'take'].map(name => sheet(new URL(name + '.css', page), true)));
 
   const scripts = async () => {
-    await load('pup'); await load('trail'); if (line === 'ice' || deep) await load(looks);
-    if (from) { await load(new URL('kinds.js', here)); if (DUSK[from]) { await CFLooks.ready?.(kind); CFKinds.wrap(CFLooks, kind, DUSK[from], DUSK[from] < .4); } }
+    await load('pup'); await load('trail'); if (line === 'ice' || deep) await load(looks); if (dark) await load(new URL('old/dark.js', here));
+    if (from) { await load(new URL('kinds.js', here)); if (DUSK[from]) { await CFLooks.ready?.(kind); CFKinds.wrap(CFLooks, kind, DUSK[from], DUSK[from] < .5); } }
     if (over) await load(over === 'snow' ? 'dust' : 'water'); await load('pup-looks');
   };
 
@@ -91,7 +92,8 @@
   }
 
   // Frost, snow or water on the buttons that are there, and the fox on Top (perch.js). The hidden rows are for her rule about them.
-  const heat = (button, type) => button.dispatchEvent(new PointerEvent(type));
+  // It gets warm from its middle, as if somebody pointed there (rime.js).
+  const heat = (button, type) => { const { x, y, width, height } = button.getBoundingClientRect(); button.dispatchEvent(new PointerEvent(type, { clientX: x + width / 2, clientY: y + height / 2 })); };
   const cover = async () => { make('<div hidden></div>').innerHTML = ROWS; await load('rime'); if (CAPS[style]) await load(CAPS[style]); await load('perch'); };
   async function top() {
     const row = make('<div class="big"><div class="row"><button class="to-top on" type="button">Top</button></div></div>').firstChild, button = row.firstChild; row.style.cssText = `left:${innerWidth / 6.8 - button.offsetWidth / 2}px;top:46px;width:120px;height:50px`;

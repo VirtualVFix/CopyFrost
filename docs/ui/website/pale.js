@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Pale ice, to choose from: the shape, the cracks and the ages of the ice on the webpage (website/page/ice-looks.js), in the light blue
-// of the rows at Christmas, with dark words. stage.js loads it instead of ice-looks.js when the address says ice=pale-NAME.
+// Pale kinds of ice that weren't chosen: the shape, the cracks and the ages of the ice on the webpage (website/page/ice-looks.js) in
+// other tones, and some with fog or bubbles. stage.js loads it instead of ice-looks.js when the address says ice=pale-NAME.
 const CFLooks = (() => {
-  const { clamp, ease, rnd, wave, sheet, paw } = CFSnow, FAR = 5.6, NEAR = 6.5, TAU = 7;
+  const { clamp, rnd, wave } = CFSnow, FAR = 5.6, NEAR = 6.5, TAU = 7;
   /* Each tone when it has nearly melted, as it is, and after a hundred years. top: the side she walks on, face: the front from its upper
      to its lower edge. fog: how much white cloud is in it. air: how many bubbles. crack: how much of a crack is white, the rest is blue. */
   const KINDS = {
-    blue: { top: [[206, 226, 251, .92], [209, 229, 254, 1], [200, 224, 254, 1]], face: [[[196, 219, 250, .9], [201, 221, 251, 1], [188, 214, 250, 1]], [[168, 199, 240, .86], [160, 192, 237, 1], [140, 181, 236, 1]], [[132, 180, 232, .84], [111, 170, 226, 1], [84, 150, 222, 1]], [[186, 226, 255, .95], [168, 220, 255, 1], [146, 208, 255, 1]]], fog: 0, air: 0, crack: .9 },
     fog: { top: [[206, 221, 242, .84], [212, 226, 245, .95], [216, 230, 248, 1]], face: [[[192, 212, 240, .8], [186, 207, 236, .92], [188, 210, 239, .97]], [[172, 197, 231, .74], [160, 188, 225, .9], [162, 190, 228, .96]], [[138, 170, 214, .7], [126, 162, 210, .88], [128, 165, 214, .95]], [[206, 228, 252, .9], [200, 226, 252, .96], [200, 226, 253, 1]]], fog: 1, air: 0, crack: .75 },
     white: { top: [[238, 246, 255, .94], [246, 250, 255, 1], [251, 253, 255, 1]], face: [[[232, 242, 253, .9], [240, 247, 255, 1], [246, 250, 255, 1]], [[214, 230, 249, .88], [226, 238, 253, 1], [234, 243, 254, 1]], [[186, 210, 241, .86], [200, 219, 246, 1], [210, 227, 249, 1]], [[226, 242, 255, .95], [232, 245, 255, 1], [238, 248, 255, 1]]], fog: .35, air: 1, crack: .15 },
     deep: { top: [[152, 203, 255, .92], [150, 203, 255, 1], [138, 196, 255, 1]], face: [[[150, 204, 255, .92], [142, 197, 254, 1], [124, 186, 254, 1]], [[120, 180, 250, .9], [104, 168, 246, 1], [88, 156, 244, 1]], [[92, 156, 238, .88], [74, 141, 232, 1], [60, 128, 226, 1]], [[150, 216, 255, .95], [126, 208, 255, 1], [110, 199, 255, 1]]], fog: 0, air: .25, crack: 1 },
@@ -14,7 +13,7 @@ const CFLooks = (() => {
   // From air to age, as in a glacier: young ice is foggy, then it's white, and after a hundred years its own weight has pressed all air out of it, and it's blue.
   const { fog, white, deep } = KINDS, mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), part = pick => [pick(fog)[0], pick(white)[1], pick(deep)[2]];
   KINDS.ages = { top: part(k => k.top), face: [0, 1, 2, 3].map(i => part(k => k.face[i])), fog: 1, air: 1, crack: .7, aged: true };
-  const KIND = KINDS[document.documentElement.dataset.tone] || KINDS.blue;
+  const KIND = KINDS[document.documentElement.dataset.tone];
 
   const across = (c, y0, y1, tones) => { const g = c.createLinearGradient(0, y0, 0, y1); tones.forEach((tone, i) => g.addColorStop(i / (tones.length - 1), tone)); return g; };
   const path = (c, points) => { c.beginPath(); points.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); };
@@ -119,22 +118,5 @@ const CFLooks = (() => {
     return { up, lip, tips, e };
   }
 
-  /* On pale ice a step of light wouldn't be seen, so hers have melted in: deep blue, with a light rim below. A fresh one still glows,
-     and each one shines through the edge into the front. */
-  CFIce.lamps = (big, sharp) => {
-    const done = {}, R = 10 * big, step = (hot, to) => sheet(2 * R, 2 * R, sharp, c => {
-      const g = c.createRadialGradient(R, R, 0, R, R, 8.6 * big); g.addColorStop(0, `rgb(20 104 255/${hot ? .62 : .24})`); g.addColorStop(1, 'rgb(20 104 255/0)'); c.fillStyle = g; c.fillRect(0, 0, 2 * R, 2 * R);
-      c.fillStyle = '#fff'; paw(c, R, R + .8, big * 1.24, to); c.fill(); c.fillStyle = hot ? '#0a49d8' : '#1c4a8e'; paw(c, R, R, big * 1.16, to); c.fill();
-    });
-    return (c, x, y, t, a, to = 1, edge) => {
-      const [hot, cold] = done[to] ||= [step(true, to), step(false, to)], put = (one, a, y, high) => { c.globalAlpha = a; c.drawImage(one, x - R, y, 2 * R, high); };
-      put(cold, a * .3, edge + 3 - R / 2, R); put(cold, a, y - R, 2 * R); if (t < 2.8) put(hot, a * (1 - ease(t / 2.8)), y - R, 2 * R); c.globalAlpha = 1;
-    };
-  };
-  // Her scratches are white with a blue edge, and the dust of the ice is white.
-  const { marks } = CFIce;
-  CFIce.marks = ends => { const mine = marks(ends), { draw } = mine; mine.draw = c => { for (const { a, b, y, hard, t } of mine.lines) { c.globalAlpha = hard * (1 - t) ** 1.6 * .7; c.fillStyle = '#1c56a8'; for (const at of [1.4, 5.6]) c.fillRect(Math.min(a, b), y + at, Math.abs(b - a), .9); } c.globalAlpha = 1; draw(c); }; return mine; };
-  // Dark words, as in the rows at Christmas, as soon as the pale ice is drawn below them (stairs.js)
-  document.head.append(Object.assign(document.createElement('style'), { textContent: '.ice.bare>div{color:#051a42!important;text-shadow:0 1px 0 rgb(255 255 255/.5)!important}' }));
-  return { draw, dusk: KIND.dusk || 'rgb(28 78 158/.62)' };
+  return { draw, dusk: 'rgb(21 61 129/.7)' };
 })();

@@ -194,15 +194,15 @@ class WebsiteTests(unittest.TestCase):
             with self.subTest(f"{where}-{kind}"):
                 self.assertTrue((WEBSITE / f"ice/{where}-{kind}.webp").exists())
                 source = {"now": PAGE / "ice-looks.js", "pale": WEBSITE / "pale.js"}.get(where, WEBSITE / f"old/{where}.js").read_text(encoding="utf-8")
-                if where != "now":
+                if where not in ("now", "fine"):  # one kind, one file
                     self.assertRegex(source, rf"\n    {kind}[:(]|KINDS\.{kind} =")
         self.assertEqual(sorted(f"{where}-{kind}" for where, kind in names), sorted(p.stem for p in (WEBSITE / "ice").iterdir()))
         # Only the ice itself is kept. The line, the rows and the fox are the ones of today, so each kind can wear each style.
-        self.assertEqual({p.stem for p in (WEBSITE / "old").rglob("*") if p.is_file()}, {where for where, _ in names} - {"now", "pale"})
+        self.assertEqual({p.stem for p in (WEBSITE / "old").rglob("*") if p.is_file()}, {where for where, _ in names} - {"now", "pale"} | {"dark"})
 
     def test_every_kind_of_ice_melts_with_its_age(self):
         # As on the webpage: the first row has melted most, and the last one not at all.
-        for file in (PAGE / "ice-looks.js", WEBSITE / "pale.js", *(WEBSITE / "old").iterdir()):
+        for file in (PAGE / "ice-looks.js", WEBSITE / "pale.js", *(f for f in (WEBSITE / "old").iterdir() if f.name != "dark.js")):
             with self.subTest(file.name):
                 source = file.read_text(encoding="utf-8")
                 self.assertRegex(source, r"age = \.5, words = \[\](, pools)? \}")
@@ -212,7 +212,7 @@ class WebsiteTests(unittest.TestCase):
         ice = re.search(r'<section id="ice">.*?</section>', read("website.html"), re.S)[0]
         styles = re.findall(r'data-style="([a-z-]+)"', ice)
         self.assertEqual(styles, ["ice", "light-snow", "wet", "snow"])
-        self.assertIn("stage.html?show=both&amp;style=ice&amp;ice=pale-ages", ice)
+        self.assertIn("stage.html?show=both&amp;style=ice&amp;ice=now-ice", ice)
 
     def test_only_the_parts_are_there(self):
         # The owner wants the design and the animations here, not the webpage or a copy of it.
@@ -223,6 +223,19 @@ class WebsiteTests(unittest.TestCase):
     def test_the_rows_are_the_ones_of_the_page(self):
         rows = re.search(r'<dl class="ice">.*?</dl>', (PAGE / "index.html").read_text(encoding="utf-8"), re.S)[0]
         self.assertIn("'" + re.sub(r">\s+<", "><", rows) + "'", self.stage)
+
+    def test_the_guide_is_true(self):
+        guide = read("gallery-guide.md")
+        # The files it names are there, and its example is a block like the ones of the gallery.
+        for name in set(re.findall(r"`((?:website|assets)/[\w./-]*)`", guide)):
+            with self.subTest(name):
+                self.assertTrue((UI / name).exists() or (UI.parents[1] / name).exists())
+        block = Outline(re.search(r"```html\n(.*?)```", guide, re.S)[1]).cards["NAME"]
+        first = Outline(read("gallery.html")).cards["studio"]
+        plain = lambda card: [t for t in card["tags"] if t not in ("a", "span", "time")]
+        self.assertEqual(plain(block), plain(first))
+        for style in ("Ice", "Light snow", "Wet", "Snow"):
+            self.assertRegex(read("website.html"), rf'data-style="[a-z-]+">{style}</button>')
 
     def test_it_works_from_the_disk(self):
         for source in (self.controls, self.stage):

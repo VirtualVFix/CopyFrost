@@ -6,6 +6,7 @@
 > [Design decisions](studio/updates.md): what changed in the design, and why  
 > [Changing the design](../engineering/spec-maintenance.md): how to edit the studio and the specifications together  
 > [Reviewing the app against the design](../engineering/native-design-review.md): how to check a real window  
+> [Changing the gallery](gallery-guide.md): the form of its blocks and pages, and how to add a style or a kind of ice  
 > [Making the pictures](frost/README.md): the scripts behind the comparison page and all screenshots
 
 Every screen of CopyFrost exists as a working page before it's built in Swift. The pages are in this folder. They hold made-up data only, never read your clipboard and need no server and no network.
@@ -28,7 +29,7 @@ open CopyFrost/docs/ui/gallery.html
 Without Git, choose **Code → Download ZIP** on GitHub and open the same file.
 
 ## The gallery
-`gallery.html` is the way in. It has five blocks, and each page links back to it.
+`gallery.html` is the way in. It has five blocks, and each page links back to it. [Changing the gallery](gallery-guide.md) says how a block is built and what goes into it.
 
 | Block | Page | What you see |
 |---|---|---|
@@ -95,6 +96,6 @@ The newest decision in [updates.md](studio/updates.md) wins over older pages and
 | `studio.html`, `studio/` | The studio. `studio/build.py` takes `studio/base.html`, the page the prototype started from, applies the changes of the other modules and writes `studio/snapshot.js`. |
 | `gallery.html`, `assets/` | The gallery, and the pictures of this page |
 | `copyfrost.html`, `copyfrost/` | The artwork: app icons and wallpapers in Light and Dark |
-| `website.html`, `website/` | The design and the animations of the webpage. `stage.js` runs the scripts of `website/page/`, so a change of the page is seen here at once. `pale.js` draws the pale ice that isn't chosen yet, `old/` holds the drawing of earlier kinds of ice, `kinds.js` lets each of them wear every style, and `ice/` has a picture of each kind. |
+| `website.html`, `website/` | The design and the animations of the webpage. `stage.js` runs the scripts of `website/page/`, so a change of the page is seen here at once. `pale.js` and `old/` draw the kinds of ice that aren't on the webpage, `kinds.js` lets each of them wear every style, `ice/` has a picture of each kind, and `pictures.cjs` makes these pictures. |
 | `frost/` | The list of compared screens and the scripts that take the pictures |
 | Other pages and notes | Earlier designs. They aren't updated. |
