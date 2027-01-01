@@ -85,8 +85,9 @@ if (tone === 'light' || tone === 'dark') document.documentElement.dataset.tone =
 
 <section id="ice">
   <h2>All kinds of ice</h2>
-  <p>First five new pale ones to choose from, in the light blue of the rows at Christmas. Then the ice that is on the webpage now, and all the kinds from before. Click on one to see it live.</p>
-  <iframe class="stage both" src="website/stage.html?show=both&amp;style=ice&amp;tone=ages" loading="lazy" title="The line of the tour and the time rows in the chosen kind of ice"></iframe>
+  <p>First five new pale ones to choose from, in the light blue of the rows at Christmas. Then the ice that is on the webpage now, and all the kinds from before. In each of them the top row has melted most, and the bottom one not at all. Click on one to see it live, and choose what it wears.</p>
+  <div class="bits"><button type="button" aria-pressed="true" data-style="ice">Ice</button><button type="button" aria-pressed="false" data-style="light-snow">Light snow</button><button type="button" aria-pressed="false" data-style="wet">Wet</button><button type="button" aria-pressed="false" data-style="snow">Snow</button></div>
+  <iframe class="stage both" src="website/stage.html?show=both&amp;style=ice&amp;ice=pale-ages" loading="lazy" title="The line of the tour and the time rows in the chosen kind of ice"></iframe>
   <p class="says"><b>From fog to blue. </b>The color tells the age, as in a glacier: young ice is foggy, then it's white, and after a hundred years it's deep blue.</p>
   <div class="kinds"></div>
 </section>

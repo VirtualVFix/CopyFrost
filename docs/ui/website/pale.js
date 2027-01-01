@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Pale ice, to choose from: the shape, the cracks and the ages of the ice on the webpage (website/page/ice-looks.js), in the light blue
-// of the rows at Christmas, with dark words. stage.js loads it instead of ice-looks.js when the address says tone=NAME.
+// of the rows at Christmas, with dark words. stage.js loads it instead of ice-looks.js when the address says ice=pale-NAME.
 const CFLooks = (() => {
   const { clamp, ease, rnd, wave, sheet, paw } = CFSnow, FAR = 5.6, NEAR = 6.5, TAU = 7;
   /* Each tone when it has nearly melted, as it is, and after a hundred years. top: the side she walks on, face: the front from its upper
@@ -93,6 +93,8 @@ const CFLooks = (() => {
   // Returns its upper edges, behind her and in front of her, and the ends of its icicles, as ice-looks.js does.
   function draw(c, block) {
     const { x0, x1, y, down, open, wet, age = .5, words = [], pools } = block, tips = [], at = x0 * 1.7 + y * 3.1, r = i => rnd(i + at), big = down > 20, melted = clamp(1 - age * 2), old = clamp(age * 2 - 1);
+    // In the style wet all ice has melted a little (water.js), but it keeps the color of its age.
+    const years = pools ? clamp((age - .06) / .38) : age;
     const sway = 1 + melted * 1.1 - old * .75, round = 1 + melted * .9 - old * .5, long = big ? 5 + melted * 10 - old * 5 : down < 10 ? 1.6 : 4, gap = big ? 58 - melted * 38 + old * 40 : 46;
     const low = y + down - (big ? 1.5 : 2.6), e = open ? x1 + 12 : x1, edge = y + NEAR, free = (x, room = 5) => words.every(([a, b]) => x < a - room || x > b + room);
     const soft = (x, a, b) => { const from = clamp((x - x0) / a), to = clamp((e - x) / b); return 2 - Math.sqrt(1 - (1 - from) ** 2) - Math.sqrt(1 - (1 - to) ** 2); }, p = (7 + r(1) * 7) * round, q = (6 + r(2) * 9) * round;
@@ -101,10 +103,10 @@ const CFLooks = (() => {
     const xs = []; for (let x = x0; x <= e; x += .8) xs.push(x);
     const back = xs.map(x => [x, up(x)]), ledge = xs.map(x => [x, lip(x)]), whole = [...back, ...bottom.slice().reverse()], it = { r, free, x0, e, y, edge, low, up, lip, big };
     // Where ice gets blue with its age, the fog goes first and then the air.
-    const foggy = KIND.fog * (KIND.aged ? clamp(1 - age * 2.4) : 1 - old * .45), airy = KIND.air * (KIND.aged ? clamp(1 - Math.abs(age - .42) * 2.4) : 1);
+    const foggy = KIND.fog * (KIND.aged ? clamp(1 - years * 2.4) : 1 - old * .45), airy = KIND.air * (KIND.aged ? clamp(1 - Math.abs(years - .42) * 2.4) : 1);
     c.save(); path(c, whole); c.closePath(); c.clip();
-    area(c, [...ledge, ...bottom.slice().reverse()], across(c, edge, low + 5, KIND.face.map(stages => aged(stages, age))));
-    area(c, [...back, ...ledge.slice().reverse()], across(c, y - FAR - 2, edge, [light(1), aged(KIND.top, age), aged(KIND.top, age)]));
+    area(c, [...ledge, ...bottom.slice().reverse()], across(c, edge, low + 5, KIND.face.map(stages => aged(stages, years))));
+    area(c, [...back, ...ledge.slice().reverse()], across(c, y - FAR - 2, edge, [light(1), aged(KIND.top, years), aged(KIND.top, years)]));
     if (old && big) layers(c, it, old);
     if (foggy) clouds(c, it, foggy); if (airy) bubbles(c, it, airy);
     mirror(c, it); cracks(c, it, melted, old);

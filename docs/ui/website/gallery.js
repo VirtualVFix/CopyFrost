@@ -39,18 +39,20 @@
     warm.onclick = () => { on = !on; warm.textContent = on ? 'Let them get cold again' : 'Warm them all'; for (const frame of frames) ask(frame, on ? 'warm' : 'freeze'); };
   }
 
-  // All kinds of ice: the new pale ones (pale.js), the one of the page, and those there have been. old: the folder with the scripts of that day
+  // All kinds of ice: the new pale ones (pale.js), the one of the page (now), and those there have been, each in its file in old/. Each can wear each style.
   const ICE = [
     ['New: pale ice with dark words', 'pale', [['ages', 'From fog to blue', 'The color tells the age, as in a glacier: young ice is foggy, then it\u2019s white, and after a hundred years it\u2019s deep blue.'], ['fog', 'Foggy ice', 'White clouds in every block, and a clear rim.'], ['white', 'White ice', 'Full of fine bubbles, with blue cracks.'], ['blue', 'Pale blue ice', 'The blue of the rows at Christmas, with fine cracks.'], ['deep', 'Blue ice', 'Clear and strong, with white cracks.']]],
-    ['On the page now', '', [['ice', 'Clear ice with fine cracks', 'The chosen one. The younger a row, the more it has broken.'], ['wet', 'Wet, the new style', 'Everything melts, with puddles and drops.']]],
+    ['On the page now', 'now', [['ice', 'Clear ice with fine cracks', 'The chosen one. The younger a row, the more it has broken.']]],
     ['In the glass of the buttons', 'clear', [['clear', 'Clear ice', 'No crack at all.'], ['fine', 'Fine cracks, first try', 'The same cracks in every row.'], ['lake', 'Strong cracks', 'White cracks deep in it.'], ['bubbles', 'Bubbles', 'Air that froze on its way up.'], ['pond', 'Bubbles and fine cracks', 'Both together.'], ['wet', 'Wet ice', 'Beads of water on its front.'], ['frost', 'Frosted ice', 'With the ferns of the buttons.', 'frosted']]],
-    ['Melting ice', 'melting', [['melt', 'Melting ice', 'Round, with small icicles.'], ['thaw', 'Melting away', 'Long icicles, and little is left.'], ['wet', 'Wet ice', 'Beads and puddles.'], ['smooth', 'Smooth ice', 'Polished, no icicle and no crack.'], ['clear', 'Clear ice', 'Only its edges are bright.'], ['lake', 'Clear ice with cracks', 'White cracks in clear ice.'], ['cracked', 'Cracked ice', 'Round outside, broken inside.'], ['cloudy', 'Cloudy ice', 'White in the middle, as from a tray.'], ['blue', 'Deep blue ice', 'From the inside of a glacier.']]],
+    ['Melting ice', 'melting', [['melt', 'Melting ice', 'Round, with small icicles.'], ['thaw', 'Melting away', 'Long icicles, and the first row is nearly gone.'], ['wet', 'Wet ice', 'Beads and puddles.'], ['smooth', 'Smooth ice', 'Polished, without a crack.'], ['clear', 'Clear ice', 'Only its edges are bright.'], ['lake', 'Clear ice with cracks', 'White cracks in clear ice.'], ['cracked', 'Cracked ice', 'Round outside, broken inside.'], ['cloudy', 'Cloudy ice', 'White in the middle, as from a tray.'], ['blue', 'Deep blue ice', 'From the inside of a glacier.']]],
     ['The first five', 'first', [['floe', 'Broken from a lake', 'Straight pieces and sharp corners.'], ['glacier', 'Glacier', 'Rough, with the layers of many winters.'], ['melt', 'Melting ice, first try', 'Left in the sun for a while.'], ['plates', 'Cracked plates', 'Black ice, one plate for each scene.'], ['rime', 'Frosted ice, first try', 'Covered with frost.']]],
   ];
   {
-    const frame = one('ice', '.stage'), says = one('ice', '.says'), kinds = one('ice', '.kinds');
-    kinds.append(...ICE.map(([title, folder, all]) => el('div', { className: 'group' }, el('h3', { textContent: title }), ...all.map(([line, name, text, old = folder]) => {
-      const b = el('button', { type: 'button', className: 'kind', onclick() { press(kinds.querySelectorAll('button'), b); frame.src = stage(old === 'pale' ? { show: 'both', style: 'ice', tone: line } : old ? { show: 'both', old, line } : { show: 'both', style: line }); says.replaceChildren(el('b', { textContent: name + '. ' }), text); } }, el('img', { src: `website/ice/${old || 'now'}-${line}.webp`, alt: '', width: 360, height: 132, loading: 'lazy' }), name); return b;
+    const frame = one('ice', '.stage'), says = one('ice', '.says'), kinds = one('ice', '.kinds'), styles = [...document.querySelectorAll('#ice [data-style]')]; let style = 'ice', ice = 'pale-ages';
+    const open = () => { press(styles, styles.find(b => b.dataset.style === style)); frame.src = stage({ show: 'both', style, ice }); };
+    for (const b of styles) b.onclick = () => { ({ style } = b.dataset); open(); };
+    kinds.append(...ICE.map(([title, file, all]) => el('div', { className: 'group' }, el('h3', { textContent: title }), ...all.map(([kind, name, text, other = file]) => {
+      const b = el('button', { type: 'button', className: 'kind', onclick() { press(kinds.querySelectorAll('button'), b); ice = `${other}-${kind}`; open(); says.replaceChildren(el('b', { textContent: name + '. ' }), text); } }, el('img', { src: `website/ice/${other}-${kind}.webp`, alt: '', width: 360, height: 146, loading: 'lazy' }), name); return b;
     }))));
     press(kinds.querySelectorAll('button'), kinds.querySelector('button'));
   }

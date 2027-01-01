@@ -95,6 +95,6 @@ The newest decision in [updates.md](studio/updates.md) wins over older pages and
 | `studio.html`, `studio/` | The studio. `studio/build.py` takes `studio/base.html`, the page the prototype started from, applies the changes of the other modules and writes `studio/snapshot.js`. |
 | `gallery.html`, `assets/` | The gallery, and the pictures of this page |
 | `copyfrost.html`, `copyfrost/` | The artwork: app icons and wallpapers in Light and Dark |
-| `website.html`, `website/` | The design and the animations of the webpage. `stage.js` runs the scripts of `website/page/`, so a change of the page is seen here at once. `pale.js` draws the pale ice that isn't chosen yet, `old/` holds the scripts of earlier ice, and `ice/` the pictures of all kinds. |
+| `website.html`, `website/` | The design and the animations of the webpage. `stage.js` runs the scripts of `website/page/`, so a change of the page is seen here at once. `pale.js` draws the pale ice that isn't chosen yet, `old/` holds the drawing of earlier kinds of ice, `kinds.js` lets each of them wear every style, and `ice/` has a picture of each kind. |
 | `frost/` | The list of compared screens and the scripts that take the pictures |
 | Other pages and notes | Earlier designs. They aren't updated. |

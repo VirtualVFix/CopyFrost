@@ -6,7 +6,7 @@
 const CFLooks = (() => {
   const { clamp, rnd, wave } = CFSnow, FAR = 5.6, NEAR = 6.5, TAU = 7;
   /* A block: x0, x1: its ends. y: the ground she stands on. down: how far its front reaches below that. words: where words stand on it.
-     wet: it melts. open: its end isn't seen. */
+     age: 0 to 1. As on the webpage, the first row has melted most and the last one not at all. wet: there's room below it for falling drops. open: its end isn't seen. */
   const across = (c, y0, y1, tones) => { const g = c.createLinearGradient(0, y0, 0, y1); tones.forEach((tone, i) => Array.isArray(tone) ? g.addColorStop(...tone) : g.addColorStop(i / (tones.length - 1), tone)); return g; };
   const path = (c, points) => { c.beginPath(); points.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); };
   const area = (c, points, tone) => { path(c, points); c.closePath(); c.fillStyle = tone; c.fill(); };
@@ -22,14 +22,14 @@ const CFLooks = (() => {
     for (let x = x0; x <= x1; x += .8) {
       if (x > next + wide) { i++; next = next + gap * (.55 + r(i + .4) * .95); high = 0; }
       if (!high) { high = long * (.3 + r(i + .8) ** 1.6 * .9); wide = 3.2 + high * .34; }
-      const off = Math.abs(x - next) / wide, hang = off < 1 ? high * (1 - off) ** 2.1 + (1 - off) * 1.2 : 0;
-      points.push([x, y + (wave((x + y) / 13) * 1.6 - .8) * sway + hang * clamp(Math.min(x - x0, x1 - x) / 5) * (long > 0)]);
+      const off = Math.abs(x - next) / wide, hang = off < 1 ? high * (1 - off) ** 2.1 + (1 - off) * Math.min(1.2, long / 4) : 0;
+      points.push([x, y + (wave((x + y) / 13) * 1.6 - .8) * sway + hang * clamp(Math.min(x - x0, x1 - x) / 5)]);
     }
     return points;
   };
 
   /* top, face: the tones from the back to the lip, and from there down. sway: how wavy it is. round: how round the ends are. long and gap: the drops
-     of the lower edge, for a row, for the one that melts, and for the line. On a narrow line they're short, because dots stand below it. lip, rim: how bright these edges are. runs: water runs down the
+     of the lower edge, for the row in the middle, for the first one, and for the line. On a narrow line they're short, because dots stand below it. lip, rim: how bright these edges are. runs: water runs down the
      front. inside: what is seen in the ice, over: what is on it. */
   const MELT = {
     top: ['#c0def8', '#5f98d8', '#3069b2'], face: ['#3f82c8', '#1c4c8e', '#184583', [.7, '#1f5597'], '#9fdcff'],
@@ -70,9 +70,9 @@ const CFLooks = (() => {
       },
     },
 
-    // Polished by the water: no icicle and no crack, only a round body and the long lights on it.
+    // Polished by the water: no crack, only a round body and the long lights on it.
     smooth: {
-      top: ['#d4eaff', '#7db2ea', '#4a86cc'], face: ['#4a86cc', '#255a9f', '#184583', [.74, '#1c4f91'], '#6fb6ea'], sway: .28, round: 1.9, long: [0, 0, 0], lip: .22, rim: .8, runs: false, bubbles: 0,
+      top: ['#d4eaff', '#7db2ea', '#4a86cc'], face: ['#4a86cc', '#255a9f', '#184583', [.74, '#1c4f91'], '#6fb6ea'], sway: .28, round: 1.9, long: [0, 10, 0], gap: [60, 34, 60], lip: .22, rim: .8, runs: false, bubbles: 0,
       over(c, { r, x0, e, y, edge, low, down, free }) {
         const bar = (x, wide, at, high, a) => { const g = c.createLinearGradient(x, 0, x + wide, 0); [0, a, a, 0].forEach((v, i) => g.addColorStop([0, .16, .7, 1][i], light(v))); c.fillStyle = g; c.beginPath(); c.roundRect(x, at, wide, high, high / 2); c.fill(); };
         for (let x = x0 + 9, i = 0; x < e - 20; i++) { const wide = Math.min(e - 10 - x, 46 + r(i + 51) * 120); bar(x, wide, y - 3.8, 2.6, .85); bar(x + 6, wide * .7, y + .4, 1.2, .3); x += wide + 12 + r(i + 52) * 26; }
@@ -104,17 +104,18 @@ const CFLooks = (() => {
 
     // Wet all over: beads of water stand on the front, and some of them have begun to run.
     wet: {
-      long: [10, 15, 6], gap: [34, 24, 24], lip: 1.1, bubbles: 0, runs: false,
-      over(c, { r, x0, e, y, edge, low, free, big }) {
+      long: [10, 15, 6], gap: [34, 24, 24], lip: 1.1, bubbles: 0, runs: false, much: age => 1.25 * (1 - age),
+      over(c, { r, x0, e, y, edge, low, free, big, pools, much }) {
+        if (much < .05) return;
         const bead = (x, y, s) => {
           c.fillStyle = 'rgb(6 26 74/.5)'; dot(c, x + s * .12, y + s * .34, s * 1.02, s * 1.08); const g = c.createLinearGradient(0, y - s, 0, y + s * 1.1); g.addColorStop(0, '#2a62a6'); g.addColorStop(.55, '#5e9fdc'); g.addColorStop(1, '#d9f2ff'); c.fillStyle = g; dot(c, x, y, s * .94, s);
           c.fillStyle = '#fff'; dot(c, x - s * .32, y - s * .42, s * .24, s * .2);
         };
-        for (let i = 0; i < (e - x0) / (big ? 4.6 : 9); i++) { const s = (big ? .7 : .5) + r(i + .23) ** 3 * (big ? 2.7 : 1.1), x = x0 + 7 + r(i + .11) * (e - x0 - 14), y = edge + 2.6 + s + r(i + .37) * (low - edge - 5 - 2 * s); if (free(x, 3 + s)) bead(x, y, s); }
+        for (let i = 0; i < (e - x0) / (big ? 4.6 : 9) * much; i++) { const s = (big ? .7 : .5) + r(i + .23) ** 3 * (big ? 2.7 : 1.1), x = x0 + 7 + r(i + .11) * (e - x0 - 14), y = edge + 2.6 + s + r(i + .37) * (low - edge - 5 - 2 * s); if (free(x, 3 + s)) bead(x, y, s); }
         // Puddles on the upper side
-        for (let x = x0 + 20 + r(96) * 30, i = 0; x < e - 24; x += 34 + r(++i + 97) * 62) { const wide = 7 + r(i + 98) * 12, at = y + (r(i + 99) - .4) * 3.4; c.fillStyle = 'rgb(18 62 132/.55)'; dot(c, x, at, wide, 2.1); c.fillStyle = 'rgb(140 200 250/.55)'; dot(c, x + 1, at + .5, wide * .86, 1.4); c.strokeStyle = light(.9); c.lineWidth = .7; c.beginPath(); c.ellipse(x, at, wide, 2.1, 0, .2, 2.7); c.stroke(); c.fillStyle = '#fff'; dot(c, x - wide * .45, at - .5, wide * .22, .5); }
+        for (let x = x0 + 20 + r(96) * 30, i = 0; x < e - 24; x += (34 + r(++i + 97) * 62) / clamp(much, .4)) { const wide = 7 + r(i + 98) * 12, at = y + (r(i + 99) - .4) * 3.4; if (pools) { pools.push([x, wide]); continue; } c.fillStyle = 'rgb(18 62 132/.55)'; dot(c, x, at, wide, 2.1); c.fillStyle = 'rgb(140 200 250/.55)'; dot(c, x + 1, at + .5, wide * .86, 1.4); c.strokeStyle = light(.9); c.lineWidth = .7; c.beginPath(); c.ellipse(x, at, wide, 2.1, 0, .2, 2.7); c.stroke(); c.fillStyle = '#fff'; dot(c, x - wide * .45, at - .5, wide * .22, .5); }
         // The large ones run down and leave a trace.
-        if (big) for (let x = x0 + 18 + r(91) * 30, i = 0; x < e - 10; x += 26 + r(++i + 92) * 52) if (free(x, 7)) { const to = edge + (low - edge) * (.45 + r(i + 93) * .5); line(c, [[x, edge + 1], [x + (r(i + 94) - .5) * 1.4, (edge + to) / 2], [x, to]], across(c, edge, to, [light(.1), light(.5)]), 2.2); bead(x, to, 2.3 + r(i + 95) * .9); }
+        if (big) for (let x = x0 + 18 + r(91) * 30, i = 0; x < e - 10; x += (26 + r(++i + 92) * 52) / much) if (free(x, 7)) { const to = edge + (low - edge) * (.45 + r(i + 93) * .5); line(c, [[x, edge + 1], [x + (r(i + 94) - .5) * 1.4, (edge + to) / 2], [x, to]], across(c, edge, to, [light(.1), light(.5)]), 2.2); bead(x, to, 2.3 + r(i + 95) * .9); }
       },
     },
 
@@ -129,13 +130,15 @@ const CFLooks = (() => {
   };
 
   function draw(name, c, block) {
-    const how = { ...MELT, ...KINDS[KINDS[name].copy], ...KINDS[name] }, { x0, x1, y, down, open, wet, words = [] } = block, at = x0 * 1.7 + y * 3.1, r = i => rnd(i + at), big = down > 20, kind = !big ? 2 : wet ? 1 : 0, long = how.long[kind] * (down < 10 ? .4 : 1);
+    const how = { ...MELT, ...KINDS[KINDS[name].copy], ...KINDS[name] }, { x0, x1, y, down, open, wet, age = .5, words = [], pools } = block, at = x0 * 1.7 + y * 3.1, r = i => rnd(i + at), big = down > 20, melted = clamp(1 - age * 2), old = clamp(age * 2 - 1);
+    const [mid, first, thin] = how.long, [wide, close, rare] = how.gap, long = big ? (mid + (first * 1.15 - mid) * melted) * (1 - old) : thin * (down < 10 ? .4 : 1), gap = big ? wide + (close * .85 - wide) * melted + wide * old : rare;
+    const sway = Math.min(3, how.sway * (1 + melted * .9 - old * .75)), round = Math.min(2.4, how.round * (1 + melted * .6 - old * .5));
     const low = y + down - (big ? 1.5 : 2.6), e = open ? x1 + 12 : x1, edge = y + NEAR, free = (x, room = 5) => words.every(([a, b]) => x < a - room || x > b + room);
-    const soft = (x, a, b) => { const from = clamp((x - x0) / a), to = clamp((e - x) / b); return 2 - Math.sqrt(1 - (1 - from) ** 2) - Math.sqrt(1 - (1 - to) ** 2); }, p = (7 + r(1) * 7) * how.round, q = (6 + r(2) * 9) * how.round;
-    const up = x => y - FAR + 1.1 - (wave((x + y) / 24) * 2 + wave((x + y) / 7) * .5) * how.sway + soft(x, p, q) * (7 + r(3) * 1.6), lip = x => edge - .8 + wave((x + y) / 17 + 9) * 2.2 * how.sway - soft(x, 5 * how.round, 6 * how.round) * 3;
-    const bottom = drips(r, x0 + 1.5, e - 1.5, low, long, how.gap[kind], how.sway).map(([x, at]) => [x, at - soft(x, 8 * how.round, 9 * how.round) * down * .3 * Math.min(1.25, how.round)]);
+    const soft = (x, a, b) => { const from = clamp((x - x0) / a), to = clamp((e - x) / b); return 2 - Math.sqrt(1 - (1 - from) ** 2) - Math.sqrt(1 - (1 - to) ** 2); }, p = (7 + r(1) * 7) * round, q = (6 + r(2) * 9) * round;
+    const up = x => y - FAR + 1.1 - (wave((x + y) / 24) * 2 + wave((x + y) / 7) * .5) * sway + soft(x, p, q) * (7 + r(3) * 1.6), lip = x => edge - .8 + wave((x + y) / 17 + 9) * 2.2 * sway - soft(x, 5 * round, 6 * round) * 3;
+    const bottom = drips(r, x0 + 1.5, e - 1.5, low, long, gap, sway).map(([x, at]) => [x, at - soft(x, 8 * round, 9 * round) * down * .3 * Math.min(1.25, round)]);
     const xs = []; for (let x = x0; x <= e; x += .8) xs.push(x);
-    const back = xs.map(x => [x, up(x)]), ledge = xs.map(x => [x, lip(x)]), whole = [...back, ...bottom.slice().reverse()], it = { r, free, x0, e, y, edge, low, down, up, lip, ledge, bottom, big, open };
+    const back = xs.map(x => [x, up(x)]), ledge = xs.map(x => [x, lip(x)]), whole = [...back, ...bottom.slice().reverse()], it = { r, free, x0, e, y, edge, low, down, up, lip, ledge, bottom, big, open, pools, much: how.much?.(age) ?? melted * .8 };
     area(c, whole, across(c, y + 2, low + 9, how.face));
     within(c, whole, () => {
       how.inside?.(c, it);
@@ -143,10 +146,10 @@ const CFLooks = (() => {
       for (let x = x0 + 8, i = 0; x < e - 40; x += 70 + rnd(++i + x0) * 120) { const g = c.createLinearGradient(x, y - FAR, x + 24, y - FAR + 13); [0, .34, 0].forEach((a, k) => g.addColorStop(k / 2, `rgb(255 255 255/${a})`)); c.fillStyle = g; c.fillRect(x - 9, y - FAR, 60, 13); }
       // The lip is round, so it has no line: a broad light, and a dark one below it.
       for (const [wide, a] of [[3.4, .22], [2.3, .5], [1.2, .9]]) line(c, ledge, `rgb(236 248 255/${Math.min(1, a * how.lip)})`, wide); line(c, ledge.map(([x, at]) => [x, at + 2.4]), 'rgb(10 40 96/.35)', 2);
-      if (how.runs) for (let x = x0 + 12 + r(5) * 20, i = 0; x < e - 8; x += 13 + r(++i + 60) * 32) { const to = (down - NEAR) * (.3 + r(i + 70) * .7), a = free(x) ? .5 : .16; line(c, [[x, lip(x)], [x + (r(i + 80) - .5) * 2, lip(x) + to]], across(c, lip(x), lip(x) + to, [light(a), light(0)]), 1 + r(i + 90) * 1.6); }
+      if (how.runs && old < .9) for (let x = x0 + 12 + r(5) * 20, i = 0; x < e - 8; x += (13 + r(++i + 60) * 32) * (1 + old * 3)) { const to = (down - NEAR) * (.3 + r(i + 70) * .7), a = free(x) ? .5 : .16; line(c, [[x, lip(x)], [x + (r(i + 80) - .5) * 2, lip(x) + to]], across(c, lip(x), lip(x) + to, [light(a), light(0)]), 1 + r(i + 90) * 1.6); }
       for (const [wide, a] of [[5, .2], [3, .4], [1.4, .7]]) line(c, bottom, `rgb(170 226 255/${Math.min(1, a * how.rim)})`, wide);
       for (const [x, way] of [[x0, 1], ...open ? [] : [[e, -1]]]) { const g = c.createLinearGradient(x, 0, x + way * 9, 0); g.addColorStop(0, 'rgb(190 232 255/.7)'); g.addColorStop(1, 'rgb(190 232 255/0)'); c.fillStyle = g; c.fillRect(Math.min(x, x + way * 9), y - FAR, 9, down + 9); }
-      how.over?.(c, it);
+      how.over?.(c, it); if (name !== 'wet') KINDS.wet.over(c, it);
     });
     line(c, back, 'rgb(240 250 255/.75)', .7);
     c.fillStyle = '#d9eeff'; for (let i = 0; i < (e - x0) * how.bubbles; i++) { const x = x0 + 9 + r(i + .11) * (e - x0 - 18); if (!free(x, 7)) continue; c.globalAlpha = .25 + r(i) * .4; dot(c, x, edge + 4 + r(i + .37) * (low - edge - 7), .35 + r(i + .59) ** 4 * 1.1); } c.globalAlpha = 1;

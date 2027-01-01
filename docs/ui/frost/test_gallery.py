@@ -183,20 +183,36 @@ class WebsiteTests(unittest.TestCase):
         # Parts of other acts: the end of a fall, of the dive, and how she comes out of the snow again
         self.assertEqual(acts - shown - {"drop", "caught"}, set())
 
-    def test_every_kind_of_ice_has_its_scripts_and_its_picture(self):
+    def test_every_kind_of_ice_has_its_file_and_its_picture(self):
         kinds = re.search(r"const ICE = \[(.*?)\n  \];", self.controls, re.S)[1]
-        found = 0
-        for row in re.findall(r"^    \['[^']+', '([a-z]*)', \[(.*)\]\],$", kinds, re.M):
-            for line, old in re.findall(r"\['([a-z-]+)', '[^']+', '[^']+'(?:, '([a-z]+)')?\]", row[1]):
-                old = old or row[0]
-                with self.subTest(f"{old or 'now'}-{line}"):
-                    found += 1
-                    self.assertTrue((WEBSITE / f"ice/{old or 'now'}-{line}.webp").exists())
-                    if old == "pale":
-                        self.assertRegex((WEBSITE / "pale.js").read_text(encoding="utf-8"), rf"\n    {line}: \{{|KINDS\.{line} =")
-                    elif old:
-                        self.assertRegex((WEBSITE / f"old/{old}/ice-looks.js").read_text(encoding="utf-8"), rf"\b{line}\b")
-        self.assertEqual(found, len(list((WEBSITE / "ice").iterdir())))
+        names = []
+        for row in re.findall(r"^    \['[^']+', '([a-z]+)', \[(.*)\]\],$", kinds, re.M):
+            for kind, other in re.findall(r"\['([a-z-]+)', '[^']+', '[^']+'(?:, '([a-z]+)')?\]", row[1]):
+                names.append((other or row[0], kind))
+        self.assertGreater(len(names), 25)
+        for where, kind in names:
+            with self.subTest(f"{where}-{kind}"):
+                self.assertTrue((WEBSITE / f"ice/{where}-{kind}.webp").exists())
+                source = {"now": PAGE / "ice-looks.js", "pale": WEBSITE / "pale.js"}.get(where, WEBSITE / f"old/{where}.js").read_text(encoding="utf-8")
+                if where != "now":
+                    self.assertRegex(source, rf"\n    {kind}[:(]|KINDS\.{kind} =")
+        self.assertEqual(sorted(f"{where}-{kind}" for where, kind in names), sorted(p.stem for p in (WEBSITE / "ice").iterdir()))
+        # Only the ice itself is kept. The line, the rows and the fox are the ones of today, so each kind can wear each style.
+        self.assertEqual({p.stem for p in (WEBSITE / "old").rglob("*") if p.is_file()}, {where for where, _ in names} - {"now", "pale"})
+
+    def test_every_kind_of_ice_melts_with_its_age(self):
+        # As on the webpage: the first row has melted most, and the last one not at all.
+        for file in (PAGE / "ice-looks.js", WEBSITE / "pale.js", *(WEBSITE / "old").iterdir()):
+            with self.subTest(file.name):
+                source = file.read_text(encoding="utf-8")
+                self.assertRegex(source, r"age = \.5, words = \[\](, pools)? \}")
+                self.assertRegex(source, r"clamp\(1 - age \* 2\)")
+
+    def test_every_kind_of_ice_can_wear_every_style(self):
+        ice = re.search(r'<section id="ice">.*?</section>', read("website.html"), re.S)[0]
+        styles = re.findall(r'data-style="([a-z-]+)"', ice)
+        self.assertEqual(styles, ["ice", "light-snow", "wet", "snow"])
+        self.assertIn("stage.html?show=both&amp;style=ice&amp;ice=pale-ages", ice)
 
     def test_only_the_parts_are_there(self):
         # The owner wants the design and the animations here, not the webpage or a copy of it.

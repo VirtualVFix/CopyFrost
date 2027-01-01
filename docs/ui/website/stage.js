@@ -1,33 +1,37 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// One stage of ../website.html: the real line, time rows, buttons and fox of the website, or an older kind of ice from old/. The page
+// One stage of ../website.html: the real line, time rows, buttons and fox of the website, in any kind of ice and any style. The page
 // says { act: name } to it, and it says { stage, high, acts } back. Everything works from the disk, where a page may not look into
 // another one and may not read a file. See stage.html for what the address may say.
 (async () => {
   const asked = new URLSearchParams(location.search), get = (name, usual) => asked.get(name) || usual, root = document.documentElement, page = new URL('../../../website/page/', location.href);
-  const old = get('old', ''), tone = get('tone', ''), style = get('style', ''), show = get('show', 'both');
+  const style = get('style', 'ice'), show = get('show', 'both'), [from, kind] = get('ice', '-').split('-');
   const OVER = { 'light-snow': 'snow', wet: 'water' }, CAPS = { snow: 'snow-caps', 'light-snow': 'snow-caps', wet: 'dew' }, line = get('line', style === 'snow' ? 'snow' : 'ice'), over = OVER[style] || '', temper = get('temper', line === 'snow' ? 'hunt' : 'chase');
-  // An older folder holds what was different. The rest is in the other one.
-  const SAME = { frosted: 'clear', melting: 'first' }, from = name => tone && name === 'ice-looks.js' ? new URL('pale.js', here) : old ? new URL(`old/${/^pup/.test(name) && SAME[old] || old}/${name}`, here) : new URL(name, page), here = location.href;
+  // A kind of ice that was asked for stays below each style, below deep snow, too. DUSK: how much darker an older one is where she hasn't been.
+  const here = location.href, DUSK = { first: .42, melting: .42, clear: .3, frosted: .3 }, looks = new URL(...from === 'pale' ? ['pale.js', here] : DUSK[from] ? [`old/${from}.js`, here] : ['ice-looks.js', page]), deep = from && line === 'snow';
   // The time rows of the page (#privacy)
   const ROWS = '<dl class="ice"><div><dt>Secrets</dt><dd>10 minutes</dd></div><div><dt>Media</dt><dd>24 hours</dd></div><div><dt>Text, code and data</dt><dd>7 days</dd></div><div><dt>Links and files</dt><dd>30 days</dd></div><div><dt>Colors and pins</dt><dd>No time limit</dd></div></dl>';
   const NAMES = ['Kept', 'Find', 'Filter', 'Paste', 'Menu', 'Screenshot', 'Transform', 'Edit', 'Four views', 'Key and pin', 'Customize', 'Enjoy'], LONG = 3.4, PLAIN = ['plain', 'fox'];
   const make = html => { const box = document.createElement('div'); box.innerHTML = html; document.body.append(box.firstElementChild); return document.body.lastElementChild; };
-  const load = name => new Promise((done, fail) => document.body.append(Object.assign(document.createElement('script'), { src: from(name + '.js'), onload: done, onerror: fail })));
+  const load = name => new Promise((done, fail) => document.body.append(Object.assign(document.createElement('script'), { src: name.href || new URL(name + '.js', page), onload: done, onerror: fail })));
   const sheet = (href, first) => new Promise(done => document.head[first ? 'prepend' : 'append'](Object.assign(document.createElement('link'), { rel: 'stylesheet', href, onload: done, onerror: done })));
   // The scripts of the page ask for their pictures beside the page. The ferns come as text, because the frost reads their points (art.js).
-  if (old || /top|buttons/.test(show)) await new Promise(done => document.body.append(Object.assign(document.createElement('script'), { src: 'art.js', onload: done })));
-  if (!old) document.head.prepend(Object.assign(document.createElement('base'), { href: page }));
+  if (DUSK[from] || /top|buttons/.test(show)) await load(new URL('art.js', here));
+  document.head.prepend(Object.assign(document.createElement('base'), { href: page }));
   const { get: read, set: write } = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
   Object.defineProperty(HTMLImageElement.prototype, 'src', { configurable: true, get: read, set(to) { write.call(this, /ice-bloom-dark/.test(to) ? FERNS : to); } });
-  Object.assign(root.dataset, { style: style || 'ice', line, over, tone }); if (temper === 'chase') root.dataset.chase = 'yes';
+  Object.assign(root.dataset, { style, line, over, tone: from === 'pale' ? kind : '' }); if (temper === 'chase') root.dataset.chase = 'yes';
   // The rows are pale on every ground but the ice (take.js).
-  root.classList.toggle('pale', old ? line === 'ice' || /snow|fire|fox|plain/.test(line) : line !== 'ice');
+  root.classList.toggle('pale', line !== 'ice' && !deep);
   // The large stages are enlarged by CSS, so their canvases need more points.
   if (show === 'fox' || show === 'top') { const real = devicePixelRatio; Object.defineProperty(window, 'devicePixelRatio', { get: () => real * 3.4 }); }
   // In the order of the page, and before the style of the stage
-  await Promise.all([sheet(from('below.css'), true), sheet(from('pup.css'), true), sheet(new URL('take.css', page), true)]);
+  await Promise.all(['below', 'pup', 'take'].map(name => sheet(new URL(name + '.css', page), true)));
 
-  const scripts = async () => { for (const name of ['pup', 'trail', 'ice-looks']) if (name !== 'ice-looks' || !/snow|fire/.test(line)) await load(name); if (over) await load(over === 'snow' ? 'dust' : 'water'); await load('pup-looks'); };
+  const scripts = async () => {
+    await load('pup'); await load('trail'); if (line === 'ice' || deep) await load(looks);
+    if (from) { await load(new URL('kinds.js', here)); if (DUSK[from]) { await CFLooks.ready?.(kind); CFKinds.wrap(CFLooks, kind, DUSK[from], DUSK[from] < .4); } }
+    if (over) await load(over === 'snow' ? 'dust' : 'water'); await load('pup-looks');
+  };
 
   // The line of the tour, with a short tour of its own
   function live() {
@@ -124,6 +128,7 @@
   if (show === 'line' || show === 'both') make('<div class="night"><div class="row"></div></div>'), make(`<div class="bits"><button data-do="play">Play</button><button data-do="end">Jump to the end</button><button data-do="near" aria-pressed="false">Look closer</button></div>`);
   if (show === 'rows' || show === 'both') make('<div class="rows"></div>').innerHTML = ROWS;
   await scripts(); if (show === 'line' || show === 'both') live(); if (show === 'rows' || show === 'both') await load('stairs');
+  if (deep) CFKinds.under(document.querySelector('.way'), document.querySelector('.ice'));
   const high = () => Math.ceil(Math.max(...[...document.body.children].filter(el => el.matches('.big,.bits,.rows,.all-buttons')).map(el => el.getBoundingClientRect().bottom)) + (/both|line|rows/.test(show) ? 14 : 0));
   const stage = { fox: large, top, buttons }[show]; const { acts, act } = stage ? await stage() : {}, tell = what => parent.postMessage({ stage: what, high: high(), acts }, '*');
   addEventListener('message', ({ source, data }) => { if (source === parent && acts?.includes(data?.act)) act(data.act); });

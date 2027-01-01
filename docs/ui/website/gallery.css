@@ -36,7 +36,7 @@ button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:va
 .group{display:flex;flex-wrap:wrap;align-content:start;gap:8px}
 .group h3{flex:0 0 100%}
 .kinds{display:grid;gap:26px;margin-top:20px}
-.kinds .group{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.kinds .group{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
 .kinds h3{grid-column:1/-1}
 .kind{padding:0 0 9px;overflow:hidden;text-align:center}
 .kind img{display:block;width:100%;height:auto;margin-bottom:8px;background:#04173a}
