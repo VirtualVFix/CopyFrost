@@ -1,8 +1,8 @@
 # CopyFrost: secure clipboard manager for macOS.
 # Copyright (C) 2026 CopyFrost.
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The gallery shows dated blocks for the app and the website, and every page behind them leads back to it. The page about the website
-shows what is really there, and works from the disk."""
+"""The gallery shows five dated blocks, and every page behind them leads back to it. The page behind the block about the webpage shows
+what is really there, and works from the disk."""
 from html.parser import HTMLParser
 from pathlib import Path
 import importlib.util
@@ -15,7 +15,7 @@ sys.dont_write_bytecode = True
 UI = Path(__file__).resolve().parent.parent
 # Built locally and kept out of git, so a fresh checkout doesn't have them.
 BUILT = {"compare.html"}
-BLOCKS = ["studio", "compare", "artwork", "initial", "website-fox", "website-tour", "website-rows", "website-buttons", "website-ice"]
+BLOCKS = ["studio", "compare", "artwork", "initial", "webpage"]
 WEBSITE = UI / "website"
 PAGE = UI.parents[1] / "website/page"
 
@@ -36,12 +36,16 @@ class Outline(HTMLParser):
         if tag == "a" and a.get("href"):
             self.links.append(a["href"])
         if "data-card" in a:
-            self.cards[a["data-card"]] = {"tag": tag, "times": [], "text": "", "tags": []}
+            self.cards[a["data-card"]] = {"tag": tag, "times": [], "text": "", "tags": [], "links": [], "pictures": []}
             self.open.append(a["data-card"])
         elif self.open:
             self.cards[self.open[-1]]["tags"].append(tag)
             if tag == "time":
                 self.cards[self.open[-1]]["times"].append(a.get("datetime", ""))
+            elif tag == "a":
+                self.cards[self.open[-1]]["links"].append(a.get("href", ""))
+            elif tag == "img":
+                self.cards[self.open[-1]]["pictures"].append(a.get("src", ""))
 
     def handle_endtag(self, tag):
         if self.open and tag == self.cards[self.open[-1]]["tag"]:
@@ -68,6 +72,20 @@ class GalleryTests(unittest.TestCase):
 
     def test_blocks_in_order(self):
         self.assertEqual(list(self.gallery.cards), BLOCKS)
+
+    def test_blocks_look_the_same(self):
+        # The owner wants one block for the webpage, in the same form as the blocks about the app.
+        shapes = {name: [t for t in card["tags"] if t not in ("a", "span", "time")] for name, card in self.gallery.cards.items()}
+        for name, shape in shapes.items():
+            with self.subTest(name):
+                self.assertEqual(shape, shapes["studio"])
+                self.assertEqual(self.gallery.cards[name]["pictures"], [f"assets/gallery/{name}.webp"])
+        self.assertEqual(sorted(p.stem for p in (UI / "assets/gallery").glob("*.webp")), sorted(BLOCKS))
+
+    def test_the_webpage_block_leads_to_every_part(self):
+        parts = re.findall(r'<section id="([a-z]+)">', read("website.html"))
+        self.assertEqual(len(parts), 5)
+        self.assertEqual(self.gallery.cards["webpage"]["links"], ["website.html", *(f"website.html#{p}" for p in parts)])
 
     def test_every_block_has_a_date_and_a_description(self):
         for page in (self.gallery, self.initial):

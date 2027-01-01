@@ -28,7 +28,7 @@ open CopyFrost/docs/ui/gallery.html
 Without Git, choose **Code → Download ZIP** on GitHub and open the same file.
 
 ## The gallery
-`gallery.html` is the way in. It has a section for the app and one for the website, and each page links back to it.
+`gallery.html` is the way in. It has five blocks, and each page links back to it.
 
 | Block | Page | What you see |
 |---|---|---|
@@ -36,7 +36,7 @@ Without Git, choose **Code → Download ZIP** on GitHub and open the same file.
 | Design vs. native app | `compare.html` | Each screen of the design next to the same window of the real app, in Light and Dark. General, the status menu, History and the Quick strip are there in all eleven other languages too, next to the English design. This page is too large for the repository. [Its guide](frost/README.md) shows how to make it. |
 | Artwork and icons | `copyfrost.html` | The four app icons, the three wallpapers and the animated menu bar symbols |
 | Initial design | `initial-design.html`, `icons.html` | The first screens and icon ideas, from before the app was called CopyFrost. For reference only. |
-| The moving parts of the website | `website.html` | Every animation of the small fox with a button for each, the line of the tour, the rows of "How long a copy stays on ice" and the buttons in each style, and all kinds of ice. All of it is live. Only the parts are there, not the webpage. |
+| Webpage design and animations | `website.html` | Every animation of the small fox with a button for each, the line of the tour, the rows of "How long a copy stays on ice" and the buttons in each style, and all kinds of ice. All of it is live. Only the parts are there, not the webpage. |
 
 <p align="center">
   <img src="assets/gallery/compare.webp" width="49%" alt="The comparison page: the History window as a design on the left and as a real app window on the right">
@@ -95,6 +95,6 @@ The newest decision in [updates.md](studio/updates.md) wins over older pages and
 | `studio.html`, `studio/` | The studio. `studio/build.py` takes `studio/base.html`, the page the prototype started from, applies the changes of the other modules and writes `studio/snapshot.js`. |
 | `gallery.html`, `assets/` | The gallery, and the pictures of this page |
 | `copyfrost.html`, `copyfrost/` | The artwork: app icons and wallpapers in Light and Dark |
-| `website.html`, `website/` | The moving parts of the website. `stage.js` runs the scripts of `website/page/`, so a change of the page is seen here at once. `pale.js` draws the pale ice that isn't chosen yet, `old/` holds the scripts of earlier ice, and `ice/` the pictures of all kinds. |
+| `website.html`, `website/` | The design and the animations of the webpage. `stage.js` runs the scripts of `website/page/`, so a change of the page is seen here at once. `pale.js` draws the pale ice that isn't chosen yet, `old/` holds the scripts of earlier ice, and `ice/` the pictures of all kinds. |
 | `frost/` | The list of compared screens and the scripts that take the pictures |
 | Other pages and notes | Earlier designs. They aren't updated. |

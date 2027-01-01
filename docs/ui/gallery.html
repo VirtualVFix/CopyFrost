@@ -29,7 +29,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 -apple-system,
 main{width:min(1160px,100% - 48px);margin:0 auto;padding:34px 0 56px}
 header{display:flex;align-items:center;gap:14px;margin-bottom:26px}
 header img{width:48px;height:48px;border-radius:22.5%}
-h1,h2,h3,p{margin:0}
+h1,h2,p{margin:0}
 h1{font-size:24px;line-height:1.2;letter-spacing:-.6px}
 header p,.about,time{color:var(--dim)}
 .blocks{display:grid;grid-template-columns:1fr 1fr;gap:22px}
@@ -38,17 +38,11 @@ article:hover{border-color:var(--link)}
 article>img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;object-position:top;border-bottom:1px solid var(--edge)}
 .text{display:flex;flex-direction:column;flex:1;padding:16px 18px 18px}
 .head{display:flex;align-items:baseline;justify-content:space-between;gap:16px}
-.parts{display:flex;gap:18px;margin-left:auto;font-size:15px}
-.parts a{color:var(--link);text-decoration:none}
-.parts a:hover{text-decoration:underline}
-.parts a:focus-visible{outline:2px solid var(--link);outline-offset:4px;border-radius:3px}
-.part{margin:0 0 12px;font-size:20px;letter-spacing:-.4px;scroll-margin-top:20px}
-.blocks+.part{margin-top:40px}
-h3{font-size:17px;letter-spacing:-.3px}
-h3 a{color:inherit;text-decoration:none}
-h3 a:after{content:"";position:absolute;inset:0;border-radius:14px}
-h3 a:focus-visible{outline:none}
-h3 a:focus-visible:after{outline:3px solid var(--link);outline-offset:-3px}
+h2{font-size:17px;letter-spacing:-.3px}
+h2 a{color:inherit;text-decoration:none}
+h2 a:after{content:"";position:absolute;inset:0;border-radius:14px}
+h2 a:focus-visible{outline:none}
+h2 a:focus-visible:after{outline:3px solid var(--link);outline-offset:-3px}
 .date{flex:none;font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
 .about{margin:5px 0 12px}
 .about span{display:block}
@@ -56,23 +50,21 @@ h3 a:focus-visible:after{outline:3px solid var(--link);outline-offset:-3px}
 .more a{position:relative;color:var(--link);text-decoration:none}
 .more a:hover{text-decoration:underline}
 .more a:focus-visible{outline:2px solid var(--link);outline-offset:3px;border-radius:3px}
-@media(max-width:780px){header{flex-wrap:wrap}header>div{flex:1}.parts{flex:0 0 100%}.blocks{grid-template-columns:1fr}main{width:calc(100% - 28px)}.head{flex-wrap:wrap;gap:0 16px}}
+@media(max-width:780px){.blocks{grid-template-columns:1fr}main{width:calc(100% - 28px)}.head{flex-wrap:wrap;gap:0 16px}}
 </style>
 </head>
 <body>
 <main>
 <header>
   <img src="copyfrost/ice-fold-dark.png" alt="">
-  <div><h1>CopyFrost design gallery</h1><p>The current design, how the app matches it, where it started, and the moving parts of the website.</p></div>
-  <nav class="parts" aria-label="Parts of the gallery"><a href="#app">App</a><a href="#website">Website</a></nav>
+  <div><h1>CopyFrost design gallery</h1><p>The current design, how the app matches it, where it started, and the webpage.</p></div>
 </header>
-<h2 class="part" id="app">App</h2>
-<section class="blocks" aria-labelledby="app">
+<section class="blocks">
 
 <article data-card="studio">
   <img src="assets/gallery/studio.webp" width="960" height="540" alt="History in the design studio, with its specification beside it">
   <div class="text">
-    <div class="head"><h3><a href="studio.html">Design studio and specification</a></h3>
+    <div class="head"><h2><a href="studio.html">Design studio and specification</a></h2>
       <span class="date">Updated <time data-paths="docs/ui/studio docs/ui/studio.html docs/specs" datetime="2026-12-29">29 Dec 2026</time></span></div>
     <p class="about">The current design of every screen, to click through with sample data. Inspect shows the rules, workflow and parts behind each control.</p>
     <nav class="more" aria-label="Studio screens">
@@ -84,7 +76,7 @@ h3 a:focus-visible:after{outline:3px solid var(--link);outline-offset:-3px}
 <article data-card="compare">
   <img src="assets/gallery/compare.webp" width="960" height="540" alt="One screen as a design and as a native app window, side by side">
   <div class="text">
-    <div class="head"><h3><a href="compare.html">Design vs. native app</a></h3>
+    <div class="head"><h2><a href="compare.html">Design vs. native app</a></h2>
       <span class="date">Pictures of <time id="compare-date" datetime="2026-12-30">30 Dec 2026</time></span></div>
     <p class="about">Each screen of the design next to the same window of the real Swift app, in Light and Dark. Shows what matches and what still differs.
       General, the status menu, History and the Quick strip are there in every language of the app too, next to the English design.
@@ -98,7 +90,7 @@ h3 a:focus-visible:after{outline:3px solid var(--link);outline-offset:-3px}
 <article data-card="artwork">
   <img src="assets/gallery/artwork.webp" width="960" height="540" alt="Four fox app icons in Light and Dark, and the menu bar animations">
   <div class="text">
-    <div class="head"><h3><a href="copyfrost.html">CopyFrost artwork and icons</a></h3>
+    <div class="head"><h2><a href="copyfrost.html">CopyFrost artwork and icons</a></h2>
       <span class="date">Updated <time data-paths="docs/ui/copyfrost docs/ui/copyfrost.html docs/ui/brand-preview.css docs/ui/brand-preview.js docs/ui/fox-capture.css" datetime="2026-12-26">26 Dec 2026</time></span></div>
     <p class="about">The four app icons, three wallpapers and the animated menu bar symbols. Shows how they look in Light and Dark, and in the app's windows.</p>
     <nav class="more" aria-label="Artwork">
@@ -110,7 +102,7 @@ h3 a:focus-visible:after{outline:3px solid var(--link);outline-offset:-3px}
 <article data-card="initial">
   <img src="assets/gallery/initial.webp" width="960" height="540" alt="The first History panel of CopyFrost">
   <div class="text">
-    <div class="head"><h3><a href="initial-design.html">Initial design</a></h3>
+    <div class="head"><h2><a href="initial-design.html">Initial design</a></h2>
       <span class="date"><time datetime="2026-06-08">8 Jun</time> to <time datetime="2026-12-21">21 Dec 2026</time></span></div>
     <p class="about">The app before it became CopyFrost: the first CopyFrost screens, the interactive Swift design and the early icon proposals. For reference only.</p>
     <nav class="more" aria-label="Initial design">
@@ -119,67 +111,14 @@ h3 a:focus-visible:after{outline:3px solid var(--link);outline-offset:-3px}
   </div>
 </article>
 
-</section>
-
-<h2 class="part" id="website">Website</h2>
-<section class="blocks" aria-labelledby="website">
-
-<article data-card="website-fox">
-  <img src="assets/gallery/website-fox.webp" width="960" height="540" alt="The small fox, large, on a block of ice with her glowing steps">
+<article data-card="webpage">
+  <img src="assets/gallery/webpage.webp" width="960" height="540" alt="The time rows as wet ice, the buttons with a little snow, and the line of the tour with the small fox">
   <div class="text">
-    <div class="head"><h3><a href="website.html#fox">The fox and all she can do</a></h3>
-      <span class="date">Updated <time data-paths="website/page/pup.js website/page/perch.js" datetime="2027-01-01">1 Jan 2027</time></span></div>
-    <p class="about">Every animation of the small fox, one button for each: on ice, in light snow, in the water and in deep snow. On the line of the tour, and on the button Top.</p>
-    <nav class="more" aria-label="The fox and all she can do">
-      <a href="website.html#fox">Animations</a>
-    </nav>
-  </div>
-</article>
-
-<article data-card="website-tour">
-  <img src="assets/gallery/website-tour.webp" width="960" height="540" alt="The line of the tour in four styles: ice, light snow, wet and deep snow">
-  <div class="text">
-    <div class="head"><h3><a href="website.html#tour">The line of the tour</a></h3>
-      <span class="date">Updated <time data-paths="website/page/trail.js website/page/dust.js website/page/water.js" datetime="2027-01-01">1 Jan 2027</time></span></div>
-    <p class="about">The way of the fox below the tour in all four styles, with her steps in light, in snow and through puddles. Also the older lines.</p>
-    <nav class="more" aria-label="The line of the tour">
-      <a href="website.html#tour-ice">Ice</a><a href="website.html#tour-light-snow">Light snow</a><a href="website.html#tour-wet">Wet</a><a href="website.html#tour-snow">Snow</a><a href="website.html#lines">Older lines</a>
-    </nav>
-  </div>
-</article>
-
-<article data-card="website-rows">
-  <img src="assets/gallery/website-rows.webp" width="960" height="540" alt="The five time rows as blocks of ice, with water that drips from one to the next">
-  <div class="text">
-    <div class="head"><h3><a href="website.html#rows">How long a copy stays on ice</a></h3>
-      <span class="date">Updated <time data-paths="website/page/stairs.js website/page/dust.js website/page/water.js" datetime="2027-01-01">1 Jan 2027</time></span></div>
-    <p class="about">The time rows in all four styles. The younger a row, the more it has melted. The fox uses them as stairs.</p>
-    <nav class="more" aria-label="How long a copy stays on ice">
-      <a href="website.html#rows-ice">Ice</a><a href="website.html#rows-light-snow">Light snow</a><a href="website.html#rows-wet">Wet</a><a href="website.html#rows-snow">Snow</a>
-    </nav>
-  </div>
-</article>
-
-<article data-card="website-buttons">
-  <img src="assets/gallery/website-buttons.webp" width="960" height="540" alt="The buttons of the webpage in the wet style, misted over, with beads of water">
-  <div class="text">
-    <div class="head"><h3><a href="website.html#buttons">The buttons</a></h3>
-      <span class="date">Updated <time data-paths="website/page/rime.js website/page/snow-caps.js website/page/dew.js" datetime="2027-01-01">1 Jan 2027</time></span></div>
-    <p class="about">How all buttons freeze, wear snow or mist over in the four styles, and what they do when they get warm.</p>
-    <nav class="more" aria-label="The buttons">
-      <a href="website.html#buttons">Buttons in four styles</a>
-    </nav>
-  </div>
-</article>
-
-<article data-card="website-ice">
-  <img src="assets/gallery/website-ice.webp" width="960" height="540" alt="Five new kinds of pale ice with dark words, side by side">
-  <div class="text">
-    <div class="head"><h3><a href="website.html#ice">All kinds of ice</a></h3>
-      <span class="date">Updated <time data-paths="website/page/ice-looks.js docs/ui/website/pale.js docs/ui/website/old" datetime="2027-01-01">1 Jan 2027</time></span></div>
-    <p class="about">New and to choose from: foggy, white and blue ice with dark words. Then the ice with fine cracks that is on the webpage, and every kind from before.</p>
-    <nav class="more" aria-label="All kinds of ice">
-      <a href="website.html#ice">Kinds of ice</a>
+    <div class="head"><h2><a href="website.html">Webpage design and animations</a></h2>
+      <span class="date">Updated <time data-paths="docs/ui/website docs/ui/website.html website/page/pup.js website/page/perch.js website/page/trail.js website/page/stairs.js website/page/dust.js website/page/water.js website/page/rime.js website/page/snow-caps.js website/page/dew.js website/page/ice-looks.js" datetime="2027-01-01">1 Jan 2027</time></span></div>
+    <p class="about">The small fox with everything she can do, the line of the tour, the time rows, the buttons and every kind of ice. All of it moves, in four styles: ice, light snow, wet and snow.</p>
+    <nav class="more" aria-label="Parts of the webpage">
+      <a href="website.html#fox">Fox</a><a href="website.html#tour">Tour line</a><a href="website.html#rows">Time rows</a><a href="website.html#buttons">Buttons</a><a href="website.html#ice">Kinds of ice</a>
     </nav>
   </div>
 </article>
