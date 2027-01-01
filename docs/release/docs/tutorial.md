@@ -36,24 +36,34 @@ CopyFrost now saves what you copy. **Skip setup** starts with the default choice
 > macOS may ask if CopyFrost can read the clipboard. It needs this to save new copies.
 
 ## 2. Copy something and find it again
-Anything you copied earlier is a few keys away.
+Anything you copied earlier is a click or a few keys away.
 
 1. Copy a few things in other apps: a sentence, a link, a picture.
 2. Press **⌥⌘V**. History opens with the newest copies. Pinned items come first.
-3. Select an item with **↑** and **↓**, then press **Return**. The item is on the clipboard again.
+3. Copy an item in one of the ways below. It's on the clipboard again.
 4. Go to your document and press **⌘V**.
+
+You don't have to type anything. Use the mouse or the keyboard:
+
+| With | Do this |
+|---|---|
+| Mouse | Click the item, then **Copy** |
+| Arrow keys | Select the item with **↑** and **↓**, then press **Return** |
+| Number keys | Press **⌘1** to **⌘9** for one of the nine numbered items |
+
+By default CopyFrost only copies the item. It can also paste it for you, and one click on a row can be enough. Both are in part 3.
 
 ![History with a list of copied items on the left and the whole text of the selected one on the right](images/tutorial/copy-history.webp "Return or the Copy button puts the selected item on the clipboard")
 
 | Key | What it does |
 |---|---|
-| Return | Copy the selected item |
-| ⌥Return | Copy it as plain text |
-| ⌘1 to ⌘9 | Copy one of the nine numbered items |
+| ⌥Return | Copy the selected item as plain text |
 | ⌘F | Go back to the search field |
 | ⌘. | Open the menu of the item |
 
 ### Search
+When the list is long, search it.
+
 1. Press **⌥⌘V**.
 2. Type a word. CopyFrost looks in the text of your items, in file names and in app names.
 
@@ -84,7 +94,7 @@ From now on, choosing an item pastes it into the app you came from, and the butt
 
 - Until macOS allows it, CopyFrost goes on copying and the buttons still say **Copy**.
 - To only copy one item, choose **Copy without pasting** in its menu.
-- To paste with one click on a row, open **Settings → View** and set **History** under **On row click** to **Paste on click**. While CopyFrost only copies, the choice is called **Copy on click**. **Menu** and **Quick strip** have the same choice.
+- To paste with one click on a row, open **Settings → View → Row actions** and set **History** under **On row click** to **Paste on click**. While CopyFrost only copies, the choice is called **Copy on click**. **Menu** and **Quick strip** have this choice too. In the Quick strip it's on from the start.
 
 ## 4. Choose how History looks
 Pick the window that suits your work.
@@ -100,7 +110,7 @@ Pick the window that suits your work.
 | Side preview | Reading an item beside the list. This is the default. |
 | Space peek | A narrow window. Click an item, or move to it, to open it in place. |
 | List only | A plain list. Press Space when you want to see an item. |
-| Quick strip | Cards in one to four rows. Click a card to copy or paste it, or press Space to look at it first. **Full history** opens the list. |
+| Quick strip | Cards in one to four rows. Click a card or press its number to copy or paste it, or press Space to look at it first. **Full history** opens the list. |
 
 ![The Quick strip, a row of numbered cards with text, pictures and videos](images/tutorial/strip.webp "Each card has its number, and Full history is at the top right")
 
@@ -380,10 +390,11 @@ You can change most of them in **Settings → Keyboard**.
 |---|---|
 | ⌥⌘V | Open History, from any app |
 | ⌃⌥⌘L | Lock CopyFrost, from any app |
-| ↑ ↓ | Select an item |
+| ↑ ↓ | Select an item. In the Quick strip also ← →. |
 | Return | Copy or paste the item |
 | ⌥Return | The same as plain text |
 | ⌘1 to ⌘9 | Copy or paste a numbered item |
+| 1 to 9 | The same in the Quick strip, without ⌘ |
 | ⌥⌘1 to ⌥⌘9 | The same as plain text |
 | ⌥⌘Return | Repeat the last transform |
 | Space | Open or close an item, when the side preview is off and the search field is empty |

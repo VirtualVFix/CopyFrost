@@ -205,7 +205,7 @@ class WebsiteTests(unittest.TestCase):
         for file in (PAGE / "ice-looks.js", WEBSITE / "pale.js", *(f for f in (WEBSITE / "old").iterdir() if f.name != "dark.js")):
             with self.subTest(file.name):
                 source = file.read_text(encoding="utf-8")
-                self.assertRegex(source, r"age = \.5, words = \[\](, pools)? \}")
+                self.assertRegex(source, r"age = \.5,( years = age,)? words = \[\](, pools)? \}")
                 self.assertRegex(source, r"clamp\(1 - age \* 2\)")
 
     def test_every_kind_of_ice_can_wear_every_style(self):

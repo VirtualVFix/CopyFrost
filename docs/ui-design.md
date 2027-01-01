@@ -105,9 +105,12 @@ What's New opens as a tour of five slides:
 
 ## 3. Interaction model & smart-paste
 
-CopyFrost is keyboard-first: open with ⌥⌘V, move with arrows, act with a single
-key. The defining behavior is **smart-paste** — picking an item both updates the
-system clipboard and, if you turn that on, pastes it for you.
+History works with the keyboard and with the mouse: open it with ⌥⌘V, then pick an item
+with a click and its Copy button, with the arrows and Return, or with ⌘1 to ⌘9. In Quick strip
+a click or a plain 1 to 9 is enough. Typing searches, and is never needed to pick something.
+Using an item puts it on the system clipboard. If you turn on **Paste into active app**,
+CopyFrost also pastes it for you (smart-paste). Separately, **Copy on click** or
+**Paste on click** makes one click on a History row enough.
 
 When the user invokes ⌥⌘V and chooses an entry:
 

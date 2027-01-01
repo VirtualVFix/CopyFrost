@@ -1,6 +1,6 @@
 # CopyFrost privacy policy
 
-Effective 26 December 2026. This policy covers the CopyFrost app for Mac from the App Store and Release builds made from this repository.
+Effective 1 January 2027. This policy covers the CopyFrost app for Mac from the App Store and Release builds made from this repository.
 
 > [SUPPORT.md](SUPPORT.md): How to get help  
 > [docs/engineering/local-history.md](docs/engineering/local-history.md): Technical details of the local history
@@ -54,6 +54,10 @@ Data leaves CopyFrost only when you or macOS move it:
 - When you save an item or the log as a file, that file is yours to manage.
 - When you open a link, such as Support, your browser opens the website and that website's privacy policy applies.
 - If you share analytics with app developers in macOS, Apple can send the developer crash reports. Apple's privacy policy covers this.
+
+## The website
+
+The CopyFrost website sets no cookies and loads nothing from other servers. GitHub, which hosts it, logs the IP addresses of visitors.
 
 ## Children
 

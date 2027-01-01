@@ -88,7 +88,7 @@ window.CFOver = () => {
     // she drinks. wants: what she does before anything else
     flows: true, likes: x => x === undefined ? ['paddle', 'plop', 'fuss', 'drink'] : [...under(at, x) ? ['paddle', 'plop', 'plop'] : [], 'fuss', ...under(at, x + turn * 21) ? ['drink', 'drink'] : []], wants: rested => rested > .5 && fur.wet > .42 ? 'dry' : '',
     // All ice is wet now. The youngest has nearly gone, and the oldest only begins to melt.
-    ice: age => ({ age: .06 + age * .38, wet: true, pools: [] }),
+    ice: age => ({ age: .06 + age * .38, years: age, wet: true, pools: [] }),
     lay(list) {
       blocks = list; pools = blocks.map(({ pools, y }) => pools.map(([x, wide]) => pool(x, y + .6, wide * 1.55, DEEP))); runs = [];
       tips = blocks.flatMap(({ tips }, row) => tips.map(([x, y]) => ({ x, y, row, size: 0 })));
