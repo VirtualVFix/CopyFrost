@@ -23,10 +23,12 @@
 //        tread (the snow on Top, also the light one, gives way under the fox, flies when she runs, comes back, and is gone while the button is warm),
 //        over (the little snow of light-snow and the water of wet give way to the fox, fly and come to rest, and cost nothing while she sleeps out of view; the water
 //        on the buttons still runs after minutes),
-//        perch (the fox is on Top only where she is neither on the line nor on the rows, she never lies in the way of the button, and all that she does fits on it). OUT gets a picture before and after, but not from Firefox.
+//        perch (the fox is on Top only where she is neither on the line nor on the rows, she never lies in the way of the button, and all that she does fits on it),
+//        season (the button for the style: at the top right at every width, its list by pointer and by keys, a choice that holds in the address and is stored nowhere, and no button
+//        without its scripts). OUT gets a picture before and after, but not from Firefox.
 // In top, middle, play and press every frame of the change is looked at: no words of another scene, no opening behind a later scene, no empty stage.
-const playwright = require('playwright-core'), { exe, gpu } = require('./browser.cjs'), { mkdirSync } = require('node:fs'), http = require('node:http');
-const ALL = 'top,middle,below,play,later,early,moved,soon,steps,up,press,swipe,turn,reload,broken,frost,motion,film,line,stuck,away,calm,simple,style,caps,heat,ice,clock,corner,tread,over,perch';
+const playwright = require('playwright-core'), { exe, gpu, steady } = require('./browser.cjs'), { mkdirSync } = require('node:fs'), http = require('node:http');
+const ALL = 'top,middle,below,play,later,early,moved,soon,steps,up,press,swipe,turn,reload,broken,frost,motion,film,line,stuck,away,calm,simple,style,caps,heat,ice,clock,corner,tread,over,perch,season';
 const [engine = 'chromium', sizes = '1440x900,390x664t,844x390t', cases = ALL, out = ''] = process.argv.slice(2);
 const FILM = /video\/opening\/[a-z-]+\.mp4/, address = process.env.ADDRESS || 'http://127.0.0.1:8791/page/', wait = ms => new Promise(done => setTimeout(done, ms)), faults = [], left_out = [];
 if (out) mkdirSync(out, { recursive: true });
@@ -186,6 +188,227 @@ async function buttons(page) {
   }
   return all;
 }
+// The button for the style (seasons.js). Each part opens a context of its own, with its own luck (steady), and one that stops doesn't take the others along.
+// On a usual day a luck of .65 is light snow, .8 water and .95 snow.
+const STYLE_NAMES = { ice: 'Ice', 'light-snow': 'Light snow', wet: 'Thaw', snow: 'Snow' }, USUAL_DAY = '?date=07-01';
+// Runs in the page: the pictures that can be seen in an element, each as its drawing, whatever its size.
+const drawings = el => [el, ...el.querySelectorAll('*')].flatMap(one => {
+  if (!one.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return [];
+  const own = one.localName === 'svg' ? [one.innerHTML.replace(/<title>.*?<\/title>|\s+/g, '')] : one.localName === 'img' ? [one.getAttribute('src')] : [];
+  return own.concat([null, '::before', '::after'].flatMap(part => { const css = getComputedStyle(one, part); return [css.backgroundImage, css.maskImage].filter(image => image?.includes('url(')); }));
+});
+// Runs in the page: what's wrong with where the button stands, and with the links beside it.
+const misplaced = () => {
+  const wrong = [], button = document.querySelector('.season-button'), wide = document.documentElement.clientWidth;
+  if (!button?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return ['there is no button'];
+  const box = el => el.getBoundingClientRect(), seen = el => { const at = box(el); return el.contains(document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2)); };
+  const meet = (a, b) => a.left < b.right - .5 && b.left < a.right - .5 && a.top < b.bottom - .5 && b.top < a.bottom - .5, own = box(button);
+  if (own.width < 39.5 || own.height < 39.5) wrong.push(`the button is ${Math.round(own.width)} x ${Math.round(own.height)} px`);
+  if (own.left < 0 || own.right > wide || own.top < 0 || own.bottom > 110 || own.right < wide * .85) wrong.push(`the button isn't at the top right, it's at ${Math.round(own.left)} to ${Math.round(own.right)} of ${wide}, ${Math.round(own.top)} down`);
+  if (!seen(button)) wrong.push('something lies on the button');
+  const links = [...document.querySelectorAll('.bar a')].filter(link => link.checkVisibility());
+  for (const [i, link] of links.entries()) {
+    const words = link.textContent.trim(), at = box(link);
+    if (meet(at, own)) wrong.push(`the button lies on the link ${words}`);
+    if (at.left < 0 || at.right > wide || !seen(link)) wrong.push(`the link ${words} can't be pressed`);
+    for (const other of links.slice(i + 1)) if (meet(at, box(other))) wrong.push(`the links ${words} and ${other.textContent.trim()} lie on each other`);
+  }
+  if (Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) > wide) wrong.push('the page goes sideways');
+  return wrong;
+};
+// Runs in the page: the open list. off: its items that aren't wholly in view, or that something lies on.
+const listed = () => {
+  const menu = document.querySelector('#seasons'), items = [...menu?.querySelectorAll('[role=menuitemradio]') || []];
+  return {
+    open: !!menu?.checkVisibility({ opacityProperty: true, visibilityProperty: true }), role: menu?.getAttribute('role'), expanded: document.querySelector('.season-button')?.getAttribute('aria-expanded'),
+    styles: items.map(item => item.dataset.style), names: items.map(item => item.textContent.trim()), checked: items.filter(item => item.getAttribute('aria-checked') === 'true').map(item => item.dataset.style),
+    off: items.filter(item => { const at = item.getBoundingClientRect(); return !(at.width && at.left >= 0 && at.top >= 0 && at.right <= document.documentElement.clientWidth && at.bottom <= innerHeight && item.contains(document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2))); }).map(item => item.dataset.style),
+    wide: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+  };
+};
+async function season(browser, size, bad) {
+  const touch = size.endsWith('t'), [width, height] = size.replace('t', '').split('x').map(Number), phone = touch && engine !== 'firefox';
+  const shot = async (page, when) => { if (out && engine !== 'firefox') await page.screenshot({ path: `${out}/${engine}-${size}-season-${when}.png` }); };
+  const desk = { viewport: { width: 1440, height: 900 } }, own = { viewport: { width, height }, ...phone && { hasTouch: true, isMobile: true } };
+  const part = async (what, luck, options, does) => {
+    let context;
+    try {
+      context = await browser.newContext(options); context.setDefaultTimeout(6000); await steady(context, luck);
+      // What is written into the browser counts, also what is taken out again. It's told to the tool at once, because the page loads again after a choice.
+      const written = []; await context.exposeFunction('written', what => written.push(what));
+      await context.addInitScript(() => {
+        const set = Storage.prototype.setItem; Storage.prototype.setItem = function (...its) { window.written('storage ' + its[0]); return set.apply(this, its); };
+        const cookie = Object.getOwnPropertyDescriptor(Document.prototype, 'cookie'); if (cookie) Object.defineProperty(document, 'cookie', { configurable: true, get: () => cookie.get.call(document), set(value) { window.written('cookie ' + value); cookie.set.call(document, value); } });
+      });
+      const page = await context.newPage(), errors = []; page.on('pageerror', error => errors.push(error.message));
+      await does(page, context, written);
+      if (errors.length) bad(`${what}: error ${errors[0]}`);
+    } catch (error) { bad(`${what}: stopped: ${error.message.split('\n')[0]}`); } finally { await context?.close(); }
+  };
+  const button = page => page.locator('.season-button'), item = (page, style) => page.locator(`#seasons [data-style=${style}]`);
+  const ready = page => button(page).waitFor({ state: 'visible', timeout: 9000 }).catch(() => { throw new Error('the button never comes'); });
+  const visit = async (page, query) => { await page.goto('about:blank'); await page.goto(address + query); await ready(page); await wait(300); };
+  const press = (page, locator) => page.evaluate(() => 'ontouchstart' in window).then(fingers => fingers ? locator.tap() : locator.click());
+  const open = async page => { await press(page, button(page)); await page.locator('#seasons').waitFor({ state: 'visible', timeout: 2000 }).catch(() => { throw new Error('a click opens no list'); }); };
+  const focused = page => page.evaluate(() => { const el = document.activeElement; return el?.matches('.season-button') ? 'the button' : el?.closest('#seasons') ? el.dataset.style : el?.tagName.toLowerCase(); });
+  const is = page => page.evaluate(() => ({ style: document.documentElement.dataset.style, label: document.querySelector('.season-button')?.getAttribute('aria-label') || '', asked: new URLSearchParams(location.search).getAll('style'), search: location.search, hash: location.hash, y: scrollY, scene: document.querySelector('.scene.on')?.id }));
+  // Takes a style and waits for the page that comes then.
+  const takes = async (page, style, how) => {
+    await Promise.all([page.waitForEvent('load', { timeout: 6000 }).catch(() => { throw new Error(`taking ${style} never loads the page again`); }), how ? how() : press(page, item(page, style))]);
+    await ready(page); await wait(600);
+  };
+  const wears = async (page, style, when) => {
+    const now = await is(page);
+    if (now.style !== style) bad(`${when}: the page wears ${now.style}, not ${style}`);
+    if (!now.label.startsWith('Style: ' + STYLE_NAMES[style])) bad(`${when}: the button is called "${now.label}", not "Style: ${STYLE_NAMES[style]}"`);
+  };
+
+  // Point 6: where it stands, at every width from 320 on. Its list is in view there, too.
+  await part('the place of the button', 0, own, async page => {
+    await visit(page, USUAL_DAY);
+    for (const [wide, high] of [[width, height], [320, 568], [360, 640], [390, 664], [430, 800], [640, 800], [641, 700], [844, 390], [1024, 768], [1440, 900], [1920, 1080]]) {
+      await page.setViewportSize({ width: wide, height: high }); await wait(600);
+      const wrong = await page.evaluate(misplaced); if (wrong.length) { bad(`at ${wide}x${high}: ${wrong.slice(0, 3).join(', ')}`); continue; }
+      await open(page); const list = await page.evaluate(listed); if (list.off.length) bad(`at ${wide}x${high} ${list.off} of the list can't be pressed`); if (list.wide) bad(`at ${wide}x${high} the open list takes the page sideways`);
+      await page.keyboard.press('Escape');
+    }
+    // A phone that is turned with the list open.
+    await page.setViewportSize({ width: 390, height: 664 }); await wait(400); await open(page); await page.setViewportSize({ width: 664, height: 390 }); await wait(600);
+    const list = await page.evaluate(listed); if (list.open && (list.off.length || list.wide)) bad(`after a turn of the phone the open list is partly out of view: ${list.off}`);
+  });
+  // While the tour is on at 640 px or less the head has no room for it.
+  await part('the head of the tour on a phone', 0, { viewport: { width: 390, height: 664 } }, async page => {
+    await visit(page, USUAL_DAY); await page.waitForFunction(() => document.documentElement.classList.contains('runs'), null, { timeout: 9000 });
+    await page.evaluate(() => document.querySelector('.line a[href="#filter"]').click()); await wait(1500);
+    if (await button(page).isVisible()) bad('the button is in the head of the tour at 390 px');
+    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' })); await wait(1500); if (!await button(page).isVisible()) bad('back at the top the button is gone');
+  });
+
+  // Points 6 and 7: the name, the picture and the mark follow the style of now.
+  await part('the name and the picture of each style', 0, own, async page => {
+    const seen = [];
+    for (const style of Object.keys(STYLE_NAMES)) {
+      await visit(page, '?style=' + style); await wears(page, style, `?style=${style}`);
+      const face = await button(page).evaluate(drawings); await open(page); const list = await page.evaluate(listed);
+      if (list.role !== 'menu' || list.expanded !== 'true') bad(`the open list has the role ${list.role}, and the button says aria-expanded=${list.expanded}`);
+      if (list.styles.join() !== Object.keys(STYLE_NAMES).join() || list.names.join() !== Object.values(STYLE_NAMES).join()) bad(`the list has ${list.names.join(', ') || 'nothing'} (${list.styles.join(', ')})`);
+      if (list.checked.join() !== style) bad(`with ${style} the list marks ${list.checked.join() || 'nothing'}`);
+      const pictures = {}; for (const one of Object.keys(STYLE_NAMES)) pictures[one] = await item(page, one).evaluate(drawings);
+      if (Object.values(pictures).some(picture => !picture.length)) bad(`with ${style} not every item of the list has a picture`);
+      // A mark beside the item is no picture of a style, so the button only has to share one with its own item, and none with another.
+      const mine = face.filter(picture => pictures[style].includes(picture)), others = Object.keys(STYLE_NAMES).filter(one => one !== style && face.some(picture => pictures[one].includes(picture) && !pictures[style].includes(picture)));
+      if (!mine.length) bad(`with ${style} the button doesn't have the picture of ${STYLE_NAMES[style]}`); if (others.length) bad(`with ${style} the button has the picture of ${others}`);
+      seen.push(face.join()); await shot(page, 'list-' + style);
+    }
+    if (new Set(seen).size !== seen.length) bad(`the button has only ${new Set(seen).size} pictures for the four styles`);
+  });
+
+  // Point 7: a click opens and closes it.
+  await part('the list by pointer', 0, own, async page => {
+    await visit(page, USUAL_DAY);
+    if ((await page.evaluate(listed)).open || await button(page).getAttribute('aria-expanded') !== 'false') bad('the list is open before anyone asked for it');
+    if (await button(page).getAttribute('aria-haspopup') !== 'menu' || await button(page).getAttribute('aria-controls') !== 'seasons') bad('the button does not say that it opens the menu #seasons');
+    const closed = async how => { await wait(300); const list = await page.evaluate(listed); if (list.open || list.expanded !== 'false') bad(`${how} the list stays open`); const at = await focused(page); if (at !== 'the button') bad(`${how} the focus is on ${at}, not on the button`); };
+    await open(page); await page.keyboard.press('Escape'); await closed('after Escape');
+    await open(page);
+    // A place with nothing to press on it.
+    const spot = await page.evaluate(() => { for (let y = innerHeight - 4; y > 0; y -= 12) for (const x of [4, innerWidth - 4]) { const el = document.elementFromPoint(x, y); if (el && !el.closest('a,button,input,summary,.season,[role]')) return [x, y]; } });
+    await (phone ? page.touchscreen.tap(...spot) : page.mouse.click(...spot)); await closed('after a click outside');
+    await open(page); await press(page, button(page)); await wait(300); if ((await page.evaluate(listed)).open) bad('a second click on the button leaves the list open');
+  });
+
+  // Point 7: Tab, the arrow keys, Enter and Space. The page also listens to the arrows and to Space, for its tour.
+  await part('the list by keys', 0, desk, async page => {
+    await visit(page, USUAL_DAY); await wait(1200);
+    let at; for (let i = 0; i < 14 && at !== 'the button'; i++) { await page.keyboard.press('Tab'); at = await focused(page); }
+    if (at !== 'the button') throw new Error('Tab never reaches the button');
+    const still = async when => { await wait(700); const y = await page.evaluate(() => scrollY); if (y > 2) bad(`${when} the page has moved ${Math.round(y)} px`); };
+    const into = async key => {
+      await page.keyboard.press(key); await wait(300); if (!(await page.evaluate(listed)).open) throw new Error(`${key} on the button opens no list`);
+      if (!Object.hasOwn(STYLE_NAMES, await focused(page))) await page.keyboard.press('ArrowDown');
+      const on = await focused(page); if (!Object.hasOwn(STYLE_NAMES, on)) throw new Error(`after ${key} and the arrow down the focus is on ${on}, not in the list`); return on;
+    };
+    const out = async () => { await page.keyboard.press('Escape'); await wait(300); if ((await page.evaluate(listed)).open || await focused(page) !== 'the button') bad('Escape from the list does not lead back to the button'); };
+    await into('Space'); await still('after Space on the button'); await out();
+    const first = await into('Enter'), walked = [first]; for (let i = 0; i < 3; i++) { await page.keyboard.press('ArrowDown'); walked.push(await focused(page)); }
+    if (new Set(walked).size !== 4) bad(`the arrow down walks over ${walked.join(', ')}`);
+    await page.keyboard.press('ArrowUp'); const back = await focused(page); if (back !== walked.at(-2)) bad(`the arrow up leads from ${walked.at(-1)} to ${back}, not to ${walked.at(-2)}`);
+    await still('after the arrows in the list'); await out();
+    // Enter takes one style, Space another one.
+    for (const [key, style] of [['Enter', 'wet'], ['Space', 'snow']]) {
+      await button(page).focus(); await into('Enter'); for (let i = 0; i < 4 && await focused(page) !== style; i++) await page.keyboard.press('ArrowDown');
+      if (await focused(page) !== style) { bad(`the arrows never reach ${style}`); await out(); continue; }
+      await takes(page, style, () => page.keyboard.press(key)); await wears(page, style, `${key} on ${STYLE_NAMES[style]}`);
+    }
+  });
+
+  // Points 5 and 8: a choice holds for this page and in its address, and is stored nowhere.
+  await part('a choice', .8, own, async (page, context, written) => {
+    await visit(page, '?style=xmas&date=07-01&cursor=chase'); await wears(page, 'wet', 'with a luck of .8 and nonsense for a style');
+    await open(page); await takes(page, 'snow'); await wears(page, 'snow', 'after the choice of Snow'); await shot(page, 'chosen');
+    let now = await is(page);
+    if (now.asked.join() !== 'snow' || !now.search.includes('date=07-01') || !now.search.includes('cursor=chase')) bad(`after the choice of Snow the address has ${now.search}`);
+    if ((await page.evaluate(listed)).open) bad('after the choice the list is open');
+    const stored = [...written, ...await page.evaluate(() => [...Object.keys(localStorage), ...Object.keys(sessionStorage), ...document.cookie ? [document.cookie] : []])], cookies = await context.cookies();
+    if (stored.length || cookies.length) bad(`the choice is stored in the browser: ${[...stored, ...cookies.map(cookie => 'cookie ' + cookie.name)].slice(0, 3)}`);
+    const chosen = page.url(); await page.reload(); await ready(page); await wears(page, 'snow', 'after a reload');
+    const linked = await context.newPage(); await linked.goto(chosen); await ready(linked); await wears(linked, 'snow', 'for whoever gets the link');
+    await linked.goto(address + USUAL_DAY); await ready(linked); await wears(linked, 'wet', 'a new visit without ?style=');
+    // The style that is worn already stays, and one choice after another leaves one style in the address.
+    await open(page); await press(page, item(page, 'snow')); await wait(1200); await ready(page); await wears(page, 'snow', 'Snow taken again');
+    if ((await page.evaluate(listed)).open) bad('after taking the style of now the list is open');
+    await open(page); await takes(page, 'ice'); await wears(page, 'ice', 'after the choice of Ice'); now = await is(page); if (now.asked.join() !== 'ice') bad(`after two choices the address has ${now.search}`);
+  });
+  await part('chance on a new visit', 0, own, async page => { await visit(page, '?date=12-25'); await wears(page, 'snow', 'at Christmas with a luck of 0'); });
+  await part('chance on a usual day', .65, own, async page => { await visit(page, USUAL_DAY); await wears(page, 'light-snow', 'on a usual day with a luck of .65'); });
+
+  // Point 8: the page stands at the same place. In the tour on a desk, and at the top of a page whose address names a part of it.
+  await part('the place in the tour after a choice', 0, desk, async page => {
+    await visit(page, USUAL_DAY + '#views'); await page.waitForFunction(() => document.documentElement.classList.contains('runs') && document.querySelector('.scene.on')?.id === 'views', null, { timeout: 9000 }); await wait(2000);
+    const was = await is(page); await open(page); await takes(page, 'snow'); await page.waitForFunction(() => document.documentElement.classList.contains('runs'), null, { timeout: 9000 }); await wait(2000);
+    const now = await is(page);
+    if (now.scene !== was.scene || Math.abs(now.y - was.y) > 60) bad(`a choice in ${was.scene} at ${Math.round(was.y)} px leads to ${now.scene} at ${Math.round(now.y)} px`);
+    if (now.hash !== was.hash || !now.search.includes('date=07-01')) bad(`a choice in the tour turns the address from ${was.search}${was.hash} into ${now.search}${now.hash}`);
+  });
+  await part('the top of the page after a choice', 0, own, async page => {
+    await visit(page, USUAL_DAY + '#privacy'); await wait(2000); await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' })); await wait(1500);
+    const was = await is(page); await open(page); await takes(page, 'wet'); await wait(1500);
+    const now = await is(page);
+    if (now.y > 2) bad(`a choice at the top of the page leads ${Math.round(now.y)} px down`);
+    if (now.hash !== was.hash) bad(`a choice turns ${was.hash || 'no part'} of the address into ${now.hash || 'none'}`);
+  });
+  await part('a choice with reduced motion', 0, { ...own, reducedMotion: 'reduce' }, async page => {
+    await visit(page, USUAL_DAY); const wrong = await page.evaluate(misplaced); if (wrong.length) bad(`with reduced motion ${wrong.slice(0, 3).join(', ')}`);
+    await open(page); await takes(page, 'wet'); await wears(page, 'wet', 'with reduced motion after the choice of Thaw');
+  });
+
+  // Point 10: no button that does nothing. It stands in the page, hidden, until its script is here.
+  const hidden = async (page, when) => {
+    const state = await page.evaluate(() => { const box = document.querySelector('.bar .season'); return !box ? 'missing' : box.querySelector('.season-button')?.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ? 'shown' : 'hidden'; });
+    if (state !== 'hidden') bad(`${when} the button is ${state}`);
+    if (!await page.locator('.bar nav a').first().isVisible()) bad(`${when} the links of the head are gone`);
+  };
+  await part('a slow line', 0, own, async page => {
+    let go; const held = new Promise(done => { go = done; }); await page.route(/\.js$/, async route => { await held; await route.continue().catch(() => {}); });
+    try { await page.goto(address + USUAL_DAY, { waitUntil: 'commit' }); await page.waitForSelector('.bar nav a'); await wait(1500); await hidden(page, 'before any script is here'); } finally { go(); }
+    await ready(page);
+  });
+  await part('?style=simplify', 0, own, async page => {
+    const asked = []; page.on('request', ask => asked.push(ask.url().split('?')[0]));
+    await page.goto(address + '?style=simplify&date=07-01'); await wait(3000); await hidden(page, 'with ?style=simplify');
+    if (asked.some(file => file.endsWith('/seasons.js'))) bad('with ?style=simplify the page asks for seasons.js');
+  });
+  for (const file of ['events.js', 'seasons.js']) await part('without ' + file, 0, own, async page => {
+    await page.route('**/' + file, route => route.abort()); await page.goto(address + USUAL_DAY);
+    if (!await page.waitForFunction(() => document.documentElement.classList.contains('loaded'), null, { timeout: 9000 }).then(() => true, () => false)) bad(`without ${file} the page never is loaded`);
+    await wait(500); await hidden(page, `without ${file}`); if (await page.evaluate(() => document.documentElement.dataset.style) !== 'ice') bad(`without ${file} the page isn't ice`);
+  });
+  await part('no scripts', 0, { ...own, javaScriptEnabled: false }, async page => {
+    await page.goto(address); await wait(500);
+    // No script runs in the page, so it's asked from outside.
+    if (!await page.locator('.bar .season').count()) bad('without scripts the page has no .season at all'); else if (await page.locator('.season-button').isVisible()) bad('without scripts there is a button that does nothing');
+  });
+}
 async function run(browser, size, what) {
   const touch = size.endsWith('t'), [width, height] = size.replace('t', '').split('x').map(Number), phone = touch && engine !== 'firefox', name = `${engine} ${size} ${what}`;
   const context = await browser.newContext({ viewport: { width, height }, reducedMotion: what === 'calm' ? 'reduce' : 'no-preference', ...phone && { hasTouch: true, isMobile: true } }), page = (context.setDefaultTimeout(8000), await context.newPage()), errors = [], bad = text => faults.push(`${name}: ${text}`);
@@ -203,6 +426,7 @@ async function run(browser, size, what) {
   const press = spot => phone ? page.tap(spot, { noWaitAfter: true }) : page.click(spot, { noWaitAfter: true }), click = spot => page.evaluate(spot => document.querySelector(spot).click(), spot);
   const at = (now, scene, playing, when) => { if (now.scene !== scene || now.words.join() !== scene || playing !== undefined && now.playing !== playing) bad(`${when}: the tour stands at ${now.scene}, shows ${now.words} and ${now.playing ? 'plays' : 'rests'}`); };
   try {
+    if (what === 'season') await season(browser, size, bad);
     if (what === 'top') {
       await hold('posing', 'runs'); await open(); await page.evaluate(watch); let before = await view(page); await shot('early'); if (before.is !== 'early') bad('the scripts are there at once');
       for (const step of ['posing', 'runs']) {
