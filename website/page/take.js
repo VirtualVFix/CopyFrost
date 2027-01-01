@@ -19,7 +19,7 @@
   const { style, line: ground, over = '' } = window.CFEvents?.look(location.search) || { style: 'ice', line: 'ice' };
   Object.assign(root.dataset, { style, line: ground, over });
   // A key has just chosen this style, so its button gets the focus back when it's here (seasons.js).
-  const { chosen, ...place } = history.state || {}; if (chosen) { root.dataset.chosen = 'yes'; history.replaceState(place, ''); }
+  const { chosen, ...place } = history.state || {}; if (chosen) { root.dataset.chosen = 'yes'; try { history.replaceState(place, ''); } catch { /* A browser may limit how often. */ } }
   if (!/plain|fox|snow/.test(ground) || asked.get('cursor') === 'chase') root.dataset.chase = 'yes';
   // The rows are plain ice from the beginning. On every other ground ferns of frost grow in them.
   root.classList.toggle('pale', ground !== 'ice');
@@ -138,7 +138,7 @@
   const plain = event => !(event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey);
   function arrow(event) {
     const way = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-    return way && plain(event) && !event.target.closest?.('input,select,textarea,[role=tab],[role=radio],[role=menuitemradio]') ? way : 0;
+    return way && plain(event) && !event.target.closest?.('input,select,textarea,[role=tab],[role=radio],[role=menuitemradio],.season-button[aria-expanded=true]') ? way : 0;
   }
 
   // plays: it goes on by itself from the scene it begins with. over: that scene has been seen.

@@ -346,6 +346,10 @@ async function season(browser, size, bad) {
     const before = await focused(page); for (const key of ['ArrowRight', 'ArrowLeft']) { await page.keyboard.press(key); await still(`after ${key} in the list`); }
     if (!(await page.evaluate(listed)).open || await focused(page) !== before) bad(`the arrows to the side lead out of the list, to ${await focused(page)}`);
     await still('after the arrows in the list'); await out();
+    // The same with the focus on the button and its list open. Page Down belongs to the page, so the list goes.
+    await into('Enter'); await button(page).focus(); await page.keyboard.press('ArrowRight'); await still('after ArrowRight on the button with its list open'); await button(page).focus();
+    if (!(await page.evaluate(listed)).open) await page.keyboard.press('Enter'); await page.keyboard.press('PageDown'); await wait(1200); if ((await page.evaluate(listed)).open) bad('after Page Down the list stays open');
+    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' })); await wait(1200);
     // Enter takes one style, Space another one.
     for (const [key, style] of [['Enter', 'wet'], ['Space', 'snow']]) {
       await button(page).focus(); await into('Enter'); for (let i = 0; i < 4 && await focused(page) !== style; i++) await page.keyboard.press('ArrowDown');

@@ -36,12 +36,13 @@
     const to = new URL(location); to.searchParams.set('style', wish); to.searchParams.delete('line');
     if (scrollY < 3) to.hash = '';
     // detail is 0 when a key was pressed. Then the button has the focus again after the page has loaded (take.js).
-    try { history.replaceState({ ...history.state, chosen: !detail }, '', to); location.reload(); } catch { location.replace(to); }
+    try { history.replaceState({ ...history.state, ...!detail && { chosen: true } }, '', to); location.reload(); } catch { location.replace(to); }
   });
   // In an open list the keys move in the list, and not through the tour.
   place.addEventListener('keydown', event => {
     const { key } = event, at = items.indexOf(document.activeElement), to = { ArrowDown: at + 1, ArrowUp: at < 0 ? -1 : at - 1, Home: 0, End: -1 }[key];
     if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (isOpen() && key.startsWith('Page')) return turn(false, false);
     if (isOpen() && key === 'Escape') turn(false);
     else if (to !== undefined && (isOpen() || key.startsWith('Arrow'))) { if (!isOpen()) turn(true); else items.at(to % items.length).focus({ preventScroll: true }); }
     else { if (key === 'Enter' || key === ' ' || isOpen() && key.startsWith('Arrow')) event.stopPropagation(); return; }
