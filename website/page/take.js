@@ -19,7 +19,7 @@
   const { style, line: ground, over = '' } = window.CFEvents?.look(location.search) || { style: 'ice', line: 'ice' };
   Object.assign(root.dataset, { style, line: ground, over });
   if (!/plain|fox|snow/.test(ground) || asked.get('cursor') === 'chase') root.dataset.chase = 'yes';
-  // The rows are dark ice from the beginning. On every other ground they're pale.
+  // The rows are plain ice from the beginning. On every other ground ferns of frost grow in them.
   root.classList.toggle('pale', ground !== 'ice');
   // The page is the tour, or the scenes stand one below the other (reduced motion, or a script is missing).
   const touring = () => root.classList.contains('moves');
