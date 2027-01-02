@@ -1,6 +1,6 @@
 # CopyFrost privacy policy
 
-Effective 1 January 2027. This policy covers the CopyFrost app for Mac from the App Store and Release builds made from this repository.
+Effective 2 January 2027. This policy covers the CopyFrost app for Mac from the App Store and Release builds made from this repository.
 
 > [SUPPORT.md](SUPPORT.md): How to get help  
 > [docs/engineering/local-history.md](docs/engineering/local-history.md): Technical details of the local history
