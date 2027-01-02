@@ -6,7 +6,6 @@
 [![macOS 15 or later](https://img.shields.io/badge/macOS-15%2B-black?logo=apple)](docs/building.md)
 [![Swift 6](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)](Package.swift)
 [![License](https://img.shields.io/github/license/VirtualVFix/CopyFrost)](LICENSE)
-[![Last commit](https://img.shields.io/github/last-commit/VirtualVFix/CopyFrost/main)](https://github.com/VirtualVFix/CopyFrost/commits/main)
 [![Open issues](https://img.shields.io/github/issues/VirtualVFix/CopyFrost)](https://github.com/VirtualVFix/CopyFrost/issues)
 
 **Table of contents**:
