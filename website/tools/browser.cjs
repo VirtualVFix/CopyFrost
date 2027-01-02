@@ -35,5 +35,16 @@ exports.steady = async context => {
       };
     } });
   });
+  // Chrome leaves the old picture under the first drawing that follows a reading of a canvas the graphics chip draws. The page never reads
+  // such a canvas, only a check does, and then it sees snow that isn't there. So whoever reads a canvas that is in the page reads a copy.
+  await context.addInitScript(() => {
+    const own = CanvasRenderingContext2D.prototype.getImageData;
+    CanvasRenderingContext2D.prototype.getImageData = function (x, y, width, height, ...more) {
+      if (!this.canvas.isConnected) return own.call(this, x, y, width, height, ...more);
+      const copy = Object.assign(document.createElement('canvas'), { width, height }).getContext('2d', { willReadFrequently: true });
+      if (width > 0 && height > 0) copy.drawImage(this.canvas, -x, -y);
+      return own.call(copy, 0, 0, width, height, ...more);
+    };
+  });
   return context;
 };
