@@ -2,16 +2,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 {
   const { clamp, sheet, print, cover } = CFSnow, list = document.querySelector('.ice'), calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const { line = 'snow', chase } = document.documentElement.dataset, ice = line === 'ice' ? CFIce : null, slid = ice?.marks(() => [rows[row].x0, rows[row].x1]);
-  const over = ice && document.documentElement.dataset.over ? window.CFOver?.() : null;
-  const UP = 16, DOWN = 8, LEFT = 8, SIZE = 1, STEP = 8.8 * SIZE; // the canvas reaches so far over the list, under it and past its left edge
-  const KEEP = 20, STAMINA = 12; // so many prints stay (her first walk down leaves that many), and so many seconds she goes after the pointer
+  const worn = document.documentElement.dataset;
+  const UP = 16, DOWN = 8, LEFT = 8, SIZE = 1, STEP = 8.8 * SIZE;
+  const KEEP = 20, STAMINA = 12;
   const way = Object.assign(document.createElement('i'), { className: 'stairs' }), canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
   way.setAttribute('aria-hidden', 'true'); way.append(canvas); list.append(way);
-  const bed = ice ? Object.assign(document.createElement('canvas'), { className: 'bed' }) : null; if (bed) list.append(bed);
-  let rows = [], snow = null, w = 0, h = 0, sharp = 1, key = '', left = 0, row = 0, want = null, plan = [], came = false, count = 0, trod = null, lamp, looked;
+  const bed = Object.assign(document.createElement('canvas'), { className: 'bed' }); list.append(bed);
+  let ice = null, slid, over, alone, seen = false, rows = [], snow = null, w = 0, h = 0, sharp = 1, key = '', left = 0, row = 0, want = null, plan = [], came = false, count = 0, trod = null, lamp, looked;
+  function dress() {
+    ice = worn.line === 'ice' ? CFIce : null; slid = ice?.marks(() => [rows[row].x0, rows[row].x1]); over = ice ? ice.over() : null; snow = null; key = ''; bed.hidden = !ice;
+    alone?.end(); alone = over?.flows && ice.alone(canvas, dt => { if (over.tick(dt)) draw(); }); if (!ice) list.classList.remove('bare');
+  }
+  function fade() {
+    way.querySelector('.was')?.remove(); const was = Object.assign(document.createElement('i'), { className: 'was', inert: true }), copy = list.cloneNode(true), gone = () => was.remove();
+    copy.classList.toggle('pale', !ice); copy.querySelectorAll('.pup,[hidden]').forEach(el => el.remove()); was.append(copy);
+    for (const it of [canvas, bed]) copy.querySelector(it === bed ? '.bed' : '.stairs>canvas')?.getContext('2d').drawImage(it, 0, 0);
+    canvas.after(was);
+    const [to, from] = [list, copy].map(el => el.querySelector('dt').getBoundingClientRect().top); was.style.translate = `0 ${to - from}px`;
+    was.animate([{ opacity: 1 }, { opacity: 0 }], 1400).finished.then(gone, gone);
+  }
 
-  function measure() {
+  function measure(stays) {
     w = list.clientWidth; h = list.clientHeight; sharp = Math.min(3, devicePixelRatio || 1);
     const screen = document.documentElement.clientWidth - list.getBoundingClientRect().left, old = rows;
     const next = [...list.querySelectorAll(':scope>div')].map((box, i) => {
@@ -22,7 +33,7 @@
     if (is === key || !w) return;
     if (key) for (const r of next) { r.steps = {}; r.marks = []; }
     key = is; rows = next; const W = Math.max(...rows.map(r => r.x1)) + LEFT + 6, H = h + UP + DOWN;
-    for (const it of [canvas, bed]) if (it) { Object.assign(it.style, { left: -LEFT + 'px', top: -UP + 'px', width: W + 'px', height: H + 'px' }); it.width = Math.ceil(W * sharp); it.height = Math.ceil(H * sharp); }
+    for (const it of [canvas, bed]) { Object.assign(it.style, { left: -LEFT + 'px', top: -UP + 'px', width: W + 'px', height: H + 'px' }); it.width = Math.ceil(W * sharp); it.height = Math.ceil(H * sharp); }
     if (ice) {
       const c = bed.getContext('2d'); c.scale(sharp, sharp); c.translate(LEFT, UP); lamp = ice.lamps(SIZE, sharp);
       const blocks = rows.map((r, i) => { const block = { ...r, age: i / (rows.length - 1), words: r.words.map(word => [word.offsetLeft, word.offsetLeft + word.offsetWidth]) }; Object.assign(block, over?.ice(block.age)); return Object.assign(block, CFLooks.draw(c, block)); });
@@ -30,7 +41,7 @@
       list.classList.add('bare');
     } else snow = sheet(W, H, sharp, c => { c.translate(LEFT, UP); for (const r of rows) cover(c, r, sharp); });
     draw(); pup.measure(); zone();
-    if (came) pup.place(clamp(pup.x, rows[row].lo, rows[row].hi), rows[row].y);
+    if (came && !stays) pup.place(clamp(pup.x, rows[row].lo, rows[row].hi), rows[row].y);
   }
   function draw() {
     const W = canvas.width / sharp, H = canvas.height / sharp;
@@ -46,12 +57,11 @@
     slid?.draw(ctx); over?.above(ctx);
   }
   const covered = (mark, dt) => { if (mark.n > count - KEEP) return false; left = 1; return (mark.gone = (mark.gone || 0) + dt / 1.5) >= 1; };
-  const alone = over?.flows && ice.alone(canvas, dt => { if (over.tick(dt)) draw(); });
   const snowfield = {
     likes: x => over?.likes(x), wants: rested => over?.wants(rested),
     feel(touches, dt, how) { if (!over) return; over.feel(row, touches, dt, how, pup.x); return true; },
     tick(dt, reach, asleep) {
-      if (over?.tick(dt)) left = 1; alone?.(asleep);
+      if (over?.tick(dt)) left = 1; alone?.on(asleep);
       if (slid?.any) { slid.tick(dt); left = 1; }
       for (const r of rows) {
         for (const i in r.steps) { const step = r.steps[i]; if (step.t < (ice ? 3 : .3)) { step.t += dt; left = 1; } if (covered(step, dt)) delete r.steps[i]; }
@@ -96,11 +106,17 @@
     if (Math.abs(pup.x - edge) > 1.5) return void (Math.abs(pup.at - edge) > 1 && pup.go(edge));
     row += down ? 1 : -1; zone(); pup.leap(down ? Math.min(edge + 36, next.hi) : next.hi - 3, next.y, down ? 15 : 26);
   }
-  const pup = CFPup(way, { trail: snowfield, guide, ice: !!ice, stamina: STAMINA, rests: () => { want = null; plan = []; }, temper: chase ? 'chase' : 'hunt' });
+  dress();
+  const pup = CFPup(way, { trail: snowfield, guide, ice: !!ice, stamina: STAMINA, rests: () => { want = null; plan = []; }, temper: worn.chase ? 'chase' : 'hunt' });
+  document.addEventListener('season', () => {
+    if (rows.length && seen && !calm.matches) fade(); dress(); if (!rows.length) return; const { y } = rows[row];
+    for (const r of rows) for (const i in r.steps) r.steps[i].t = 9;
+    measure(true); pup.on({ ice: !!ice, temper: worn.chase ? 'chase' : 'hunt', by: rows[row].y - y });
+  });
 
   let soon = 0;
   new IntersectionObserver(news => {
-    const { isIntersecting: seen, intersectionRatio: much } = news.at(-1);
+    const { isIntersecting, intersectionRatio: much } = news.at(-1); seen = isIntersecting;
     clearTimeout(soon); if (!seen) return pup.hold(true);
     measure(); pup.hold(false);
     if (!came && much >= .6) enter();

@@ -9,10 +9,7 @@
   const mix = (a, b, t) => a + (b - a) * t;
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), root = document.documentElement;
   const asked = new URLSearchParams(location.search), held = asked.get('style') === 'simplify' ? '' : /^\d*$/.test(asked.get('simple') ?? 'no') ? asked.get('simple') : null;
-  const { style, line: ground, over = '' } = window.CFEvents?.look(location.search) || { style: 'ice', line: 'ice' };
-  Object.assign(root.dataset, { style, line: ground, over });
-  if (!/plain|fox|snow/.test(ground) || asked.get('cursor') === 'chase') root.dataset.chase = 'yes';
-  root.classList.toggle('pale', ground !== 'ice');
+  if (window.CFEvents) CFEvents.wear(CFEvents.look(location.search)); else Object.assign(root.dataset, { style: 'ice', line: 'ice', chase: 'yes' });
   const touring = () => root.classList.contains('moves');
   let step = way => { if (seen() < scenery.length) scenery[seen() + way]?.scrollIntoView({ block: 'start', behavior: 'instant' }); };
   const none = () => {}, FERNS = 'media/art/ice-bloom-dark.webp', UPRIGHT = matchMedia('(max-aspect-ratio:1079/1000)');
@@ -38,6 +35,7 @@
     root.classList.add('frosted');
     if (!window.CFLater) return;
     await part('frost', () => { opening?.rime(CFRime(one('.pause'), FERNS)); tour?.frost(); });
+    await part('season');
     await part('fox', tour?.fox);
     await part('style');
     if (tour) { await part('night', tour.night); await part('ice', tour.ice); await tour.setup(); }
@@ -390,7 +388,7 @@
       if (alpha < .06 || since > ahead + GLIDE + .1) return true;
       const a = win.getBoundingClientRect();
       return ![...one('.say', scenes[scene]).children].some(part => {
-        if (part.matches('.cm,.cub,.unseen,.pause,:empty')) return false;
+        if (part.matches('.cm,.cub,.unseen,.pause,.perch,:empty')) return false;
         const b = part.getBoundingClientRect();
         return a.right - 4 > b.left && a.left + 4 < b.right && a.bottom - 2 > b.top && a.top + 2 < b.bottom;
       });
@@ -412,9 +410,13 @@
     const TRICKS = { kept: [2.95, 'sniff'], find: [1.45, 'listen'], filter: [4.3, 'sniff'], paste: [PICK + .2, 'hop'], menu: [3.6, 'nap'], screenshot: [4.4, 'flinch'], transform: [5.7, 'shake'], edit: [3, 'listen'], views: [2.3, 'glance'], key: [1.8, 'shiver'], customize: [2.6, 'stretch'], enjoy: [OPEN, 'joy'] };
     let trail = null, pup = { el: document.createElement('i'), measure: none, show: none, play: none, lead: none, act: none, dive: none };
     function whelp() {
-      if (ground === 'plain') return;
-      trail = ground === 'fox' ? null : CFTrail(one('.way'), ground); pup = CFPup(one('.way'), { trail, temper: root.dataset.chase ? 'chase' : 'hunt', ice: ground === 'ice' });
-      onward.addEventListener('rime', ({ detail: cold }) => { if (cold) setTimeout(() => { if (!going && clock < length()) pup.act('chill'); }, 800); });
+      const { line, chase } = root.dataset, way = one('.way'), old = trail, her = { ice: line === 'ice', temper: chase ? 'chase' : 'hunt' };
+      if (line === 'plain') return;
+      her.trail = trail = line === 'fox' ? null : CFTrail(way, line, pup.reach); old?.end();
+      if (pup.on) pup.on(her); else {
+        pup = CFPup(way, her);
+        onward.addEventListener('rime', ({ detail: cold }) => { if (cold) setTimeout(() => { if (!going && clock < length()) pup.act('chill'); }, 800); });
+      }
       rule(); wake();
     }
     let trick = null, jump;
@@ -854,7 +856,7 @@
     return {
       run, seen: () => scene > 0 && flow.goal <= LAST,
       frost() { winter = CFRime(onward, FERNS); label(); },
-      fox: whelp,
+      fox() { whelp(); document.addEventListener('season', whelp); },
       night: () => Sky.start(sky, window.NIGHT).then(() => { ready.sky = true; beat = 1; box.classList.add('night'); sky.addEventListener('webglcontextlost', flat); wake(); }, flat),
       ice: () => Ice.start().then(() => frozen(true), () => frozen(false)),
       setup: fetchSetup,

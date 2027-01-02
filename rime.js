@@ -3,8 +3,8 @@
 const CFRime = (button, source) => {
   const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true }), art = new Image();
   const GROW = 2.6, MELT = 1.25, SOFT = .16, calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const wet = document.documentElement.dataset.style === 'wet';
-  let w = 0, h = 0, size = 0, thick, grows, holds, melts, touch = null, warmth = null, now, picture, frozen = false, from = 0, frame = 0;
+  const wet = () => document.documentElement.dataset.style === 'wet', after = calm.matches ? 0 : 60 * ((CFRime.many = (CFRime.many || 0) + 1) % 8);
+  let icy = false, w = 0, h = 0, size = 0, thick, grows, holds, melts, touch = null, warmth = null, now, picture, frozen = false, from = 0, frame = 0;
   const soft = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const grain = (x, y) => { const n = Math.sin(x * 12.99 + y * 78.23) * 43758.55; return n - Math.floor(n); };
 
@@ -18,10 +18,10 @@ const CFRime = (button, source) => {
     ctx.drawImage(art, 0, 0, 690, 366, 0, 0, part, tall);
     ctx.drawImage(art, 830, 592, 755, 400, w - part, h - tall, part, tall);
     let pixels;
-    try { pixels = ctx.getImageData(0, 0, w, h).data; } catch { w = 0; return false; } // opened from the disk: the button stays clear
+    try { pixels = ctx.getImageData(0, 0, w, h).data; } catch { w = 0; return false; }
     ctx.globalCompositeOperation = 'source-over';
     [thick, grows, holds, melts] = [0, 0, 0, 0].map(() => new Float32Array(size));
-    now = new Float32Array(size).fill(now && frozen ? 1 : 0); picture = ctx.createImageData(w, h);
+    now = new Float32Array(size).fill(now && icy ? 1 : 0); picture = ctx.createImageData(w, h);
     for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
       const u = x / w, v = y / h, fern = soft(48, 205, pixels[i * 4 + 1]), some = grain(x, y);
       const edge = Math.min(x, y, w - x, h - y) / h, middle = Math.hypot((u - .5) * 2, (v - .5) * .9);
@@ -40,19 +40,22 @@ const CFRime = (button, source) => {
     frame = 0;
     if (!make()) return;
     from ||= time;
-    const t = calm.matches ? 1 : (time - from) / 1000 / (frozen ? GROW : MELT), reach = t * (1 + SOFT), data = picture.data;
+    const t = calm.matches ? 1 : (time - from) / 1000 / (icy ? GROW : MELT), reach = t * (1 + SOFT), data = picture.data;
     for (let i = 0, k = 0; i < size; i++, k += 4) {
-      const there = frozen ? Math.max(now[i], soft(0, SOFT, reach - grows[i])) : Math.min(now[i], 1 - soft(0, SOFT, reach - melts[i]));
+      const there = icy ? Math.max(now[i], soft(0, SOFT, reach - grows[i])) : Math.min(now[i], 1 - soft(0, SOFT, reach - melts[i]));
       now[i] = there;
-      const drips = frozen ? 0 : there * (1 - there) * 1.1, a = Math.min(1, thick[i] * there + drips * .5), white = Math.min(1, thick[i] + drips);
+      const drips = icy ? 0 : there * (1 - there) * 1.1, a = Math.min(1, thick[i] * there + drips * .5), white = Math.min(1, thick[i] + drips);
       data[k] = 150 + 98 * white; data[k + 1] = 196 + 55 * white; data[k + 2] = 244 + 11 * white; data[k + 3] = 255 * a;
     }
     ctx.putImageData(picture, 0, 0);
     if (t < 1) frame = requestAnimationFrame(draw);
   }
-  const go = () => { from = 0; if (!frame && !wet) frame = requestAnimationFrame(draw); };
-  button.classList.add('rimed'); if (!wet) { art.onload = go; art.src = source; button.prepend(canvas); }
+  const go = () => { from = 0; if (!frame && art.onload) frame = requestAnimationFrame(draw); };
+  const turn = () => { const is = frozen && !wet(); if (is !== icy) { icy = is; go(); } };
+  const ferns = () => { if (art.onload || wet()) return; art.onload = () => { if (icy) setTimeout(go, after); }; art.src = source; button.prepend(canvas); };
+  button.classList.add('rimed'); ferns();
   addEventListener('resize', go);
+  document.addEventListener('season', () => { ferns(); if (wet() && icy) { warmth = null; if (w) spread(); } setTimeout(turn, after); });
   for (const name of ['pointerenter', 'pointerdown', 'click']) button.addEventListener(name, event => { if (name === 'click' && !event.detail) return; const box = button.getBoundingClientRect(); touch = [event.clientX - box.left, event.clientY - box.top]; }, true);
   button.addEventListener('pointerleave', () => { touch = null; });
   return {
@@ -60,9 +63,9 @@ const CFRime = (button, source) => {
       if (on === frozen) return;
       frozen = on;
       if (!on) { warmth = touch || [button.offsetWidth / 2, button.offsetHeight / 2]; if (w) spread(); button.style.setProperty('--warmth', warmth.map(at => at + 'px').join(' ')); }
-      touch = null; go(); button.dispatchEvent(new CustomEvent('rime', { bubbles: true, detail: on }));
+      touch = null; turn(); button.dispatchEvent(new CustomEvent('rime', { bubbles: true, detail: on }));
     },
-    clear() { frozen = false; now?.fill(0); ctx.clearRect(0, 0, w, h); },
+    clear() { frozen = icy = false; now?.fill(0); ctx.clearRect(0, 0, w, h); },
   };
 };
 
@@ -97,7 +100,7 @@ const CFFrost = (() => {
     new MutationObserver(() => it.look(AGAIN)).observe(button, { attributeFilter: ['aria-selected'] });
     const scene = button.closest('.scene');
     if (scene) new MutationObserver(() => see(button)).observe(scene, { attributeFilter: ['class'] });
-    (button.matches('.to-top') ? corner : sight).observe(button);
+    (button.matches('.to-top,.hero .store') ? corner : sight).observe(button);
   });
 })();
 CFFrost(document.querySelectorAll('.store,.go,.to-top,.show [role=tab]'));

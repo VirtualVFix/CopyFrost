@@ -25,25 +25,28 @@ const CFSnow = (() => {
   };
   /* Snow that lies on an edge: a soft top, and a lower edge that hangs over. x0, x1: the ends of what it lies on, y: its upper edge.
      high: how much of it there is, hang: how far it hangs down, turn: how round the ends are, at: a number, so no two look the same.
-     thin: only a little has fallen, and in some places nearly none. corner: how round the corners below it are. It follows them down, and over says how far. */
+     thin: only a little has fallen, and in some places nearly none. corner: how round the corners below it are. It follows them down, and over says how far.
+     Returns how far it reaches above that edge at x, and how far below it. */
   const bend = (x, x0, x1, r) => r - Math.sqrt(r * r - (r - clamp(Math.min(x - x0, x1 - x), 0, r)) ** 2);
   const cover = (c, { x0, x1, y, high = 1, hang = 1, over = 4, turn = 7, at = y * 3.7, thin, corner = 0 }, sharp) => {
     const much = x => thin ? clamp(wave((x + at) / 27 + 5) * 1.9 - .35, .1) : 1;
-    const from = x0 - over, to = x1 + over + .5, round = x => { const e = clamp(Math.min(x - from, to - x) / turn); return 1 - Math.sqrt(1 - (1 - e) ** 2); };
+    const from = x0 - over, to = x1 + over + (corner ? 0 : .5), step = corner ? .5 : 1.2, round = x => { const e = clamp(Math.min(x - from, to - x) / turn); return 1 - Math.sqrt(1 - (1 - e) ** 2); };
     const up = x => (4 + wave((x + at) / 19) * 2.8 + wave((x + at) / 5) * .6) * high * much(x), down = x => (4 + wave((x + at) / 9 + 70) ** 2 * 6.5 + wave((x + at) / 3.6) * .6) * hang * much(x), least = thin ? .8 : 2.6, ground = x => y + bend(x, x0, x1, corner);
-    const top = x => corner ? ground(x) - up(x) * (1 - round(x)) : y - up(x) + round(x) * 6.5, low = x => corner ? ground(x) + Math.max(down(x) * (1 - round(x)), least) : Math.max(y + down(x) - round(x) * 3.4, y + least);
-    c.beginPath(); c.moveTo(from, ground(from) + least);
-    for (let x = from; x <= to; x += 1.2) c.lineTo(x, top(x)); c.lineTo(to, ground(to) + least); for (let x = to; x >= from; x -= 1.2) c.lineTo(x, low(x));
+    const tip = x => { const e = clamp(Math.min(x - from, to - x) / 3.5); return Math.sqrt(1 - (1 - e) ** 2); }, lip = x => thin ? 0 : 3.2 * clamp(ground(x) - y);
+    const top = x => corner ? ground(x) - up(x) * (1 - round(x)) : y - up(x) + round(x) * 6.5, low = x => corner ? ground(x) + Math.max(down(x) * (1 - round(x)), least, lip(x)) * (thin ? 1 : tip(x)) : Math.max(y + down(x) - round(x) * 3.4, y + least);
+    c.beginPath(); c.moveTo(from, low(from));
+    for (let x = from; x <= to; x += step) c.lineTo(x, top(x)); c.lineTo(to, low(to)); for (let x = to; x >= from; x -= step) c.lineTo(x, low(x));
     c.closePath();
     const g = c.createLinearGradient(0, y - 7, 0, y + 11); g.addColorStop(0, '#fff'); g.addColorStop(.42, '#eef5ff'); g.addColorStop(.72, '#cfe1f9'); g.addColorStop(1, '#a3c3ec');
     c.save(); c.shadowColor = 'rgb(14 48 120/.6)'; c.shadowBlur = 5 * sharp; c.shadowOffsetY = 2 * sharp; c.fillStyle = g; c.fill(); c.restore();
     c.save(); c.clip(); grain(c, from, y - 7, to - from, 17, to - from); c.restore();
+    return x => x < from || x > to ? [0, 0] : [ground(x) - top(x), low(x) - ground(x)];
   };
   return { clamp, ease, rnd, wave, sheet, paw, print, grain, glow, bend, cover };
 })();
 
 const CFIce = (() => {
-  const { clamp, ease, rnd, sheet, paw } = CFSnow, NEAR = 6.5; // the edge in front of her, seen from the line she stands on
+  const { clamp, ease, rnd, sheet, paw } = CFSnow, NEAR = 6.5;
 
   const sheen = (c, x, end, y) => {
     for (let i = x; x < end - 60; x += 60 + rnd(++i) * 110) { const g = c.createLinearGradient(x, y, x + 24, y + 13); [0, .3, 0].forEach((a, k) => g.addColorStop(k / 2, `rgb(255 255 255/${a})`)); c.fillStyle = g; c.fillRect(x - 9, y, 60, 12); }
@@ -92,20 +95,23 @@ const CFIce = (() => {
     let on = false, seen = false, frame = 0, last = 0; const calm = matchMedia('(prefers-reduced-motion: reduce)');
     const run = time => { step(Math.min(.05, (time - last) / 1000)); last = time; frame = requestAnimationFrame(run); };
     const go = () => { cancelAnimationFrame(frame); frame = 0; if (on && seen && !calm.matches) { last = performance.now(); frame = requestAnimationFrame(run); } };
-    new IntersectionObserver(news => { seen = news.at(-1).isIntersecting; go(); }).observe(el);
-    return is => { if (is !== on) { on = is; go(); } };
+    const watch = new IntersectionObserver(news => { seen = news.at(-1).isIntersecting; go(); }); watch.observe(el);
+    return { on(is) { if (is !== on) { on = is; go(); } }, end() { this.on(false); watch.disconnect(); } };
   };
 
-  return { NEAR, sheen, lamps, marks, alone };
+  const over = () => window.CFOver?.[document.documentElement.dataset.over]?.();
+
+  return { NEAR, sheen, lamps, marks, alone, over };
 })();
 
-const CFTrail = (way, kind = 'snow') => {
+const CFTrail = (way, kind = 'snow', went = -99) => {
   const { clamp, ease, wave, sheet, print, grain, glow } = CFSnow, fire = kind === 'fire', ice = kind === 'ice' && CFIce;
-  const over = ice && document.documentElement.dataset.over ? window.CFOver?.() : null, shift = list => list.map(([x, ...more]) => [x + SIDE, ...more]);
-  const UP = 34, DOWN = ice ? 20 : 14, SIDE = 18, LIFE = fire || ice ? 3 : .25; // the canvas reaches so far over the line, under it and past its ends
+  const over = ice ? ice.over() : null, shift = list => list.map(([x, ...more]) => [x + SIDE, ...more]);
+  const UP = 34, DOWN = ice ? 20 : 14, SIDE = 18, LIFE = fire || ice ? 3 : .25;
   const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d'), light = document.createElement('canvas');
-  canvas.className = 'trail'; canvas.style.height = UP + DOWN + 'px'; canvas.setAttribute('aria-hidden', 'true'); way.prepend(canvas); way.classList.add('tread');
-  let w = 0, sharp = 0, key = '', prints = [], loose = [], sparks = [], ground = null, fresh = null, curtain = null, clock = 0, left = 1, seen = -99, fox = 0, slides = false, sheen, lamp, marks;
+  canvas.className = 'trail'; canvas.style.height = UP + DOWN + 'px'; canvas.setAttribute('aria-hidden', 'true'); way.classList.add('tread');
+  const was = kind === 'snow' && way.querySelector('.trail'); if (was) was.after(canvas); else way.prepend(canvas); if (went > -99) canvas.style.animation = was ? 'rise 1.1s ease-out' : 'none';
+  let w = 0, sharp = 0, key = '', prints = [], loose = [], sparks = [], ground = null, fresh = null, curtain = null, clock = 0, left = 1, seen = went, fox = Math.max(0, went), slides = false, sheen, lamp, marks;
 
   function measure(spans) {
     w = way.clientWidth; sharp = Math.min(3, (devicePixelRatio || 1) * (way.getBoundingClientRect().width / w || 1));
@@ -131,7 +137,7 @@ const CFTrail = (way, kind = 'snow') => {
       const block = { x0: 8, x1: W - 11, y: UP, down: w > 520 ? 13.4 : 9.4, ...over?.ice(.5) };
       ground = sheet(W, H, sharp, c => Object.assign(block, CFLooks.draw(c, block))); over?.lay([block], W, H, sharp, 0, 0);
       sheen = sheet(W + 120, 12, sharp, c => ice.sheen(c, 0, W + 120, 0)); lamp = ice.lamps(1, sharp); marks ||= ice.marks(() => [-10, w + 7]);
-    } else [ground, fresh] = [['#f4f9ff', '#d3e4fa', '128 164 220'], ['#a9c4ee', '#6f93cf', '64 98 168']].map(([light, mid, low]) => sheet(W, H, sharp, c => {
+    } else [ground, fresh] = [['#f4f9ff', '#d3e4fa', '128 164 220'], ['#dbe8fc', '#9dbbe8', '80 116 184']].map(([light, mid, low]) => sheet(W, H, sharp, c => {
       const top = x => UP - 4.6 - wave(x / 21) * 2.6 - wave(x / 5.3) * .8, end = 1 / W;
       c.beginPath(); c.moveTo(0, H); for (let x = 0; x <= W; x += 1.5) c.lineTo(x, top(x)); c.lineTo(W, H); c.closePath();
       const g = c.createLinearGradient(0, UP - 8, 0, UP + 12); g.addColorStop(0, light); g.addColorStop(.3, mid); g.addColorStop(.74, `rgb(${low}/.72)`); g.addColorStop(1, `rgb(${low}/0)`);
@@ -171,7 +177,7 @@ const CFTrail = (way, kind = 'snow') => {
   }
   function drifts(W, H) {
     const lit = clamp(seen + SIDE + 6, 0, W);
-    ctx.globalAlpha = .8; ctx.drawImage(fresh, 0, 0, W, H);
+    ctx.globalAlpha = .88; ctx.drawImage(fresh, 0, 0, W, H);
     const c = light.getContext('2d'), fade = c.createLinearGradient((lit - 22) * sharp, 0, (lit + 14) * sharp, 0); fade.addColorStop(0, '#000'); fade.addColorStop(1, 'transparent');
     c.globalCompositeOperation = 'copy'; c.drawImage(ground, 0, 0, canvas.width, canvas.height); c.globalCompositeOperation = 'destination-in'; c.fillStyle = fade; c.fillRect(0, 0, light.width, light.height);
     ctx.globalAlpha = 1; ctx.drawImage(light, 0, 0, W, H);
@@ -183,7 +189,7 @@ const CFTrail = (way, kind = 'snow') => {
     feel(touches, dt, how) { if (!over) return; over.feel(0, shift(touches), dt, { ...how, fresh: shift(how.fresh), slides: shift(how.slides) }, fox + SIDE); return true; },
     tick(dt, reach, asleep, x) {
       if (!w) return;
-      if (over?.tick(dt)) left = .1; alone?.(asleep);
+      if (over?.tick(dt)) left = .1; alone?.on(asleep);
       if (ice) { if (Math.abs(x - fox) > .3) { fox = x; left = .1; } if (marks.any) { marks.tick(dt); left = .1; } }
       if (fire) { clock += dt; if (!asleep) left = .1; for (const s of sparks) { s.t += dt; s.x += s.vx * dt + Math.sin(clock * 5 + s.r * 9) * 5 * dt; s.y += s.vy * dt; s.vy *= 1 - .7 * dt; } sparks = sparks.filter(s => s.t < s.long); }
       if (reach !== seen) { seen = reach; left = LIFE + .1; }
@@ -199,5 +205,6 @@ const CFTrail = (way, kind = 'snow') => {
     drop(x, to) { loose.push({ x, y: loose.length % 2 ? 4.6 : .8, t: .01, to }); if (loose.length > 60) loose.shift(); burst(x, 3); },
     land(x) { burst(x, 9); },
     slide(a, b, hard) { slides = true; marks?.slide(a, b, 0, hard); }, spray(x, v, many) { over ? over.kick(0, x + SIDE, v, many) : marks?.spray(x, 1, v, many); },
+    end() { const gone = () => canvas.remove(); alone?.end(); canvas.animate([{}, { offset: .3, opacity: 1 }, { opacity: 0, translate: kind === 'snow' ? '0 8px' : 'none' }], 1600).finished.then(gone, gone); },
   };
 };

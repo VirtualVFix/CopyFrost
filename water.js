@@ -36,7 +36,7 @@ const CFWater = (() => {
   const spray = () => {
     let all = [];
     return {
-      get any() { return !!all[0]; }, add(drop) { if (all.length < 140) all.push({ vx: 0, vy: 0, r: .6 + Math.random() * .8, t: 1.6, ...drop }); },
+      get any() { return !!all[0]; }, clear() { all = []; }, add(drop) { if (all.length < 140) all.push({ vx: 0, vy: 0, r: .6 + Math.random() * .8, t: 1.6, ...drop }); },
       burst(x, y, v, many, high, floor) { for (many += Math.random(); many >= 1; many--) this.add({ x: x + Math.random() * 6 - 3, y, vx: v * (.25 + Math.random() * .75) + (Math.random() - .5) * (30 + high * .7), vy: -high * (.35 + Math.random() * .65), floor: floor + Math.random() * 5 - 1.5 }); },
       tick(dt, ends) { all = all.filter(d => { d.vy += 430 * dt; d.x += d.vx * dt; d.y += d.vy * dt; if (d.y >= d.floor && d.vy > 0 && ends(d)) return false; return (d.t -= dt) > 0; }); },
       draw(c) { for (const { x, y, vx, vy, r, t } of all) { const long = clamp(Math.hypot(vx, vy) / 170, 0, 1.3); c.globalAlpha = clamp(t * 5); c.fillStyle = '#7fb4ec'; c.beginPath(); c.ellipse(x, y, r * (1 + long), r, Math.atan2(vy, vx), 0, ROUND); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(x - r * .3, y - r * .35, r * .42, 0, ROUND); c.fill(); } c.globalAlpha = 1; },
@@ -57,9 +57,9 @@ const CFWater = (() => {
   return { pool, spray, coat, force, light, FALL };
 })();
 
-window.CFOver = () => {
+(window.CFOver ||= {}).water = () => {
   const { clamp } = CFSnow, { pool, spray, coat, force, light, FALL } = CFWater, DEEP = 4.3;
-  let blocks = [], pools = [], tips = [], runs = [], next = 1, licked = 0, at = 0, turn = 1; // at, turn: her row, and where she looks
+  let blocks = [], pools = [], tips = [], runs = [], next = 1, licked = 0, at = 0, turn = 1;
   const drops = spray(), fur = coat(drops);
   const under = (row, x) => pools[row]?.find(one => one.holds(x));
   const splash = (row, x, v, force, high) => {
@@ -109,7 +109,7 @@ window.CFOver = () => {
     },
   };
 };
-CFPup.more = poses => {
+(CFPup.more ||= {}).water = poses => {
   Object.assign(poses, { high: { ...poses.left, neck: -8, head: 14, fn: -58, fn2: 92, fnp: -30 }, high2: { ...poses.right, neck: -8, head: 14, ff: -66, ff2: 94, ffp: -30 } });
   return {
     paddle: [['mirror', .5, { prick: 1 }], ...[1, 2, 3, 4].flatMap(() => [['tap', .15], ['paw', .14]]), ['mirror', .6, { prick: 1, wag: 1 }], ['sit', .9, { face: 1, wag: 1 }]],

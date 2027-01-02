@@ -7,9 +7,9 @@ window.Ice = (() => {
   const FRAGMENT = `
 precision highp float;
 varying vec2 v;
-uniform vec4 frame;          // left, top, width, height of the picture, in heights of the block
-uniform vec2 half_;          // half size of the block
-uniform vec2 card;           // half size of the thing inside
+uniform vec4 frame;
+uniform vec2 half_;
+uniform vec2 card;
 uniform float freeze, melt, seed, time, pixel;
 uniform vec2 light;
 uniform sampler2D thing, fern, sky;
@@ -115,7 +115,7 @@ void main(){
  vec4 inner=vec4(r.r,g.g,b.b,g.a);
  float gone=smoothstep(.45,.98,run*1.12-(cloud(p*vec2(5.,2.2)+seed)-.5)*.75);
  inner.a*=1.-gone;
- inner.a*=grown*body; // the thing comes with its ice, never before it
+ inner.a*=grown*body;
 
  vec3 behind=texture2D(sky,clamp(vec2(.5)+N.xy*.42+p*.10+light*.05,0.,1.)).rgb;
  vec3 mirror=texture2D(sky,clamp(vec2(.5)+N.xy*vec2(.62,.8)-light*.12,0.,1.)).rgb;
@@ -238,7 +238,7 @@ void main(){
   /** Width of the whole picture divided by its height, and where the block lies in it. */
   function shape(name) {
     const ratio = window.THINGS[name].ratio;
-    const inner = 1 - RIM * 2;                       // height of the thing, block height is 1
+    const inner = 1 - RIM * 2;
     const width = ratio * inner + RIM * 2;
     return {ratio: (width + ROOM.side * 2) / (1 + ROOM.top + ROOM.foot), width, inner};
   }

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
-window.CFOver = () => {
+(window.CFOver ||= {}).snow = () => {
   const { clamp, rnd, wave, sheet } = CFSnow, R = 9, light = a => `rgb(238 246 255/${a})`;
   let blocks = [], W = 0, H = 0, sharp = 1, ox = 0, oy = 0, snow, work, pit, bank;
   let flakes = [], heaps = [], hollow = null, coat = 0, push = 0, way = 1;
@@ -64,7 +64,7 @@ window.CFOver = () => {
     },
   };
 };
-CFPup.more = poses => {
+(CFPup.more ||= {}).snow = poses => {
   Object.assign(poses, { snap: { ...poses.leap, root: -30, neck: -22, head: -20, jaw: 22 }, gasp: { ...poses.stand, neck: -34, head: -26, jaw: 10, earn: 16, earf: 18 }, achoo: { ...poses.crouch, neck: 52, head: 4, jaw: 14, earn: 18, earf: 20 } });
   return {
     catch: [['watch', .5, { prick: 1 }], ['gaze', .5, { prick: 1 }], ['crouch', .16], ['snap', .34, { hop: 8 }], ['land', .1], ['licked', .16, { tongue: 1 }], ['mirror', .14], ['licked', .16, { tongue: 1 }], ['sit', 1, { face: 1, wag: 1 }]],
