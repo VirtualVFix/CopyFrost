@@ -4,8 +4,6 @@
 
 [![Branch: dev](https://img.shields.io/badge/branch-dev-8957e5?logo=git&logoColor=white)](docs/engineering/branches.md)
 [![Version](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fraw.githubusercontent.com%2FVirtualVFix%2FCopyFrost%2Fdev%2FSources%2FCopyFrostApp%2FResources%2FInfo.plist&query=%2F%2Fkey%5B.%3D%27CFBundleShortVersionString%27%5D%2Ffollowing-sibling%3A%3Astring%5B1%5D&label=version&color=blue)](Sources/CopyFrostCore/Resources/release-notes.json)
-[![Last commit](https://img.shields.io/github/last-commit/VirtualVFix/CopyFrost/dev)](https://github.com/VirtualVFix/CopyFrost/commits/dev)
-[![Commits](https://img.shields.io/github/commit-activity/m/VirtualVFix/CopyFrost/dev?label=commits)](https://github.com/VirtualVFix/CopyFrost/commits/dev)
 [![macOS 15 or later](https://img.shields.io/badge/macOS-15%2B-black?logo=apple)](project.yml)
 [![Swift 6](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)](Package.swift)
 [![License](https://img.shields.io/github/license/VirtualVFix/CopyFrost)](LICENSE)
