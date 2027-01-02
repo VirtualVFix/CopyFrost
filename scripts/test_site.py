@@ -94,6 +94,25 @@ class SiteTests(unittest.TestCase):
             self.write(page % name)
             self.assertEqual(site_tool.check_site(self.site), [name + " uses fetch"] if found else [], text)
 
+    def test_only_the_seasons_are_kept_in_the_browser(self):
+        page, stored = '<script src="%s"></script>', "localStorage.setItem('copyfrost-seasons', past);"
+        for name, text, found in (("a.js", stored, "localStorage"), ("seasons.js", stored, "localStorage"), ("events.js", stored, None),
+                                  ("events.js", "sessionStorage.setItem('a', 1);", "sessionStorage"), ("events.js", "document.cookie = 'a=1';", "document.cookie")):
+            (self.site / name).write_text(text)
+            self.write(page % name)
+            self.assertEqual(site_tool.check_site(self.site), ["%s uses %s" % (name, found)] if found else [], (name, text))
+
+    def test_the_privacy_page_says_what_the_website_keeps(self):
+        pages = (("PRIVACY.md", (ROOT / "PRIVACY.md").read_text("utf-8"), r"^## The website\n(.*?)^## "),
+                 ("privacy.html", (PAGE / "privacy.html").read_text("utf-8"), r'<h2 id="the-website">.*?</h2>(.*?)<h2 '))
+        for name, text, section in pages:
+            with self.subTest(name):
+                part = re.sub("<[^>]+>", "", re.search(section, text, re.M | re.S)[1]).lower()
+                self.assertIn("season", part)
+                self.assertRegex(part, r"\bbrowser\b")
+                self.assertRegex(part, r"stor|kept|keeps|remember|saved")
+                self.assertIn("no cookies", part)
+
     def test_missing_parts_and_motion(self):
         (self.site / "index.html").write_text(HEAD % "" + "<body><h1>A</h1></body></html>")
         self.assertIn('index.html has no data-part="faq"', site_tool.check_site(self.site))
@@ -301,6 +320,19 @@ class SiteTests(unittest.TestCase):
     def test_what_loads_later_is_checked_too(self):
         self.finds("leads nowhere: gone.js", '<script type="text/plain" data-src="gone.js"></script>')
         self.finds("leads nowhere: gone.webp", '<picture><source data-srcset="gone.webp"><img data-src="here.webp" alt="" width="1" height="1"></picture>')
+
+    def test_pictures_show_the_usual_style(self):
+        class Browser:
+            asked = []
+            def call(self, name, **options):
+                self.asked += [options["url"]] if name == "Page.navigate" else []
+                return {"data": ""}
+            def run(self, code):
+                return [] if "__errors" in code else 0
+            def close(self):
+                pass
+        site_tool.shoot_size(Browser(), "phone", self.site, self.site, "index.html")
+        self.assertEqual([url.split("?")[1:] for url in Browser.asked], [["style=" + site_tool.USUAL_STYLE]])
 
 
 if __name__ == "__main__":

@@ -59,6 +59,8 @@ Data leaves CopyFrost only when you or macOS move it:
 
 The CopyFrost website sets no cookies and loads nothing from other servers. GitHub, which hosts it, logs the IP addresses of visitors.
 
+The page changes with the seasons. Your browser keeps the last seasons that you saw and when they began and ended, so your next visit goes on from there. This stays in your browser and is sent nowhere. It's gone when you delete the data of the website.
+
 ## Children
 
 CopyFrost collects no data from anyone, including children.

@@ -219,8 +219,8 @@ WORDS = (
 )
 KILOBYTE = 1000
 ADDRESSES = ("src", "href", "poster", "srcset", "data-src", "data-srcset", "data-small", "data-large", "data-tall")  # a name with data- loads later, or when it's needed
-USUAL_STYLE = "ice"  # USUAL in events.js
-LIMITS = {"image": 500, "film": 15000, "code": 155, "dressed": 165, "fonts": 260, "start": 1800}
+USUAL_STYLE = "ice"  # the style of USUAL in events.js
+LIMITS = {"image": 500, "film": 15000, "code": 160, "dressed": 169, "fonts": 260, "start": 1800}
 # The page sends and asks for nothing. The one exception are its own films: opening.js gets each of them whole before it plays.
 FILMS = "await fetch(address, { signal: stop.signal })"
 # The first that fits the end of the address. opening/ has the parts of the motion behind the first words.
@@ -422,8 +422,9 @@ def weigh(site, pages):
         text = path.read_text("utf-8")
         if path.name == "opening.js":
             text = text.replace(FILMS, "", 1)
+        # The seasons a visitor has seen stay in their browser. Nothing else does, and events.js alone reads and writes them.
         for name in ("localStorage", "sessionStorage", "document.cookie", "navigator.clipboard", "sendBeacon", "XMLHttpRequest", "fetch("):
-            if name in text:
+            if name in text and (path.name, name) != ("events.js", "localStorage"):
                 found.append("%s uses %s" % (path.name, name.rstrip("(")))
         if re.search(r"url\([\"']?(?:https?:)?//|@import", text):
             found.append("%s loads something from another place" % path.name)
@@ -545,7 +546,8 @@ def shoot_size(browser, size, site, out, name):
             data = browser.call("Page.captureScreenshot", format="jpeg", quality=82)["data"]
             (out / ("%s-%s-%s.jpg" % (Path(name).stem, size, label))).write_bytes(base64.b64decode(data))
 
-        browser.call("Page.navigate", url=(site / name).resolve().as_uri())
+        # Without a style in its address the page begins with the season of the day, or goes on where the last visit ended.
+        browser.call("Page.navigate", url=(site / name).resolve().as_uri() + "?style=" + USUAL_STYLE)
         for moment in (0.6, 2.4, 5):
             wait(moment)
             picture("0-start-%s" % str(moment).replace(".", ""))

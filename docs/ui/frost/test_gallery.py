@@ -84,8 +84,21 @@ class GalleryTests(unittest.TestCase):
 
     def test_the_webpage_block_leads_to_every_part(self):
         parts = re.findall(r'<section id="([a-z]+)">', read("website.html"))
-        self.assertEqual(len(parts), 5)
+        self.assertEqual(len(parts), 6)
         self.assertEqual(self.gallery.cards["webpage"]["links"], ["website.html", *(f"website.html#{p}" for p in parts)])
+
+    def test_the_clock_window_is_the_one_of_the_webpage(self):
+        self.assertIn('src="website/stage.html?show=clock"', read("website.html"))
+        stage = (WEBSITE / "stage.js").read_text(encoding="utf-8")
+        self.assertIn("if (show === 'clock') await clock()", stage)
+        clock = re.search(r"async function clock\(\) \{(.*?)\n  \}", stage, re.S)
+        self.assertTrue(clock, "the stage does not know clock")
+        # load() takes a name from the folder of the webpage.
+        self.assertIn("new URL('../../../website/page/', location.href)", stage)
+        self.assertIn("new URL(name + '.js', page)", stage)
+        for name in ("events", "seasons"):
+            self.assertIn("await load('%s')" % name, clock[1])
+            self.assertFalse((WEBSITE / (name + ".js")).exists(), "the gallery has a %s.js of its own" % name)
 
     def test_every_block_has_a_date_and_a_description(self):
         for page in (self.gallery, self.initial):
@@ -162,8 +175,8 @@ class WebsiteTests(unittest.TestCase):
                     self.assertIn(part, Outline(target.read_text(encoding="utf-8")).ids)
 
     def test_every_style_is_there(self):
-        styles = re.search(r"const STYLES = \{(.*?)\n\s*\};", (PAGE / "events.js").read_text(encoding="utf-8"), re.S)[1]
-        names = re.findall(r"^\s*'?([a-z-]+)'?: \{", styles, re.M)
+        styles = re.search(r"const STYLES = \{(.*?)\};", (PAGE / "events.js").read_text(encoding="utf-8"), re.S)[1]
+        names = re.findall(r"'?([a-z-]+)'?: \{", styles)
         self.assertLessEqual({"ice", "light-snow", "wet", "snow"}, set(names))
         page = read("website.html")
         for name in names:
@@ -175,13 +188,24 @@ class WebsiteTests(unittest.TestCase):
 
     def test_the_fox_can_do_all_she_can(self):
         # The names of her acts, in pup.js and in what a style adds at the end of its file
-        acts = set(re.findall(r"(?:^    |\], )([a-z]+): \[\[", re.search(r"const ACTS = \{(.*?)\n  \};", (PAGE / "pup.js").read_text(encoding="utf-8"), re.S)[1], re.M))
-        for name in ("dust.js", "water.js"):
-            acts |= set(re.findall(r"(?:^    |\], )([a-z]+): \[\[", (PAGE / name).read_text(encoding="utf-8").split("CFPup.more")[1], re.M))
+        acts = set(re.findall(r"(?:^    |\], )([a-z]+): \[\[", re.search(r"const (?:ACTS|OWN) = \{(.*?)\n  \};", (PAGE / "pup.js").read_text(encoding="utf-8"), re.S)[1], re.M))
+        for name, coat in (("dust.js", "snow"), ("water.js", "water")):
+            code = (PAGE / name).read_text(encoding="utf-8").split("(CFPup.more ||= {}).%s = poses => {" % coat)
+            self.assertEqual(len(code), 2, "%s adds nothing to CFPup.more.%s" % (name, coat))
+            acts |= set(re.findall(r"(?:^    |\], )([a-z]+): \[\[", code[1], re.M))
         self.assertGreater(len(acts), 35)
         shown = set(re.findall(r"([a-z]+): '", re.search(r"const ACTS = \{(.*?)\n  \};", self.controls, re.S)[1]))
         # Parts of other acts: the end of a fall, of the dive, and how she comes out of the snow again
         self.assertEqual(acts - shown - {"drop", "caught"}, set())
+
+    def test_her_ways_along_a_button_are_shown_on_the_wide_one(self):
+        ways = re.findall(r"(\w+): \(\) =>", re.search(r"const WAYS = \{(.*?)\};", (PAGE / "perch.js").read_text(encoding="utf-8"))[1])
+        self.assertGreater(len(ways), 2)
+        stage = read("website/stage.js")
+        self.assertEqual(re.findall(r"'(\w+)'", re.search(r"const WAYS = \[(.*?)\]", stage)[1]), ways)
+        for way in ways:
+            self.assertRegex(self.controls, r"\b%s: '" % way)
+        self.assertIn('data-show="motion"', read("website.html"))
 
     def test_every_kind_of_ice_has_its_file_and_its_picture(self):
         kinds = re.search(r"const ICE = \[(.*?)\n  \];", self.controls, re.S)[1]
@@ -234,7 +258,7 @@ class WebsiteTests(unittest.TestCase):
         first = Outline(read("gallery.html")).cards["studio"]
         plain = lambda card: [t for t in card["tags"] if t not in ("a", "span", "time")]
         self.assertEqual(plain(block), plain(first))
-        for style in ("Ice", "Light snow", "Wet", "Snow"):
+        for style in ("Ice", "Light snow", "Thaw", "Snow"):
             self.assertRegex(read("website.html"), rf'data-style="[a-z-]+">{style}</button>')
 
     def test_it_works_from_the_disk(self):

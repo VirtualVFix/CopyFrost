@@ -9,22 +9,21 @@
   // A kind of ice that was asked for stays below each style, below deep snow, too. The ones in old/ are dark. DUSK: those that need kinds.js, and how
   // much darker each of them is where she hasn't been.
   const here = location.href, DUSK = { first: .54, melting: .54, clear: .44, frosted: .44 }, dark = DUSK[from] || from === 'fine', looks = new URL(...from === 'pale' ? ['pale.js', here] : dark ? [`old/${from}.js`, here] : ['ice-looks.js', page]), deep = from && line === 'snow';
-  // The time rows of the page (#privacy)
+  // The time rows of the page (#privacy). Ferns of frost grow in them on every ground but the ice (events.js).
   const ROWS = '<dl class="ice"><div><dt>Secrets</dt><dd>10 minutes</dd></div><div><dt>Media</dt><dd>24 hours</dd></div><div><dt>Text, code and data</dt><dd>7 days</dd></div><div><dt>Links and files</dt><dd>30 days</dd></div><div><dt>Colors and pins</dt><dd>No time limit</dd></div></dl>';
+  const lay = box => { box.innerHTML = ROWS; box.firstChild.classList.toggle('pale', line !== 'ice' && !deep); };
   const NAMES = ['Kept', 'Find', 'Filter', 'Paste', 'Menu', 'Screenshot', 'Transform', 'Edit', 'Four views', 'Key and pin', 'Customize', 'Enjoy'], LONG = 3.4, PLAIN = ['plain', 'fox'];
   const make = html => { const box = document.createElement('div'); box.innerHTML = html; document.body.append(box.firstElementChild); return document.body.lastElementChild; };
   const load = name => new Promise((done, fail) => document.body.append(Object.assign(document.createElement('script'), { src: name.href || new URL(name + '.js', page), onload: done, onerror: fail })));
   const sheet = (href, first) => new Promise(done => document.head[first ? 'prepend' : 'append'](Object.assign(document.createElement('link'), { rel: 'stylesheet', href, onload: done, onerror: done })));
   // The scripts of the page ask for their pictures beside the page. The ferns come as text, because the frost reads their points (art.js).
-  if (DUSK[from] || /top|buttons/.test(show)) await load(new URL('art.js', here));
+  if (DUSK[from] || /top|motion|buttons/.test(show)) await load(new URL('art.js', here));
   document.head.prepend(Object.assign(document.createElement('base'), { href: page }));
   const { get: read, set: write } = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
   Object.defineProperty(HTMLImageElement.prototype, 'src', { configurable: true, get: read, set(to) { write.call(this, /ice-bloom-dark/.test(to) ? FERNS : to); } });
   Object.assign(root.dataset, { style, line, over, tone: from === 'pale' ? kind : '' }); if (temper === 'chase') root.dataset.chase = 'yes';
-  // Ferns of frost grow in the rows on every ground but the ice (take.js).
-  root.classList.toggle('pale', line !== 'ice' && !deep);
   // The large stages are enlarged by CSS, so their canvases need more points.
-  if (show === 'fox' || show === 'top') { const real = devicePixelRatio; Object.defineProperty(window, 'devicePixelRatio', { get: () => real * 3.4 }); }
+  if (/fox|top|motion/.test(show)) { const real = devicePixelRatio; Object.defineProperty(window, 'devicePixelRatio', { get: () => real * 3.4 }); }
   // In the order of the page, and before the style of the stage
   await Promise.all(['below', 'pup', 'take'].map(name => sheet(new URL(name + '.css', page), true)));
 
@@ -94,7 +93,8 @@
   // Frost, snow or water on the buttons that are there, and the fox on Top (perch.js). The hidden rows are for her rule about them.
   // It gets warm from its middle, as if somebody pointed there (rime.js).
   const heat = (button, type) => { const { x, y, width, height } = button.getBoundingClientRect(); button.dispatchEvent(new PointerEvent(type, { clientX: x + width / 2, clientY: y + height / 2 })); };
-  const cover = async () => { make('<div hidden></div>').innerHTML = ROWS; await load('rime'); if (CAPS[style]) await load(CAPS[style]); await load('perch'); };
+  // perch.js asks where the first screen and its button are. Where a stage has none, they're there and can't be seen.
+  const cover = async () => { lay(make('<div hidden></div>')); if (!document.querySelector('.hero')) document.body.prepend(Object.assign(document.createElement('div'), { className: 'hero', hidden: true, innerHTML: '<i class="pause"></i>' })); await load('rime'); if (CAPS[style]) await load(CAPS[style]); await load('perch'); };
   async function top() {
     const row = make('<div class="big"><div class="row"><button class="to-top on" type="button">Top</button></div></div>').firstChild, button = row.firstChild; row.style.cssText = `left:${innerWidth / 6.8 - button.offsetWidth / 2}px;top:46px;width:120px;height:50px`;
     await cover();
@@ -103,9 +103,9 @@
     let climbs = 1, turn = 0, wait = 0; const soon = ms => new Promise(done => setTimeout(done, ms)), come = () => { climbs++; button.classList.add('on'); };
     const gone = async () => { button.classList.remove('on'); do await soon(50); while (root.classList.contains('leaps')); };
     async function climb(slips) {
-      const mine = ++turn; await Promise.all([gone(), soon(900)]); if (mine !== turn) return; row.classList.add('unseen');
+      const mine = ++turn; await Promise.all([gone(), soon(900)]); if (mine !== turn) return; row.classList.add('waits');
       while (climbs % 3 === 1 !== slips) { come(); await soon(50); await gone(); if (mine !== turn) return; }
-      row.classList.remove('unseen'); come(); return mine;
+      row.classList.remove('waits'); come(); return mine;
     }
     const MOVES = { climb: () => climb(false), slips: () => climb(true),
       // The button goes while she still hangs there.
@@ -114,25 +114,43 @@
     return { acts: [...Object.keys(MOVES), 'greet', 'joy', 'wake', ...CFPerch.acts], act: name => MOVES[name] ? MOVES[name]() : CFPerch.act(name) };
   }
 
-  // All buttons that freeze, in their real size. Play and Pause freeze while they rest, as on the page (take.js, opening.js).
+  // Play and Pause freeze while they rest, as on the page (take.js, opening.js).
+  function rests(button, play, pause) {
+    const frost = CFRime(button, FERNS); let is; const set = on => { is = on; button.dataset.is = on ? 'play' : 'pause'; button.querySelector('span').textContent = on ? play : pause; frost.set(on); };
+    button.onclick = () => set(!is); return set;
+  }
+
+  // On the button of the motion, where she has room to walk, hop and leap. It rests, so it's frozen until a click warms it.
+  const WAYS = ['stroll', 'hops', 'vault'];
+  async function motion() {
+    const row = make('<div class="big"><div class="row hero here"><p></p><div><button class="pause" type="button"><span>Play motion</span></button></div></div></div>').firstChild, button = row.querySelector('button'), fit = () => { row.style.zoom = 1; row.style.zoom = Math.min(3.4, innerWidth / (button.offsetWidth + 24)); };
+    make('<button class="to-top" type="button" hidden></button>'); fit(); addEventListener('resize', fit);
+    await cover(); const set = rests(button, 'Play motion', 'Pause motion'); set(true); let wait = 0; const warm = () => { set(false); clearTimeout(wait); wait = setTimeout(set, 7000, true); };
+    return { acts: [...WAYS, 'warm', 'greet', 'wake', ...CFPerch.acts], act: name => name === 'warm' ? warm() : CFPerch.act(name) };
+  }
+
+  // All buttons that freeze, in their real size
   async function buttons() {
     const tab = (name, on) => `<button type="button" role="tab" aria-selected="${on}">${name}</button>`;
     const keys = make(`<div class="all-buttons"><button class="store" type="button">Coming to the Mac App Store</button><button class="onward" type="button"><span>Play</span><kbd aria-hidden="true">Space</kbd></button><a class="go" role="button" tabindex="0">Open the full tutorial</a><button class="pause" type="button"><span>Pause motion</span></button><div class="tabs group show">${tab('Photo', true)}${tab('PDF', false)}${tab('Code', false)}</div><div class="corner"><button class="to-top on" type="button">Top</button></div></div>`);
-    await cover(); const rest = [['.onward', 'Play', 'Pause'], ['.pause', 'Play motion', 'Pause motion']].map(([name, play, pause]) => {
-      const button = keys.querySelector(name), frost = CFRime(button, FERNS); let rests; const set = on => { rests = on; button.dataset.is = on ? 'play' : 'pause'; button.querySelector('span').textContent = on ? play : pause; frost.set(on); };
-      button.onclick = () => set(!rests); set(name === '.onward'); return set;
-    });
+    await cover(); const rest = [['.onward', 'Play', 'Pause'], ['.pause', 'Play motion', 'Pause motion']].map(([name, ...words]) => { const set = rests(keys.querySelector(name), ...words); set(name === '.onward'); return set; });
     keys.querySelector('.tabs').onclick = ({ target }) => { if (target.role === 'tab') for (const one of keys.querySelectorAll('[role=tab]')) one.setAttribute('aria-selected', one === target); };
     const all = [...keys.querySelectorAll('button,a')], MOVES = { warm() { for (const one of all) heat(one, 'pointerenter'); for (const set of rest) set(false); }, freeze() { for (const one of all) heat(one, 'pointerleave'); for (const set of rest) set(true); } };
     return { acts: Object.keys(MOVES), act: name => MOVES[name]() };
   }
 
+  // The clock window of the seasons, large. A click turns it, as on the page, but nothing else is here that could follow.
+  async function clock() {
+    make('<div class="big clock"><div class="season" hidden><button class="season-button" type="button"><span class="dial"></span></button><span class="season-hint" aria-hidden="true">Change the season</span><span class="season-name unseen" role="status" aria-live="off"></span></div></div>');
+    window.CFLater = { scripts: async () => {} }; root.classList.add('loaded'); await load('events'); CFEvents.wear(CFEvents.look('?season=frost')); await load('seasons');
+  }
+
   if (show === 'line' || show === 'both') make('<div class="night"><div class="row"></div></div>'), make(`<div class="bits"><button data-do="play">Play</button><button data-do="end">Jump to the end</button><button data-do="near" aria-pressed="false">Look closer</button></div>`);
-  if (show === 'rows' || show === 'both') make('<div class="rows"></div>').innerHTML = ROWS;
-  await scripts(); if (show === 'line' || show === 'both') live(); if (show === 'rows' || show === 'both') await load('stairs');
+  if (show === 'rows' || show === 'both') lay(make('<div class="rows"></div>'));
+  if (show === 'clock') await clock(); else await scripts(); if (show === 'line' || show === 'both') live(); if (show === 'rows' || show === 'both') await load('stairs');
   if (deep) CFKinds.under(document.querySelector('.way'), document.querySelector('.ice'));
   const high = () => Math.ceil(Math.max(...[...document.body.children].filter(el => el.matches('.big,.bits,.rows,.all-buttons')).map(el => el.getBoundingClientRect().bottom)) + (/both|line|rows/.test(show) ? 14 : 0));
-  const stage = { fox: large, top, buttons }[show]; const { acts, act } = stage ? await stage() : {}, tell = what => parent.postMessage({ stage: what, high: high(), acts }, '*');
+  const stage = { fox: large, top, motion, buttons }[show]; const { acts, act } = stage ? await stage() : {}, tell = what => parent.postMessage({ stage: what, high: high(), acts }, '*');
   addEventListener('message', ({ source, data }) => { if (source === parent && acts?.includes(data?.act)) act(data.act); });
   addEventListener('resize', () => tell('size')); root.classList.add('ready'); tell('ready');
 })();

@@ -24,7 +24,7 @@ Read "The way of a change" in docs/engineering/site.md first. It has the sizes o
 |---|---|
 | "It's only CSS, no test needed" | Then it's a look: pictures before and after in both sizes. If it can cover, cut or move something, it's also a rule for `fit.cjs`. |
 | "The test passes, so it's right" | Was it red? |
-| "I looked at it at 1440 px" | 390 px, `?style=simplify`, reduced motion, and each style in `events.js` |
+| "I looked at it at 1440 px" | 390 px, `?style=simplify`, reduced motion, each season in `events.js`, and the change from one to the next |
 | "It moves well here" | Cut it off in the middle, start it twice, leave the page open for a minute. `fox.cjs` and the case `clock` of `swap.cjs` do that. |
 | "The reviewer can find that" | A reviewer sees one tree once. Give it one that you'd show the owner. |
 | "The checks were fine before the last fix" | The last line of `check.cjs` names a tree. Is it this one? |

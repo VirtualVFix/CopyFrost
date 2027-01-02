@@ -3,8 +3,8 @@
 // A little snow on the ice, for the style light-snow (events.js): it lies on the line of the tour and on the rows of "How long a copy
 // stays on ice", thick in some places and thin in others. The small fox treads it away, so the ice shows under her steps. It
 // flies where she runs, she pushes it along where she slides, and what she carries in her fur flies off when she shakes herself.
-// CFOver() is the snow of one drawing. trail.js and stairs.js ask it for the same things as the water (water.js).
-window.CFOver = () => {
+// CFOver.snow() is the snow of one drawing. trail.js and stairs.js ask it for the same things as the water (water.js).
+(window.CFOver ||= {}).snow = () => {
   const { clamp, rnd, wave, sheet } = CFSnow, R = 9, light = a => `rgb(238 246 255/${a})`;
   let blocks = [], W = 0, H = 0, sharp = 1, ox = 0, oy = 0, snow, work, pit, bank;
   // flakes fly. heaps lie in front of where she has stopped, and push is what lies before her paws now. hollow: where she lies or has lain.
@@ -81,7 +81,7 @@ window.CFOver = () => {
   };
 };
 // What she does in it: she jumps for a flake and eats it, gets some of it into her nose, sweeps it with her tail, and shakes it out of her fur.
-CFPup.more = poses => {
+(CFPup.more ||= {}).snow = poses => {
   Object.assign(poses, { snap: { ...poses.leap, root: -30, neck: -22, head: -20, jaw: 22 }, gasp: { ...poses.stand, neck: -34, head: -26, jaw: 10, earn: 16, earf: 18 }, achoo: { ...poses.crouch, neck: 52, head: 4, jaw: 14, earn: 18, earf: 20 } });
   return {
     catch: [['watch', .5, { prick: 1 }], ['gaze', .5, { prick: 1 }], ['crouch', .16], ['snap', .34, { hop: 8 }], ['land', .1], ['licked', .16, { tongue: 1 }], ['mirror', .14], ['licked', .16, { tongue: 1 }], ['sit', 1, { face: 1, wag: 1 }]],

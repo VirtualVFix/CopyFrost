@@ -4,7 +4,7 @@
 // the control has to be seen, and it has to show that it's pressed.
 //   node tools/press.cjs OUT [SIZES] [SCENES]      node tools/press.cjs out/press 390x664t,844x390t transform,edit
 // OUT gets one picture for each press, cut around the pointer. t after a size means a touch screen.
-const { chromium } = require('playwright-core'), { exe, gpu } = require('./browser.cjs'), { readFileSync, mkdirSync } = require('node:fs'), path = require('node:path'), vm = require('node:vm');
+const { chromium } = require('playwright-core'), { exe, gpu, steady } = require('./browser.cjs'), { readFileSync, mkdirSync } = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const [out, sizes = '1440x900,1280x640,1024x1366t,820x1180t,768x1024t,1180x820t,430x932t,390x664t,375x667t,360x640t,320x568t,844x390t,667x375t,568x320t', only = ''] = process.argv.slice(2);
 if (!out) { console.error('usage: node tools/press.cjs OUT [SIZES] [SCENES]'); process.exit(2); }
 const address = process.env.ADDRESS || 'http://127.0.0.1:8791/page/';
@@ -53,7 +53,7 @@ function look({ id, name }) {
 
 async function run(browser, size) {
   const touch = size.endsWith('t'), [width, height] = size.replace('t', '').split('x').map(Number), faults = [];
-  const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1.5 }), page = await context.newPage();
+  const context = await steady(await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1.5 })), page = await context.newPage();
   page.on('pageerror', error => faults.push('ERROR ' + error.message));
   await page.addInitScript({ path: path.join(__dirname, '../film/tour-film/clock.js') });
   await page.goto(address);

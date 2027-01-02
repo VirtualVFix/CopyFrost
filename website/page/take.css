@@ -106,6 +106,31 @@ h1:focus,.more h2:focus,main>section:focus,#support:focus{outline:none}
 .early .tray{opacity:0}
 .tray time{white-space:nowrap;font-variant-numeric:tabular-nums}
 
+/* The seasons (seasons.js): a small window with a turning disc behind it, like the one for the date on a watch. The place is kept from the
+   beginning, so nothing moves when it comes. In the tour it is the last sign of the menu bar. The button around it is for a finger. */
+.season{position:relative;margin-left:auto}
+.season:not([hidden]){animation:snowfall .4s ease-out}
+.scripts .season[hidden]{display:block!important;visibility:hidden}
+.season-button{display:grid;place-items:center;width:44px;height:44px;margin:-10px -6px;padding:0;border:0;background:none;cursor:grab;pointer-events:auto;touch-action:pan-y;-webkit-user-select:none;user-select:none}
+.held .season-button{cursor:grabbing}
+/* The menu bar is low, so a finger gets more room below the window there. */
+.moves .on .season-button{box-sizing:border-box;margin:-3px -6px -19px;padding-bottom:16px}
+.turned .disc{transition:none}
+.dial{position:relative;box-sizing:border-box;width:32px;height:22px;border:1px solid #a9c8f0;border-radius:6px;overflow:hidden;isolation:isolate;transition:border-color .2s}
+.season-button:hover .dial{border-color:#fff}
+.season-button:focus-visible{outline:0}
+.season-button:focus-visible .dial{outline:3px solid #a8d4ff;outline-offset:2px}
+.dial::after{content:"";position:absolute;inset:0;border-radius:5px;box-shadow:inset 0 1px 3px rgb(0 8 30/.8)}
+/* Its middle lies below the window, so that the upper sign stands in it. */
+.disc{position:absolute;left:calc(50% - 46px);top:calc(50% - 15px);width:92px;height:92px;border-radius:50%;transition:rotate 1.1s cubic-bezier(.35,1.3,.5,1)}
+.disc svg{display:block;width:100%;height:100%;overflow:visible}
+.season-hint{position:absolute;right:0;top:calc(100% + 8px);padding:7px 11px 8px;border-radius:8px;background:#0b1d40;color:#e8f1ff;font:600 14px/1 Albert,system-ui,sans-serif;white-space:nowrap;box-shadow:0 0 0 1px rgb(180 215 255/.24),0 10px 26px -8px #000a1e;opacity:0;translate:0 -4px;pointer-events:none;transition:opacity .2s,translate .2s}
+/* A tap is over before it comes. */
+.season:is(.held,:has(:focus-visible)) .season-hint{opacity:1;translate:0 0}
+.held .season-hint{transition-delay:.35s}
+@media (hover:hover){.season:hover .season-hint{opacity:1;translate:0 0}}
+.moves .season~.tray{right:calc(var(--side) + 38px)}
+
 /* The page without the take: the loop behind the first words, then one real picture beside each scene. */
 .take{position:relative}
 .stage{position:absolute;inset:0 0 auto;height:100vh;height:100lvh;overflow:hidden;background:#02071a}
@@ -186,7 +211,7 @@ html{--d:60vh;--long:calc(12*var(--d) + 125vh);--bar:28px}
 .moves .scene>.say{position:sticky;top:0;height:100vh;height:100svh;min-height:0;max-height:none;display:grid;align-content:safe center;justify-items:start;padding:44px var(--side) 62px;opacity:0;translate:0 14px;transition:opacity .15s,translate 0s .15s}
 /* take.js gives a scene the class here when the window has left the place of its words. */
 .moves .scene.here>.say{opacity:1;transition:opacity .35s,translate .5s cubic-bezier(.2,.8,.2,1)}
-.moves .scene.on>.say>*{pointer-events:auto}
+.moves .scene.on>.say>:not(.perch){pointer-events:auto}
 /* A finger that goes to the side takes the words and the window along (swipe.js). */
 .moves .live{translate:var(--pull,0);transition:translate .4s cubic-bezier(.2,.8,.2,1)}
 .moves .scene.here>.say{translate:var(--pull,0)}
@@ -336,8 +361,9 @@ html:not(.touring) .pointer{visibility:hidden}
 :is(.onward,.pause):hover{background:#2a5596}
 :is(.onward,.pause)::before{content:"";flex:none;width:13px;height:15px;background:currentColor;clip-path:polygon(0 0,100% 50%,0 100%)}
 :is(.onward,.pause)[data-is=pause]::before{clip-path:none;background:linear-gradient(90deg,currentColor 36%,transparent 0 64%,currentColor 0)}
-/* It has the place that Top and Down have in the tour: the lower right corner of the first screen. */
-.hero .pause{position:absolute;right:var(--side);top:calc(100vh - 55px);top:calc(100svh - 55px);width:158px;height:38px;margin:0;padding:0 14px;font-size:15px}
+/* It has the place that Top and Down have in the tour: the lower right corner of the first screen. The small fox stands on it. */
+.hero :is(.pause,.perch){position:absolute;right:var(--side);top:calc(100vh - 55px);top:calc(100svh - 55px)}
+.hero .pause{width:158px;height:38px;margin:0;padding:0 14px;font-size:15px}
 .track{position:absolute;inset:0 0 auto;height:1px;background:rgb(170 210 255/.24)}
 .track>i{position:absolute;left:0;bottom:0;width:100%;height:1px;transform:scaleX(var(--done,0));transform-origin:0 0;background:#dff1ff}
 .track::before{content:"";position:absolute;inset:auto 0 0;height:15px;clip-path:inset(0 calc(100% - var(--done,0)*100%) 0 0);mix-blend-mode:screen;-webkit-mask:linear-gradient(transparent,#000 90%);mask:linear-gradient(transparent,#000 90%);
@@ -346,7 +372,7 @@ html:not(.touring) .pointer{visibility:hidden}
 /* On the first screen the line is only there for the Tab key, and then the button of the opening leaves its place. A click on Play
    in the tour keeps the focus on it, and that's no reason to show the line. */
 .at-top .line:not(:focus-within){opacity:0;pointer-events:none}
-.at-top .line:not(:has(:focus-visible)),.at-top:has(.line :focus-visible) .pause{opacity:0;pointer-events:none}
+.at-top .line:not(:has(:focus-visible)),.at-top:has(.line :focus-visible) :is(.pause,.perch){opacity:0;pointer-events:none}
 
 @media (min-aspect-ratio:108/100){
   .moves #views>.say{align-content:start;padding-top:max(64px,11vh)}
@@ -362,7 +388,7 @@ html:not(.touring) .pointer{visibility:hidden}
   .moves .bar.on{justify-content:flex-start;gap:16px}
   .moves .on nav{gap:14px}
   .brand img{width:28px;height:28px}
-  .take{--low:.55;--words:474px;--loop:clamp(150px,100svh - var(--words),90vw)}
+  .take{--low:.55;--words:486px;--loop:clamp(150px,100svh - var(--words),90vw)}
   .moves .scene .still>img:first-child{left:10px;right:auto;top:46px;width:calc(100% - 20px);height:calc(var(--low)*100svh - 54px)}
   /* The motion has a cut of its own for this format, 4:3, with the window in the middle. --words is what the words need. */
   .stage .loop{inset:46px 0 auto;margin:auto;translate:none;width:min(100%,var(--loop)*1.6);height:var(--loop);aspect-ratio:auto;--fade:max(0px,(100cqw - var(--loop)*1.6)*.7);--cut:linear-gradient(90deg,transparent,#000 var(--fade),#000 calc(100% - var(--fade)),transparent);-webkit-mask-composite:source-over;mask-composite:add}
@@ -399,7 +425,7 @@ html:not(.touring) .pointer{visibility:hidden}
   .moves #customize .pick span{display:none}
 }
 @media (min-width:700px) and (min-height:1000px) and (max-aspect-ratio:1079/1000){
-  .take{--low:.63;--words:486px}
+  .take{--low:.63;--words:498px}
   .hero .say,.moves .take .say{font-size:21px}
   .hero .lead{font-size:23px}
   .moves .pick b,.moves .pick button{font-size:25px}
@@ -466,8 +492,9 @@ html:not(.touring) .pointer{visibility:hidden}
   .doors{margin:8px 0 0;width:min(52vw,430px)}
   .store{padding:6px 14px 7px;font-size:14px;white-space:nowrap}
 }
-@media (max-width:430px){.bar{gap:10px}.bar nav{gap:12px;font-size:14px}.brand{gap:6px;font-size:15px}.brand img{width:24px;height:24px}}
-@media (max-width:389px){.bar nav{gap:10px;font-size:13.5px}.brand{gap:5px}.brand img{width:22px;height:22px}}
+@media (max-width:540px){.bar{gap:10px}.bar nav{gap:14px;font-size:14.5px}.brand{gap:6px;font-size:15px}.brand img{width:28px;height:28px}}
+@media (max-width:459px){.scripts .brand{gap:0;font-size:0}}
+@media (max-width:389px){.bar nav{gap:11px;font-size:14px}}
 @media (max-width:759px) and (max-aspect-ratio:1079/1000){.take #customize{--low:.51}.moves #customize .pick li{padding:2px 0}}
 @media (max-width:759px) and (max-aspect-ratio:1079/1000) and (max-height:790px){.moves #customize .fine,.moves #find .caps+p{display:none}.moves #customize .pick li{padding:1px 0}.take #screenshot{--low:.57}}
 @media (max-width:759px) and (max-aspect-ratio:1079/1000) and (max-height:700px){
@@ -500,7 +527,7 @@ html:not(.touring) .pointer{visibility:hidden}
   .moves #views .pick span{display:none}
 }
 @media (max-width:370px){.bar nav{gap:9px;font-size:13px}.brand{font-size:14px}}
-@media (max-width:350px){.bar .brand{gap:0;font-size:0}.brand img{width:26px;height:26px}}
+@media (max-width:350px){.bar{gap:6px}.bar nav{gap:7px;font-size:12.5px}.bar .brand{gap:0;font-size:0}.brand img{width:25px;height:25px}}
 @media (max-width:350px) and (max-height:660px){.take .hero .lead{font-size:14.2px}}
 @media (max-width:600px) and (max-height:340px) and (min-aspect-ratio:108/100){.take .hero .lead{font-size:13.4px}}
 /* Twelve names need room. In a narrow window they are dots, and only the scene that plays has its name. */
@@ -537,7 +564,7 @@ html:not(.touring) .pointer{visibility:hidden}
   :is(.to-top,.to-up,.to-down)::before{width:10px;height:10px}
   .moves .onward{width:92px;padding:0 8px 0 13px;gap:8px;font-size:15.5px}
 }
-@media (max-width:640px){.moves .bar.on{gap:14px}.moves .on nav{gap:13px}.big nav a,.big .brand,.moves .big .tray{font-size:14px}}
+@media (max-width:640px){.moves .on .season{display:none}.moves .season~.tray{right:calc(var(--side) - 8px)}.moves .bar.on{gap:14px}.moves .on nav{gap:13px}.big nav a,.big .brand,.moves .big .tray{font-size:14px}}
 /* The menu bar of a phone has the links, the fox and the time. The button Top leads to the first screen there. */
 @media (max-width:520px){
   .tray time span{display:none}

@@ -99,5 +99,6 @@ const CFLooks = (() => {
     c.fillStyle = 'rgb(214 236 255/.95)'; if (long > 2) bottom.forEach(([x, at], i) => { if (i > 2 && at > low + (big ? 5.4 : 3.4) && at >= bottom[i - 1][1] && at > (bottom[i + 1]?.[1] ?? 0)) { tips.push([x, at]); dot(c, x, at - 1.2, 1); if (wet && !pools) dot(c, x, at + 4.6, 1.05, 1.5); } });
     return { up, lip, tips, e };
   }
-  return { draw, dusk: 'rgb(21 61 129/.7)' }; // dusk: lies over the ice of the line where she hasn't been yet
+  // dusk: lies over the ice of the line where she hasn't been yet
+  return { draw, dusk: 'rgb(21 61 129/.7)' };
 })();

@@ -3,7 +3,7 @@
 // Water on the ice, for the style wet (events.js): the ice melts. Puddles stand on the line of the tour and on the rows of "How long a
 // copy stays on ice", and the icicles drip on the row below. The small fox makes waves and rings where she steps, she splashes
 // where she runs and lands, and with a wet coat she shakes herself dry. CFWater is the water itself, for the buttons, too
-// (dew.js). CFOver() is the water of one drawing. trail.js and stairs.js ask it for the same things as the snow (dust.js).
+// (dew.js). CFOver.water() is the water of one drawing. trail.js and stairs.js ask it for the same things as the snow (dust.js).
 const CFWater = (() => {
   const { clamp } = CFSnow, ROUND = 7 /* a little more than a full circle */, FALL = 26, GAP = 2, SPEED = 74, light = a => `rgb(220 238 255/${a})`;
   /* A puddle: its middle, half of its width, half of its depth as it's seen. flat: it stands on the edge of a button and is seen from the side. Its surface is a row of points on springs, so a wave runs to
@@ -43,7 +43,7 @@ const CFWater = (() => {
   const spray = () => {
     let all = [];
     return {
-      get any() { return !!all[0]; }, add(drop) { if (all.length < 140) all.push({ vx: 0, vy: 0, r: .6 + Math.random() * .8, t: 1.6, ...drop }); },
+      get any() { return !!all[0]; }, clear() { all = []; }, add(drop) { if (all.length < 140) all.push({ vx: 0, vy: 0, r: .6 + Math.random() * .8, t: 1.6, ...drop }); },
       // many may be less than one: then it's a chance.
       burst(x, y, v, many, high, floor) { for (many += Math.random(); many >= 1; many--) this.add({ x: x + Math.random() * 6 - 3, y, vx: v * (.25 + Math.random() * .75) + (Math.random() - .5) * (30 + high * .7), vy: -high * (.35 + Math.random() * .65), floor: floor + Math.random() * 5 - 1.5 }); },
       tick(dt, ends) { all = all.filter(d => { d.vy += 430 * dt; d.x += d.vx * dt; d.y += d.vy * dt; if (d.y >= d.floor && d.vy > 0 && ends(d)) return false; return (d.t -= dt) > 0; }); },
@@ -67,10 +67,11 @@ const CFWater = (() => {
   return { pool, spray, coat, force, light, FALL };
 })();
 
-window.CFOver = () => {
+(window.CFOver ||= {}).water = () => {
   const { clamp } = CFSnow, { pool, spray, coat, force, light, FALL } = CFWater, DEEP = 4.3;
   // tips: the ends of the icicles, each with the drop that grows on it. runs: the water on its way down there. next: until the next one starts.
-  let blocks = [], pools = [], tips = [], runs = [], next = 1, licked = 0, at = 0, turn = 1; // at, turn: her row, and where she looks
+  // at, turn: her row, and where she looks
+  let blocks = [], pools = [], tips = [], runs = [], next = 1, licked = 0, at = 0, turn = 1;
   const drops = spray(), fur = coat(drops);
   const under = (row, x) => pools[row]?.find(one => one.holds(x));
   const splash = (row, x, v, force, high) => {
@@ -128,7 +129,7 @@ window.CFOver = () => {
   };
 };
 // What she does in it: she splashes with a paw, jumps into it, drinks, shakes the water off one paw after the other, and then out of her coat.
-CFPup.more = poses => {
+(CFPup.more ||= {}).water = poses => {
   Object.assign(poses, { high: { ...poses.left, neck: -8, head: 14, fn: -58, fn2: 92, fnp: -30 }, high2: { ...poses.right, neck: -8, head: 14, ff: -66, ff2: 94, ffp: -30 } });
   return {
     paddle: [['mirror', .5, { prick: 1 }], ...[1, 2, 3, 4].flatMap(() => [['tap', .15], ['paw', .14]]), ['mirror', .6, { prick: 1, wag: 1 }], ['sit', .9, { face: 1, wag: 1 }]],

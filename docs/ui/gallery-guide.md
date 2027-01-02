@@ -55,18 +55,18 @@ All blocks have the same form, and the order is fixed: studio, comparison, artwo
 - A control is a button with one name for one thing. The chosen one has `aria-pressed="true"`.
 
 ## The page of the webpage
-[website.html](website.html) has five sections: **What the fox does**, **The line of the tour**, **The rows**, **The buttons**, **All kinds of ice**. It shows design and animations only. The webpage itself, or a copy of it, doesn't belong there. (Owner, 2027-01-01.)
+[website.html](website.html) has six sections: **What the fox does**, **The line of the tour**, **The rows**, **The buttons**, **The seasons**, **All kinds of ice**. It shows design and animations only. The webpage itself, or a copy of it, doesn't belong there. (Owner, 2027-01-01.)
 
 Each window is a stage, `website/stage.html`, and its address says what stands on it:
 
 | In the address | Shows |
 |---|---|
-| `show=` | `line`, `rows`, `both`, `fox`, `top` or `buttons` |
+| `show=` | `line`, `rows`, `both`, `fox`, `top`, `motion` (the fox on the button Pause motion), `buttons` or `clock`, the window of the seasons |
 | `style=` | `ice`, `light-snow`, `wet` or `snow`, the styles of `website/page/events.js` |
 | `ice=` | A kind of ice: `now-ice`, `pale-NAME`, or `FILE-NAME` for a file in `website/old/` |
 | `line=` | An older line of the tour: `fire`, `fox` or `plain` |
 
-The styles always stand in the order **Ice, Light snow, Wet, Snow**, with these names. Ice comes first, because it's the usual one. A card has a title, one sentence about what is special in it, and the stage.
+The styles always stand in the order **Ice, Light snow, Thaw, Snow** (`STYLES` in `website/page/events.js`). Each season of the webpage wears one of them. Ice comes first, because it's the usual one. A card has a title, one sentence about what is special in it, and the stage.
 
 ## A kind of ice
 In **All kinds of ice** the ice of the webpage stands first, alone under **On the page now**. Below it are the other kinds, the newest group first. They stay there after a choice, so the owner can come back to one.
