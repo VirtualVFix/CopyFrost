@@ -72,7 +72,7 @@ const CFPerch = (() => {
   // there's room for her down there (stairs.js).
   new IntersectionObserver(news => { const { isIntersecting: near, intersectionRatio: much } = news.at(-1); busy = near && (much > .6 || !!rows.querySelector('.pup:not([hidden])')); check(); }, { rootMargin: '90px 0px', threshold: [0, .61] }).observe(rows);
   new IntersectionObserver(news => { shows = news.at(-1).intersectionRatio > .9; check(); }, { threshold: [0, .91] }).observe(motion);
-  addEventListener('resize', () => { check(); if (!here || going) return; const was = way.style.width; lay(); if (way.style.width !== was) { climbs = false; pup.place(middle(), 0); } });
+  addEventListener('resize', () => { check(); if (!here || going) return; const was = way.style.width; lay(); if (way.style.width !== was) { climbs = false; bag = []; path = []; pup.place(middle(), 0); } });
   addEventListener('scroll', () => { if (here && !left && Math.abs(scrollY - slept) > innerHeight * .8) { left = 4; pause = 1.4; act('wake'); } }, { passive: true });
   // The frost says when it comes and when it goes (rime.js).
   document.addEventListener('rime', ({ target, detail: cold }) => {

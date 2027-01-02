@@ -211,7 +211,7 @@ html{--d:60vh;--long:calc(12*var(--d) + 125vh);--bar:28px}
 .moves .scene>.say{position:sticky;top:0;height:100vh;height:100svh;min-height:0;max-height:none;display:grid;align-content:safe center;justify-items:start;padding:44px var(--side) 62px;opacity:0;translate:0 14px;transition:opacity .15s,translate 0s .15s}
 /* take.js gives a scene the class here when the window has left the place of its words. */
 .moves .scene.here>.say{opacity:1;transition:opacity .35s,translate .5s cubic-bezier(.2,.8,.2,1)}
-.moves .scene.on>.say>*{pointer-events:auto}
+.moves .scene.on>.say>:not(.perch){pointer-events:auto}
 /* A finger that goes to the side takes the words and the window along (swipe.js). */
 .moves .live{translate:var(--pull,0);transition:translate .4s cubic-bezier(.2,.8,.2,1)}
 .moves .scene.here>.say{translate:var(--pull,0)}

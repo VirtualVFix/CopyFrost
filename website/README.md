@@ -126,7 +126,7 @@ They work on the public website, too, and change nothing for other visitors. Wit
 | `?pace=10` | Each season lasts ten seconds. With `?season=` the page doesn't go on by itself, so use it alone or with `?date=`. |
 | `?style=snow`, `?style=ice` | The same by the name of the look: the first season that wears it |
 | `?style=light-snow`, `?style=wet` | The usual ice with a little snow on it, or melting, with puddles, drops and misted buttons |
-| `?style=simplify` | The page as a very slow line shows it: still pictures and slides, no frost and no fox. The rest is never loaded, except the film of the preview **Video**, when you pick it. |
+| `?style=simplify` | The page as a very slow line shows it: still pictures and slides, no frost and no fox. It has no clock window, and it keeps the season it began with. The rest is never loaded, except the film of the preview **Video**, when you pick it. |
 | `?date=12-25` | A first visit on that day. With a year, too: `?date=2027-03-01`. |
 | `?line=NAME` | Another ground for the small fox. The names are in `LINES` of `page/events.js`. |
 | `?cursor=chase` | The fox runs to the pointer on snow, too, where she hunts it otherwise |
