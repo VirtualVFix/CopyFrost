@@ -467,7 +467,7 @@
       if (alpha < .06 || since > ahead + GLIDE + .1) return true;
       const a = win.getBoundingClientRect();
       return ![...one('.say', scenes[scene]).children].some(part => {
-        if (part.matches('.cm,.cub,.unseen,.pause,:empty')) return false;
+        if (part.matches('.cm,.cub,.unseen,.pause,.perch,:empty')) return false;
         const b = part.getBoundingClientRect();
         return a.right - 4 > b.left && a.left + 4 < b.right && a.bottom - 2 > b.top && a.top + 2 < b.bottom;
       });

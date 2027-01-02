@@ -3,7 +3,7 @@
 // Snow on the buttons, for the styles snow and light-snow (events.js). It settles when a button comes into view. The pointer, a finger or the focus shakes it off,
 // and some time after it has snowed again. The chosen tab stays clear, as with the frost (rime.js). Another season takes over what lies
 // there: it gets deeper, sinks, or melts away.
-// On Top and on the first button of the page the small fox walks in it (perch.js), and there it gives way: CFCaps has the snow of those two.
+// On Top and on the button of the motion the small fox walks in it (perch.js), and there it gives way: CFCaps has the snow of those two.
 window.CFCaps ||= new Map();
 {
   const { clamp, wave, sheet, bend, cover } = CFSnow, calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -16,7 +16,7 @@ window.CFCaps ||= new Map();
   const season = () => { const { style } = root.dataset; FALLS = /snow/.test(style); THIN = style === 'light-snow'; FLOOR = THIN ? .06 : .3; }; season();
   function cap(button, n) {
     // soft: the fox walks here. Then there's room for what she throws up.
-    const canvas = Object.assign(document.createElement('canvas'), { className: 'cap' }), c = canvas.getContext('2d'), soft = button.matches('.to-top,.hero .store'), SIDE = soft ? 18 : 7, OVER = soft ? 32 : 13, SLICE = button.matches('.to-top') ? 1 : 2;
+    const canvas = Object.assign(document.createElement('canvas'), { className: 'cap' }), c = canvas.getContext('2d'), soft = button.matches('.to-top,.pause'), SIDE = soft ? 18 : 7, OVER = soft ? 32 : 13, SLICE = button.matches('.to-top') ? 1 : 2;
     // For each px of its length. edge: where the button begins, lower at its round corners. high and low: how far the snow of this season reaches above that
     // and hangs below it, top and hang: how much of it is left where the fox was. was: both heights when it began to change, lag: how late it changes here.
     let edge = [], high = [], low = [], top = [], hang = [], was = [], lag = [], trodden = false, loose = 0, flew = true;

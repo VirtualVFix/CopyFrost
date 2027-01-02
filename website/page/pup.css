@@ -49,12 +49,10 @@
 /* In the list itself this margin lies outside of it. */
 .was .ice>div:first-child{margin-top:0!important}
 .stairs .pup{top:2px}
-/* On a button (perch.js): Top, or the first one of the page, where she gets her place from the script. She stands on its upper edge, and what is
+/* On a button (perch.js): Top, or the one of the motion, whose place is in take.css. She stands on its upper edge, and what is
    below that edge is behind the button. free: she jumps down in front of it. */
 .perch{position:fixed;z-index:10;right:var(--side);bottom:16px;height:34px;clip-path:inset(-60px -24px calc(100% - 4px));pointer-events:none}
-.store+.perch{position:absolute;right:auto;bottom:auto}
-.perch.free{right:auto;clip-path:none}
-.to-top+.perch.free{right:var(--side)}
+.perch.free{clip-path:none}
 .perch .pup{top:1px}
 .perch .pup svg *{pointer-events:none}
 .pup .tongue{fill:#ff9fb4}

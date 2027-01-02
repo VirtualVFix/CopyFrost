@@ -4,7 +4,7 @@
 // them gets too heavy, runs down, takes the others on its way along and leaves a clear path, hangs at the lower edge and falls. On the upper
 // edge stands a thin puddle. The pointer, a finger or the focus warms the button: the mist goes from there, the water runs off, and some
 // time after it's wet again. The chosen tab stays dry. When another season comes, all of it freezes as it is, and fades under the frost.
-// On Top and on the first button of the page the small fox walks through the puddle (perch.js): CFCaps has their water, as it has the snow (snow-caps.js).
+// On Top and on the button of the motion the small fox walks through the puddle (perch.js): CFCaps has their water, as it has the snow (snow-caps.js).
 window.CFCaps ||= new Map();
 // Without the water this is lost as well, and comes again with it (later.js).
 if (typeof CFWater === 'undefined') document.currentScript.onerror?.(); else {
@@ -24,7 +24,7 @@ if (typeof CFWater === 'undefined') document.currentScript.onerror?.(); else {
     c.globalCompositeOperation = 'destination-out'; c.fillStyle = 'rgb(0 0 0/.1)'; for (const [x0, x1, y0, y1] of words) for (let out = 6; out >= 0; out -= 1.5) { c.beginPath(); c.roundRect(x0 - out, y0 - out, x1 - x0 + 2 * out, y1 - y0 + 2 * out, 6); c.fill(); }
   };
   function dew(button, n) {
-    const canvas = Object.assign(document.createElement('canvas'), { className: 'cap dew' }), c = canvas.getContext('2d'), top = button.matches('.to-top,.hero .store'), OVER = top ? 34 : 8, drops = spray(), fur = coat(drops);
+    const canvas = Object.assign(document.createElement('canvas'), { className: 'cap dew' }), c = canvas.getContext('2d'), top = button.matches('.to-top,.pause'), OVER = top ? 34 : 8, drops = spray(), fur = coat(drops);
     // full: how much of the puddle is there. words: where they stand. iced: it's frozen, and nothing moves
     let w = 0, h = 0, sharp = 1, beads = [], pools = [], hang = [], last = 0, frame = 0, wait = 0, over = false, warm = false, near = false, seen = false, wet = false, her = 0, dry = false, full = 0, iced = false, words = [];
     // fog: how much of the mist has come, gone: how much of it warmth has taken. paths: where it's clear. warmth: where the button was touched

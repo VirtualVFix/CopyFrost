@@ -8,9 +8,8 @@
 // ice: she slides. feel: is told in each frame where she touches the ground and what she does there, and says if there's snow or water that flies
 // by itself (snow-caps.js, dust.js, water.js). Those also say what else she likes to do on it (likes), and what she wants to do now (wants).
 // CFPup.more: poses and acts that come with snow or water on the ice, each under its name.
-// roof: how high she may jump where she is, in px.
 // stamina: so many seconds she goes after the pointer. Then she sleeps where she is (rests is called), until it has left and comes again.
-const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, stamina = Infinity, rests, feel, roof = () => 99 } = {}) => {
+const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, stamina = Infinity, rests, feel } = {}) => {
   const LOOK = CFPup.look, calm = matchMedia('(prefers-reduced-motion: reduce)');
   const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t;
   const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -243,7 +242,7 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
     if (!slides() && Math.abs(goal - x) < 6) { goal = x; if (Math.abs(home - x) < 6) astray = false; }
     return { pose, soft, up };
   }
-  const leapTo = (to, high, more) => { leap = { from: x, to, t: 0, y0: ground, y1: ground, high: Math.min(high, roof()), ...more }; leap.air = clamp(.26 + Math.hypot(to - x, leap.y1 - ground) / 420, .32, .6); dir = to < x ? -1 : 1; act = null;
+  const leapTo = (to, high, more) => { leap = { from: x, to, t: 0, y0: ground, y1: ground, high, ...more }; leap.air = clamp(.26 + Math.hypot(to - x, leap.y1 - ground) / 420, .32, .6); dir = to < x ? -1 : 1; act = null;
     // On ice she flies only a part of the way. The rest is a slide.
     if (ice) { const f = (leap.dive ? BELLY : SKID) * size / .082 * leap.air ** 2; leap.to = x + dir * f * (Math.sqrt(1 + 2 * (Math.abs(to - x) + (leap.dive ? 0 : 4)) / f) - 1); stops(); } };
   // The pointer is near the line: what does she do? Returns a pose, or nothing when she does what she would do anyway.
@@ -324,7 +323,7 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', ice = false, 
       pose = POSES[name]; ({ soft = hop ? 24 : 15, shake = 0, shut, prick = 0, face: look, tongue, deep, hold, roll } = more); wag = Math.max(wag, more.wag || 0);
       if (y !== undefined) ground = mix(act.y, y, smooth(0, seconds, act.t));
       act.dir ||= dir; dir = more.back ? -act.dir : act.dir;
-      if (hop) up = Math.min(hop, roof()) * 4 * clamp(act.t / seconds) * (1 - clamp(act.t / seconds));
+      if (hop) up = hop * 4 * clamp(act.t / seconds) * (1 - clamp(act.t / seconds));
       if (act.t >= seconds) { if (hop) ice ? trail.land(x) : puff(); act.t = 0; if (++act.i >= act.list.length) { const { then } = act; dir = act.dir; act = null; then?.(); } }
     } else {
       speed = 0; rested += dt;

@@ -5,9 +5,9 @@
 // stays. ?date=12-25 begins as on that day, and with ?pace=10 each season lasts ten seconds.
 window.CFEvents = (() => {
   'use strict';
-  // The ring. style: one of STYLES. stays: the shortest and the longest time in minutes. Over a whole round ice gets a little more than half of it.
+  // The ring. style: one of STYLES. stays: the shortest and the longest time in minutes. Over a whole round ice gets nearly half of it.
   const SEASONS = [
-    { id: 'frost', name: 'Frost', style: 'ice', stays: [8, 10] },
+    { id: 'frost', name: 'Frost', style: 'ice', stays: [5, 8] },
     { id: 'first-snow', name: 'First snow', style: 'light-snow', stays: [2, 3] },
     { id: 'winter', name: 'Winter', style: 'snow', stays: [2, 3] },
     { id: 'thaw', name: 'Thaw', style: 'wet', stays: [2, 3] },
@@ -29,7 +29,7 @@ window.CFEvents = (() => {
   // and fox the same with her. ?line= in the address shows any of them.
   const LINES = ['ice', 'snow', 'fire', 'fox', 'plain'];
   // The seasons that a visitor has seen, in their own browser and nowhere else: [id, from, until], the newest one last.
-  const KEY = 'copyfrost-seasons', MANY = 16, MINUTE = 60000, LONGEST = 10 * MINUTE;
+  const KEY = 'copyfrost-seasons', MANY = 16, MINUTE = 60000, LONGEST = 8 * MINUTE;
 
   const today = date => [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(part => String(part).padStart(2, '0')).join('-');
   // A day that is in the calendar. 02-29 alone is one, because an event may come every year.
