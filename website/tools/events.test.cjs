@@ -26,7 +26,7 @@ function load({ local = storage(), chance } = {}) {
 }
 
 const RING = [['frost', 'Frost', 'ice'], ['first-snow', 'First snow', 'light-snow'], ['winter', 'Winter', 'snow'], ['thaw', 'Thaw', 'wet']], GONE = ['last-snow', 'spring', 'summer', 'autumn'];
-const STAYS = { frost: [8, 10], 'first-snow': [2, 3], winter: [2, 3], thaw: [2, 3] };
+const STAYS = { frost: [5, 8], 'first-snow': [2, 3], winter: [2, 3], thaw: [2, 3] };
 const IDS = RING.map(([id]) => id), next = id => IDS[(IDS.indexOf(id) + 1) % IDS.length];
 const STYLES = { ice: { line: 'ice' }, 'light-snow': { line: 'ice', over: 'snow' }, wet: { line: 'ice', over: 'water' }, snow: { line: 'snow' } };
 const day = (year, month, date, hour = 12, minute = 0) => new Date(year, month - 1, date, hour, minute);
@@ -40,10 +40,10 @@ const look = (address, date = july, luck = 0, past = []) => CF.look(address, dat
 const season = (...its) => look(...its).season, lasts = one => one.until - one.from;
 // The looks of all four seasons, reached one after the other from the first one of July.
 const round = luck => { const all = [look('', july, luck)]; while (all.length < 4) all.push(CF.after(all.at(-1), july, luck)); return all; };
-// A look that begins now, and goes by itself in 2 to 10 minutes.
+// A look that begins now, and goes by itself in 2 to 8 minutes.
 const fresh = (one, now, wanted, when) => {
   assert.equal(one.season, wanted, `${when}: the season`); assert.equal(one.from, now.getTime(), `${when}: it begins now`);
-  assert.ok(lasts(one) >= 2 * MINUTE && lasts(one) <= 10 * MINUTE, `${when}: it lasts ${lasts(one)} ms`); assert.equal(one.stays, false, `${when}: stays`);
+  assert.ok(lasts(one) >= 2 * MINUTE && lasts(one) <= 8 * MINUTE, `${when}: it lasts ${lasts(one)} ms`); assert.equal(one.stays, false, `${when}: stays`);
 };
 // check runs with these events alone, so that a day of the real ones can't get in the way.
 function withEvents(events, check) {
@@ -82,7 +82,7 @@ test('after() begins at the date it is given, and keeps stays and own of the sea
 });
 
 // Point 2: how long a season lasts
-test('frost lasts 8 to 10 minutes and the three others 2 to 3, the shortest with a luck of 0 and the longest with a luck of 1', () => {
+test('frost lasts 5 to 8 minutes and the three others 2 to 3, the shortest with a luck of 0 and the longest with a luck of 1', () => {
   assert.deepEqual(copy(CF.SEASONS.map(({ id, stays }) => [id, stays])), Object.entries(STAYS));
   const short = round(0), middle = round(.5), long = round(1);
   IDS.forEach((id, i) => {
@@ -93,7 +93,7 @@ test('frost lasts 8 to 10 minutes and the three others 2 to 3, the shortest with
 });
 test('without a luck the page draws the time by chance', () => {
   const [short, long] = [0, .999].map(chance => lasts(load({ chance }).look('', july, undefined, [])));
-  assert.ok(short < long && short >= 2 * MINUTE && long <= 10 * MINUTE, `${short} and ${long} ms`);
+  assert.ok(short < long && short >= 2 * MINUTE && long <= 8 * MINUTE, `${short} and ${long} ms`);
 });
 
 // Point 3: the day says which season a visitor starts in
@@ -176,11 +176,17 @@ test('another day is another day of the calendar where the visitor is', () => {
   });
   inZone('Pacific/Pago_Pago', () => { const noon = day(2026, 12, 25, 13, 1); goesOn(look('', noon, 0, [running('thaw', noon, 3 * MINUTE)]), running('thaw', noon, 3 * MINUTE), 'west of Greenwich, the same day here'); });
 });
-test('after a clock that was set back a season still lasts no longer than 10 minutes', () => {
+test('after a clock that was set back a season still lasts no longer than 8 minutes', () => {
   for (const back of [60 * MINUTE, 24 * 60 * MINUTE, 400 * 24 * 60 * MINUTE]) {
     const one = look('', july, 1, [['thaw', july.getTime() + back, july.getTime() + back + 5 * MINUTE]]);
-    assert.ok(IDS.includes(one.season), one.season); assert.ok(one.until > july.getTime() && one.until - july.getTime() <= 10 * MINUTE, `${back / MINUTE} minutes back: it goes on for ${(one.until - july.getTime()) / MINUTE} minutes`);
+    assert.ok(IDS.includes(one.season), one.season); assert.ok(one.until > july.getTime() && one.until - july.getTime() <= 8 * MINUTE, `${back / MINUTE} minutes back: it goes on for ${(one.until - july.getTime()) / MINUTE} minutes`);
   }
+});
+test('a frost of 10 minutes, kept from an older page, does not go on, and one of 8 minutes does', () => {
+  const kept = minutes => [['frost', july.getTime() - MINUTE, july.getTime() + (minutes - 1) * MINUTE]];
+  const visit = minutes => load({ local: storage(JSON.stringify(kept(minutes))) }).look('', july, 0);
+  const long = visit(10); assert.ok(long.until - july.getTime() <= 8 * MINUTE, `it goes on for ${(long.until - july.getTime()) / MINUTE} minutes`);
+  const right = visit(8); assert.deepEqual([right.season, right.from, right.until], kept(8)[0]);
 });
 
 // Point 4: what the browser keeps
@@ -287,8 +293,8 @@ test('?pace= has a lower limit of 1 second', () => {
     const one = look(address, july, .5); assert.equal(lasts(one), wanted, address); assert.equal(lasts(CF.after(one, july, .5, address)), wanted, `${address}, the next season`);
   }
 });
-test('a pace that never ends does not make a season longer than 10 minutes', () => {
-  for (const address of ['?pace=Infinity', '?pace=1e99']) { const one = look(address, july, 1); assert.ok(lasts(one) > 0 && lasts(one) <= 10 * MINUTE, `${address}: ${lasts(one)} ms`); }
+test('a pace that never ends does not make a season longer than 8 minutes', () => {
+  for (const address of ['?pace=Infinity', '?pace=1e99']) { const one = look(address, july, 1); assert.ok(lasts(one) > 0 && lasts(one) <= 8 * MINUTE, `${address}: ${lasts(one)} ms`); }
 });
 
 // Point 9: later.js on a page of its own, whose scripts come when the test says so.

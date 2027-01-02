@@ -32,8 +32,9 @@
 //        end of a season turns on by one, a tab that is behind writes nothing over a newer season, and a screen reader hears only what is done here). OUT gets a picture before and after, but not from Firefox,
 //        turns (twice around the ring by clicks, and once by itself: after each change the buttons, the line, the rows and the fox are as on a page that was
 //        loaded in that style, nothing piles up, and each script is asked for once),
-//        store (the small fox on the store button of the first screen: she climbs up, walks, covers no words, reacts to frost, snow, water and the season, and is the
-//        only small fox in every picture),
+//        store (the small fox on the button of the motion on the first screen: she climbs up, walks where there's room, never takes a press from the button, is cold when it's
+//        paused and warm when it plays, treads its snow, covers no words, leaves with it, and is the only small fox in every picture; and the words of the first screen
+//        keep the gaps they have on dev),
 //        round (in snow and light-snow, at rest and without her: the snow lies on the round corners of the buttons, with no air under it and little past their sides),
 //        melt (one season grows out of the other on the buttons: the light snow stays and gets deeper, snow that goes melts and does not slide, water comes only after it,
 //        water freezes and fades without being painted again, and with reduced motion all is there at once). PARTS works here, too.
@@ -207,7 +208,7 @@ async function buttons(page) {
 // The clock window of the seasons (seasons.js, events.js).
 const RING = [['frost', 'Frost', 'ice'], ['first-snow', 'First snow', 'light-snow'], ['winter', 'Winter', 'snow'], ['thaw', 'Thaw', 'wet']];
 // The shortest and the longest time of a season, in minutes
-const STAYS = { frost: [8, 10], 'first-snow': [2, 3], winter: [2, 3], thaw: [2, 3] };
+const STAYS = { frost: [5, 8], 'first-snow': [2, 3], winter: [2, 3], thaw: [2, 3] };
 const DRESS = { ice: 'ice ', 'light-snow': 'ice snow', snow: 'snow ', wet: 'ice water' }, KEY = 'copyfrost-seasons';
 const nextOf = id => RING[(RING.findIndex(([one]) => one === id) + 1) % RING.length][0], nameOf = id => RING.find(([one]) => one === id)?.[1], styleOf = id => RING.find(([one]) => one === id)?.[2];
 const labelOf = id => `Season: ${nameOf(id)}. Turn to ${nameOf(nextOf(id))}`;
@@ -668,7 +669,7 @@ async function season(browser, size, bad) {
     await wait(3500); const from = (await is(page)).season; await press(page); if (await comesTo(page, nextOf(from)) < 0) throw new Error('a click turns nothing on');
     await still(page, 3500, 'the old time goes on after a click, and'); if (!await changes(page, 7000)) bad('after a click the season never ends');
     await page.goto('about:blank'); await page.goto(address); await ready(page); await loaded(page); await press(page); await wait(1500);
-    const left = await page.evaluate(() => CFEvents.now.until - Date.now()); if (!(left > 115000 && left <= 600000)) bad(`after a click the new season has ${Math.round(left / 1000)} s`);
+    const left = await page.evaluate(() => CFEvents.now.until - Date.now()); if (!(left > 115000 && left <= 480000)) bad(`after a click the new season has ${Math.round(left / 1000)} s`);
   });
 
   // Point 6 and 7: the tour, at rest and while it plays.
@@ -750,7 +751,7 @@ async function season(browser, size, bad) {
   await part('what the browser keeps', own, async (page, context) => {
     await page.clock.setFixedTime(NOON); await visit(page, ''); await wears(page, 'frost', 'a first visit on 1 July');
     let all = await past(page), [id, from, until] = all.at(-1) || [];
-    if (all.length !== 1 || id !== 'frost' || from !== +NOON || !(until - from >= 120000 && until - from <= 600000)) bad(`after the first visit the history is ${JSON.stringify(all)}`);
+    if (all.length !== 1 || id !== 'frost' || from !== +NOON || !(until - from >= 120000 && until - from <= 480000)) bad(`after the first visit the history is ${JSON.stringify(all)}`);
     await press(page); await comesTo(page, 'first-snow'); await wait(1500); all = await past(page);
     if (all.at(-1)?.[0] !== 'first-snow') bad(`after a click the history ends with ${all.at(-1)?.[0]}`);
     await page.reload(); await ready(page); await loaded(page); await wears(page, 'first-snow', 'a reload after a click');
@@ -766,7 +767,7 @@ async function season(browser, size, bad) {
   ]) await part(what, own, async page => {
     await held(page, entries, when);
     if (id) await wears(page, id, what);
-    else { const left = await page.evaluate(() => CFEvents.now.until - Date.now()); if (!(left > 0 && left <= 600000)) bad(`${what}: the season goes on for ${Math.round(left / 1000)} s`); }
+    else { const left = await page.evaluate(() => CFEvents.now.until - Date.now()); if (!(left > 0 && left <= 480000)) bad(`${what}: the season goes on for ${Math.round(left / 1000)} s`); }
   });
   for (const [what, script] of [
     ['storage that is blocked', () => Object.defineProperty(window, 'localStorage', { configurable: true, get() { throw new DOMException('blocked', 'SecurityError'); } })],
@@ -1011,38 +1012,30 @@ async function turns(browser, size, bad) {
     } catch (error) { bad(`by itself: stopped: ${error.message.split('\n')[0]}`); } finally { await context.close(); }
   }
 }
-// The small fox on the store button of the first screen, and the snow over the round corners.
+// The small fox on the button of the motion, and the snow over the round corners.
 // Runs in the page before its scripts: in every picture, where she is and what can be seen of her.
 const foxFilm = () => {
   window.film = [];
   const seen = el => el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && getComputedStyle(el).opacity > .1;
   const inView = b => b.width && b.bottom > 0 && b.top < innerHeight - 2 && b.right > 0 && b.left < innerWidth;
-  const words = el => { const all = [], walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), range = document.createRange(); while (walk.nextNode()) if (walk.currentNode.textContent.trim()) { range.selectNodeContents(walk.currentNode); all.push(...range.getClientRects()); } return all; };
   const look = () => {
     requestAnimationFrame(look);
-    const store = document.querySelector('.hero .store'); if (!store) return;
+    const motion = document.querySelector('.hero .pause'); if (!motion) return;
     const perches = [...document.querySelectorAll('.perch')], perch = perches[0], pup = perch?.querySelector('.pup'), turn = pup?.querySelector('.turn');
     const foxes = [...document.querySelectorAll('.pup')].filter(el => seen(el) && inView(el.querySelector('.turn').getBoundingClientRect())).length;
     const before = perch?.previousElementSibling;
-    // While she jumps off the store button, and until she climbs up again, she is free at the end of the page: the words fade, she doesn't.
-    const after = !perch ? '' : perch.matches('.free') && perch === document.body.lastElementChild ? 'free' : before?.matches('.hero .store') ? 'store' : before?.matches('.to-top') ? 'top' : 'elsewhere';
+    // While she jumps off, and until she climbs up again, she is free at the end of the page: the words fade, she doesn't. She's never on a store button.
+    const after = !perch ? '' : perch.matches('.free') && perch === document.body.lastElementChild ? 'free' : before?.matches('.hero .pause') ? 'pause' : before?.matches('.store') ? 'store' : before?.matches('.to-top') ? 'top' : 'elsewhere';
     const frame = { t: performance.now(), perches: perches.length, after, foxes, on: false, line: [...document.querySelectorAll('.way .pup')].some(el => seen(el) && inView(el.querySelector('.turn').getBoundingClientRect())) };
     film.push(frame); if (film.length > 6000) film.shift();
+    // Asked before she is out of view: how far she is past the right edge of the window, if the page got wider, and how much of her shows through what she stands in.
+    frame.wider = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+    if (turn && seen(pup)) { frame.out = turn.getBoundingClientRect().right - document.documentElement.clientWidth; frame.dim = 1; for (let el = pup; el; el = el.parentElement) frame.dim *= +getComputedStyle(el).opacity; }
     if (!turn || !seen(pup) || !inView(turn.getBoundingClientRect())) return;
-    const [, x, y] = pup.style.transform.match(/translate\(([-\d.]+)px,\s*([-\d.]+)px/)?.map(Number) || [], her = turn.getBoundingClientRect(), button = (after === 'top' ? before : store).getBoundingClientRect(), lift = -parseFloat(getComputedStyle(perch).translate.split(' ')[1] || 0);
+    const [, x, y] = pup.style.transform.match(/translate\(([-\d.]+)px,\s*([-\d.]+)px/)?.map(Number) || [], her = turn.getBoundingClientRect(), button = (after === 'top' ? before : motion).getBoundingClientRect(), lift = -parseFloat(getComputedStyle(perch).translate.split(' ')[1] || 0);
     const paws = Math.max(...[...pup.querySelectorAll(':is([data-j=fnp],[data-j=ffp],[data-j=hnp],[data-j=hfp])')].map(paw => paw.getBoundingClientRect().bottom)), open = getComputedStyle(perch).clipPath === 'none';
-    const low = open ? her.bottom : Math.min(her.bottom, button.top + 4), meets = all => all.some(w => her.left < w.right - 1 && w.left < her.right - 1 && her.top < w.bottom - 1 && w.top < low - 1);
-    const lead = document.querySelector('.hero .lead');
-    // Her box is wider than what is drawn of her. So where it meets the lead, the drawing itself is asked, point by point. How many px up from the
-    // lower end of a line of the lead she is painted.
-    const deep = all => {
-      const near = all.filter(w => her.left < w.right - 1 && w.left < her.right - 1 && her.top < w.bottom - 1 && w.top < low - 1); if (!near.length) return 0;
-      const style = document.head.appendChild(Object.assign(document.createElement('style'), { textContent: '.perch,.perch .pup,.perch .pup svg *{pointer-events:visiblePainted!important}' })); let most = 0;
-      for (const w of near) for (let y = Math.max(w.top, her.top) + .5; y < Math.min(w.bottom, low); y++) { if (w.bottom - y <= most) break; for (let x = Math.max(w.left, her.left) + .5; x < Math.min(w.right, her.right); x++) if (document.elementsFromPoint(x, y).some(el => el.closest('.perch .turn'))) { most = w.bottom - y; break; } }
-      style.remove(); return most;
-    };
     Object.assign(frame, { on: true, x, y, open, over: button.top - her.top, below: her.bottom - button.top, left: button.left - her.left, right: her.right - button.right, mid: (her.left + her.right) / 2 - button.left, wide: button.width, feet: paws - button.top + lift, lift,
-      shut: [...pup.querySelectorAll('.lid,.nap')].some(lid => lid.getBoundingClientRect().width), onLead: !!lead && after === 'store' ? deep(words(lead)) : 0, onWords: after === 'store' && meets(words(store)), pose: pup.style.transform + turn.getAttribute('transform') + [...turn.querySelectorAll('[data-j]')].map(g => g.getAttribute('transform')).join('') });
+      shut: [...pup.querySelectorAll('.lid,.nap')].some(lid => lid.getBoundingClientRect().width), pose: pup.style.transform + turn.getAttribute('transform') + [...turn.querySelectorAll('[data-j]')].map(g => g.getAttribute('transform')).join('') });
   };
   requestAnimationFrame(look);
 };
@@ -1052,7 +1045,8 @@ const spied = async page => page.route('**/pup.js', async route => {
   await route.fulfill({ response: answer, body: !text.includes(at) ? 'window.unspied = true;' + text : text.replace(at, 'const CFPupReal = (way,') + `
 const CFPup = (way, options) => { const pup = CFPupReal(way, options); let fast = false; if (way.classList.contains('perch')) { const hurry = pup.hurry.bind(pup); pup.hurry = is => { fast = !!is; window.hurried = (window.hurried || 0) + 1; return hurry(is); }; } if (way.classList.contains('perch')) for (const name of ['act', 'go', 'leap']) { const real = pup[name].bind(pup); pup[name] = (...its) => { if (name !== 'act' || pup.acts.includes(its[0])) (window.did ||= []).push([performance.now(), name, typeof its[0] === 'string' ? its[0] : name === 'go' && fast ? 'fast' : '']); return real(...its); }; } return pup; };` });
 });
-const BIG = ['stroll', 'romp', 'hops', 'vault'];
+// Her ways on a button, and those she has on no button.
+const WAYS = ['stroll', 'hops', 'vault'], GONE = ['romp', 'pace'];
 // How far she goes in each of her jumps, in px: from where she leaves the ground to where she lands. Of the frames of foxFilm: a jump takes her
 // place up by 5 px at the least, and a step of a run only by 3, so what stays that low isn't counted.
 const jumps = all => { const out = []; let from = null, high = false, ground = null; for (const one of all) { if (one.y < -1) { from ??= ground; high ||= one.y < -3.5; } else { if (high && from !== null) out.push(Math.abs(one.x - from)); from = null; high = false; ground = one.x; } } return out; };
@@ -1061,8 +1055,8 @@ const stops = all => { const out = []; let from = 0; for (let i = 1; i < all.len
 // Runs in the page: the water or snow that is painted above the upper edge of a button, in points.
 const flying = spot => { let n = 0; for (const canvas of document.querySelectorAll(spot + ' .cap')) { if (!canvas.width) continue; const one = canvas.width / parseFloat(canvas.style.width), high = Math.round((-parseFloat(canvas.style.top) - 5) * one); if (high < 1) continue; const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, high); for (let i = 3; i < data.length; i += 4) n += data[i] > 60; } return n; };
 // Runs in the page: how high the snow lies at each px of a button.
-const snowOn = spot => { const button = document.querySelector(spot), canvas = button.querySelector('.cap'); if (!canvas?.width) return []; const box = canvas.getBoundingClientRect(), b = button.getBoundingClientRect(), one = canvas.width / box.width, { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height), edge = Math.round((b.top - box.top) * one), high = [];
-  for (let x = b.left - box.left + 14; x < b.right - box.left - 14; x++) { const at = Math.round(x * one); let y = edge - 1; while (y > 0 && data[(y * canvas.width + at) * 4 + 3] > 150) y--; high.push((edge - 1 - y) / one); } return high; };
+const snowOn = its => { const [spot, inset = 14] = [its].flat(), button = document.querySelector(spot), canvas = button.querySelector('.cap'); if (!canvas?.width) return []; const box = canvas.getBoundingClientRect(), b = button.getBoundingClientRect(), one = canvas.width / box.width, { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height), edge = Math.round((b.top - box.top) * one), high = [];
+  for (let x = b.left - box.left + inset; x < b.right - box.left - inset; x++) { const at = Math.round(x * one); let y = edge - 1; while (y > 0 && data[(y * canvas.width + at) * 4 + 3] > 150) y--; high.push((edge - 1 - y) / one); } return high; };
 // Each part has a page of its own. PARTS=<regular expression> runs only those.
 async function parts(browser, size, bad, list) {
   const touch = size.endsWith('t'), [width, height] = size.replace('t', '').split('x').map(Number), phone = touch && engine !== 'firefox', only = new RegExp(process.env.PARTS || '');
@@ -1080,108 +1074,171 @@ async function parts(browser, size, bad, list) {
   };
   await Promise.all([lane(), lane()]);
 }
+// What stands between the words of the first screen on dev (c0f87bd), in px: [the lead and the App Store button, the button and the last line]. null: no last line
+// there. These don't change with a reworded line, as places would.
+const GAPS = { '1440x900': [35.4, 25.4], '820x1180': [18, 10], '744x1133': [18, 10], '390x844': [18, 60.3], '375x667': [14, 56.3], '360x740': [18, 60.4], '320x568': [14, null], '844x390': [12, 51.8], '667x375': [12, 50.4], '568x320': [12, null] };
+// Where the last line has to end inside the window.
+const WHOLE = ['360x740', '375x667', '390x844', '744x1133', '820x1180'];
+// Runs in the page: how many points of her drawing lie on the ink of a word, looked at px by px. Of each word its own letters count, not the height of its line.
+const onInk = () => {
+  const her = document.querySelector('.perch .turn'); if (!her?.closest('.pup').checkVisibility({ opacityProperty: true, visibilityProperty: true })) return { n: 0, words: [] };
+  const a = her.getBoundingClientRect(), pen = document.createElement('canvas').getContext('2d'), range = document.createRange(), walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), found = [];
+  let n = 0, style;
+  while (walk.nextNode()) {
+    const node = walk.currentNode, el = node.parentElement;
+    if (!node.textContent.trim() || el.closest('.unseen,.perch,.pup,script,style,noscript,template') || !el.offsetWidth && el.offsetParent || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    const css = getComputedStyle(el); pen.font = `${css.fontStyle} ${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+    for (const word of node.textContent.matchAll(/\S+/g)) {
+      range.setStart(node, word.index); range.setEnd(node, word.index + word[0].length); const box = range.getClientRects()[0]; if (!box) continue;
+      const m = pen.measureText(word[0]), base = box.bottom - m.fontBoundingBoxDescent, w = { left: box.left, right: box.right, top: base - m.actualBoundingBoxAscent, bottom: base + m.actualBoundingBoxDescent };
+      if (!(a.left < w.right && w.left < a.right && a.top < w.bottom && w.top < a.bottom)) continue;
+      style ||= document.head.appendChild(Object.assign(document.createElement('style'), { textContent: '.perch,.perch .pup,.perch .pup svg *{pointer-events:visiblePainted!important}' }));
+      let many = 0; for (let y = Math.max(w.top, a.top) + .5; y < Math.min(w.bottom, a.bottom); y++) for (let x = Math.max(w.left, a.left) + .5; x < Math.min(w.right, a.right); x++) if (document.elementsFromPoint(x, y).some(it => it.closest('.perch .turn'))) many++;
+      if (many) { n += many; found.push(word[0]); }
+    }
+  }
+  style?.remove(); return { n, words: found };
+};
 async function store(browser, size, bad) {
-  const SPOT = '.hero .store';
+  const SPOT = '.hero .pause', APP = '.hero .store', [width, height] = size.replace('t', '').split('x').map(Number);
+  // The button of the motion has its word where there's room, and is a sign only on phones and in low windows.
+  const wide = width > 759 && height > 500, across = wide ? 158 : 42;
   // The simplified page, and one without a script, never says that it's loaded.
   const open = async (page, query, loads = true) => { await page.goto(address + query); if (loads) await page.waitForFunction(() => document.documentElement.classList.contains('loaded'), null, { timeout: 20000 }); };
   const clear = page => page.evaluate(() => { film.length = 0; }), frames = page => page.evaluate(() => film.slice());
   const lasts = (all, test) => all.reduce((sum, one, i) => sum + (i && test(one) ? Math.min(100, one.t - all[i - 1].t) : 0), 0);
-  const onStore = one => one?.on && one.after === 'store';
+  const onIt = one => one?.on && one.after === 'pause';
   // She has climbed up and stands or sits on the button.
   const there = async (page, say, when, ms = 9000) => {
-    if (await page.waitForFunction(() => { const one = film.at(-1); return one?.on && one.after === 'store' && one.over >= 18 && Math.abs(one.feet) <= 4; }, null, { timeout: ms }).then(() => true, () => false)) return true;
-    say(`${when}she is not on the store button`); return false;
+    if (await page.waitForFunction(() => { const one = film.at(-1); return one?.on && one.after === 'pause' && one.over >= 18 && Math.abs(one.feet) <= 4; }, null, { timeout: ms }).then(() => true, () => false)) return true;
+    say(`${when}she is not on the button of the motion`); return false;
   };
+  const never = (all, say, when) => { const not = all.find(one => one.after === 'store' || one.on && one.after === 'elsewhere'); if (not) say(`${when}she is ${not.after === 'store' ? 'on the App Store button' : 'on neither the button of the motion nor Top'}`); };
   const warm = (page, on) => page.evaluate(([spot, on]) => document.querySelector(spot).dispatchEvent(new PointerEvent(on ? 'pointerenter' : 'pointerleave')), [SPOT, on]);
   const play = async (page, name, ms) => { await clear(page); await page.evaluate(name => CFPerch.act(name), name); await wait(ms); return frames(page); };
+  const acts = page => page.evaluate(() => CFPerch.acts);
   const list = [];
   const part = (what, does, options) => list.push([what, does, options]);
 
-  // Rule 5
-  part('she climbs up', async (page, say) => {
-    await open(page, '?date=07-01'); if (!await there(page, say, 'after the page is loaded, ')) return;
-    const all = await frames(page), peek = lasts(all, one => onStore(one) && one.over > 2 && one.over < 19);
+  // Rule 1: in every season she climbs up from behind the button of the motion.
+  for (const season of ['frost', 'first-snow', 'winter', 'thaw']) part(`she climbs up on the button of the motion, ${season}`, async (page, say) => {
+    await open(page, `?season=${season}`); if (!await there(page, say, 'after the page is loaded, ')) return never(await frames(page), say, '');
+    const all = await frames(page), peek = lasts(all, one => onIt(one) && one.over > 2 && one.over < 19);
     if (peek < 500) say(`she doesn't climb up from behind the edge: she peeks over it for ${peek.toFixed(0)} ms`);
-    if (all.some(one => one.perches > 1)) say('there are two .perch elements');
-    await wait(1500);
-    const made = await page.evaluate(() => {
-      const size = spot => { const svg = document.querySelector(spot + ' .pup svg'); return svg ? parseFloat(getComputedStyle(svg).width) : 0; }, pup = document.querySelector('.perch .pup'), her = pup.querySelector('.turn').getBoundingClientRect(), edge = document.querySelector('.hero .store').getBoundingClientRect().top;
-      const caught = []; for (const u of [.2, .4, .5, .6, .8]) for (const v of [.3, .5, .7, .9]) { const x = her.left + her.width * u, y = her.top + (edge - her.top) * v; if (document.elementFromPoint(x, y)?.closest('.perch')) caught.push(`${u} ${v}`); }
-      const b = document.querySelector('.hero .store').getBoundingClientRect(), covered = [[.1, .2], [.5, .2], [.9, .2], [.5, .6], [.1, .8], [.9, .8]].filter(([u, v]) => !document.elementFromPoint(b.left + b.width * u, b.top + b.height * v)?.closest('.hero .store'));
-      return { here: size('.perch'), line: size('.way'), rows: size('.stairs'), caught, covered: covered.length };
-    });
+    await wait(1500); const later = await frames(page); never(later, say, ''); if (later.some(one => one.perches > 1)) say('there are two .perch elements');
+    const made = await page.evaluate(spot => {
+      const size = at => { const svg = document.querySelector(at + ' .pup svg'); return svg ? parseFloat(getComputedStyle(svg).width) : 0; }, button = document.querySelector(spot), her = document.querySelector('.perch .pup .turn').getBoundingClientRect(), b = button.getBoundingClientRect();
+      const caught = []; for (const u of [.2, .4, .5, .6, .8]) for (const v of [.3, .5, .7, .9]) { const x = her.left + her.width * u, y = her.top + (b.top - her.top) * v; if (document.elementFromPoint(x, y)?.closest('.perch')) caught.push(`${u} ${v}`); }
+      return { here: size('.perch'), line: size('.way'), rows: size('.stairs'), caught, wide: b.width };
+    }, SPOT);
+    if (Math.abs(made.wide - across) > 1) say(`the button is ${made.wide} px wide, not ${across}`);
     if (!made.here || [made.line, made.rows].some(other => other && Math.abs(other - made.here) > .5)) say(`she is ${made.here} px wide here, ${made.line} on the line and ${made.rows} on the rows`);
     if (made.caught.length) say(`she catches the pointer at ${made.caught}`);
-    if (made.covered) say('she lies in the way of the button');
   });
-  // Point 12: on the first button she can do all four, on Top none of them. Point 13: on Top she stays in its middle.
-  const acts = page => page.evaluate(() => CFPerch.acts);
-  const inside = (all, say, when) => { const out = all.filter(one => onStore(one) && !(one.x >= 19.5 && one.x <= one.wide - 19.5)); if (out.length) say(`${when}her place is ${out[0].x.toFixed(0)} px from the left end of a button of ${out[0].wide.toFixed(0)}, in ${out.length} frames`); };
+  // Rule 2: a press on the button is for the button, also at its upper edge, where her paws are.
+  part('a press pauses and plays the motion while she stands there', async (page, say, phone) => {
+    await open(page, '?date=07-01'); if (!await there(page, say, '')) return; await wait(2000);
+    const is = () => page.evaluate(spot => { const button = document.querySelector(spot); return `${button.dataset.is} ${button.textContent.trim()}`; }, SPOT);
+    for (const [u, v] of [[.5, .5], [.5, .04], [.2, .04], [.8, .04], [.5, .95], [.08, .5], [.92, .5]]) {
+      const was = await is(), b = await page.locator(SPOT).boundingBox(), x = b.x + b.width * u, y = b.y + b.height * v;
+      if (!onIt((await frames(page)).at(-1))) { say(`before a press at ${u} ${v} she is not there`); return; }
+      if (phone) await page.touchscreen.tap(x, y); else await page.mouse.click(x, y); await wait(500);
+      const now = await is(), want = was.startsWith('pause') ? 'play Play motion' : 'pause Pause motion';
+      if (now !== want) say(`a press at ${u} ${v} of the button leaves it at "${now}", not "${want}"`);
+    }
+  });
+  // The upper px of the button are the button's, beside her and under her. On the sign the places at its ends keep off the round corners, which belong to nobody.
+  for (const [view, viewport] of [['1440x900', { width: 1440, height: 900 }], ['390x844t', { width: 390, height: 844 }]]) part(`the upper edge of the button is the button's, ${view}`, async (page, say) => {
+    const touch = view.endsWith('t');
+    await open(page, '?date=07-01'); if (!await there(page, say, '')) return; await wait(2000);
+    const lost = await page.evaluate(spot => { const button = document.querySelector(spot), b = button.getBoundingClientRect(), R = parseFloat(getComputedStyle(button).borderTopLeftRadius), out = [];
+      for (const y of [1, 2, 3]) for (const u of [1 / 8, 1 / 2, 7 / 8]) { const x = Math.min(b.width - R, Math.max(R, b.width * u)), el = document.elementFromPoint(b.left + x, b.top + y); if (el?.closest(spot) !== button) out.push(`${x.toFixed(0)},${y} is ${el?.tagName.toLowerCase()}.${el?.className.baseVal ?? el?.className}`); } return out; }, SPOT);
+    if (lost.length) say(`not the button below its upper edge: ${lost.join('; ')}`);
+    for (const where of ['beside her', 'under her']) {
+      const b = await page.locator(SPOT).boundingBox(), her = (await frames(page)).at(-1); if (!onIt(her)) return say(`before the press ${where} she is not there`);
+      const x = b.x + (where === 'under her' ? her.mid : Math.min(b.width - 11, b.width * 7 / 8)), y = b.y + 2, was = await page.evaluate(spot => document.querySelector(spot).dataset.is, SPOT);
+      if (touch) await page.touchscreen.tap(x, y); else await page.mouse.click(x, y); await wait(600);
+      if (await page.evaluate(spot => document.querySelector(spot).dataset.is, SPOT) === was) say(`a press 2 px below the edge ${where} neither pauses nor plays`);
+    }
+  }, { viewport, ...view.endsWith('t') && { hasTouch: true, isMobile: engine !== 'firefox' } });
+  // A window that gets narrow, or a screen that is turned, makes the button small while she is on her way. Where she wanted to go is not there any more.
+  for (const [from, to, touch] of [['1440x900', '700x900', false], ['1133x744t', '744x1133t', true]]) for (const way of ['stroll', 'hops']) part(`she stays on the button that gets small, ${from} to ${to} in her ${way}`, async (page, say) => {
+    const [wide, high] = to.replace('t', '').split('x').map(Number);
+    await open(page, '?date=07-01'); if (!await there(page, say, '')) return; await wait(1500);
+    await page.evaluate(way => CFPerch.act(way), way); await wait(350); await clear(page);
+    await page.setViewportSize({ width: wide, height: high }); const since = await page.evaluate(() => performance.now()); await wait(3300);
+    const all = (await frames(page)).filter(one => one.t > since + 300), gone = all.filter(one => !onIt(one)), off = all.filter(one => onIt(one) && !(one.mid >= 0 && one.mid <= one.wide));
+    if (all.length < 60) say(`only ${all.length} pictures after the change`);
+    if (gone.length) say(`she is not seen on the button in ${gone.length} of ${all.length} pictures`);
+    if (off.length) say(`her middle leaves the button of ${off[0].wide.toFixed(0)} px in ${off.length} of ${all.length} pictures, by up to ${Math.max(...off.map(one => Math.max(-one.mid, one.mid - one.wide))).toFixed(0)} px`);
+  }, { viewport: { width: Number(from.split('x')[0]), height: Number(from.replace('t', '').split('x')[1]) }, ...touch && { hasTouch: true, isMobile: engine !== 'firefox' } });
+  // Rule 3
+  const inside = (all, say, when) => { const out = all.filter(one => onIt(one) && !one.open && !(one.x >= 19.5 && one.x <= one.wide - 19.5)); if (out.length) say(`${when}her place is ${out[0].x.toFixed(1)} px from the left end of a button of ${out[0].wide.toFixed(0)}, in ${out.length} frames`); };
   // A click on her keeps her awake (perch.js). Then she is left alone until she has done one thing of her own, so the next one is some seconds away.
   const rested = async page => { const her = await page.evaluate(() => { const b = document.querySelector('.perch .turn')?.getBoundingClientRect(); return b && [b.left + b.width / 2, b.top + b.height / 2]; }); if (her) await page.mouse.click(...her); await wait(300); const many = await page.evaluate(() => (window.did ||= []).length); await page.waitForFunction(many => did.length > many && did.at(-1)[1] === 'act', many, { timeout: 20000, polling: 50 }).catch(() => {}); await wait(400); };
-  for (const style of ['ice', 'light-snow', 'snow', 'wet']) part(`on the first button she walks, runs and jumps, ${style}`, async (page, say) => {
+  for (const style of wide ? ['ice', 'light-snow', 'snow', 'wet'] : []) part(`on the wide button she walks and jumps, ${style}`, async (page, say) => {
     await spied(page); await open(page, '?style=' + style); if (!await there(page, say, '')) return; await wait(800);
-    const known = await acts(page), missing = BIG.filter(name => !known.includes(name)); if (missing.length) say(`she doesn't know ${missing.join(', ')}`); if (known.includes('pace')) say('she still knows pace');
-    for (const name of BIG.filter(name => known.includes(name))) {
+    const known = await acts(page), missing = WAYS.filter(name => !known.includes(name)), old = GONE.filter(name => known.includes(name)); if (missing.length) say(`she doesn't know ${missing.join(', ')}`); if (old.length) say(`she still knows ${old.join(', ')}`);
+    for (const name of WAYS.filter(name => known.includes(name))) {
       // Something of her own may come in between and take its place. So she has three tries, and one good one counts.
       const wrong = async () => {
-        await rested(page); const all = (await play(page, name, name === 'hops' || name === 'vault' ? 3800 : 5200)).filter(onStore); if (all.length < 20) return 'she is gone';
-        const xs = all.map(one => one.x), far = Math.max(...xs) - Math.min(...xs), wide = all[0].wide, high = jumps(all);
-        let turns = 0, way = 0, from = xs[0]; for (const x of xs) if (Math.abs(x - from) > 8) { if (way && Math.sign(x - from) !== way) turns++; way = Math.sign(x - from); from = x; }
-        if (process.env.SAY) console.log(size, style, name, `over ${far.toFixed(0)} of ${wide.toFixed(0)} px, ${turns} turns, jumps of ${high.map(px => px.toFixed(0))} px`);
+        await rested(page); const all = (await play(page, name, name === 'stroll' ? 5200 : 3800)).filter(onIt); if (all.length < 20) return 'she is gone';
+        const xs = all.map(one => one.x), far = Math.max(...xs) - Math.min(...xs), high = jumps(all), said = high.map(px => px.toFixed(0)).join(', ') || 'none';
+        if (process.env.SAY) console.log(size, style, name, `over ${far.toFixed(0)} of ${all[0].wide.toFixed(0)} px, jumps of ${said} px`);
         inside(all, say, `${name}: `);
         if (name === 'stroll') return far < 25 && `she moves only ${far.toFixed(0)} px`;
-        if (name === 'romp') return !(turns >= 2 && far > wide * .35) && `she turns ${turns} times and covers ${far.toFixed(0)} px of ${wide.toFixed(0)}, not to and fro`;
         // A bounce of her own stays in its place, and a long leap is no hop.
-        if (name === 'hops') return !(high.filter(px => px > 15).length >= 2 && high.every(px => px <= 50)) && `jumps of ${high.map(px => px.toFixed(0)).join(', ') || 'none'} px, not several short ones`;
-        return !(high.filter(px => px > 50).length === 1) && `jumps of ${high.map(px => px.toFixed(0)).join(', ') || 'none'} px, not one long one`;
+        if (name === 'hops') return !(high.filter(px => px > 15).length >= 2 && high.every(px => px < 50)) && `jumps of ${said} px, not several short ones`;
+        return !(high.filter(px => px >= 50).length === 1 && high.every(px => px <= 105)) && `jumps of ${said} px, not one of 50 to 105 px`;
       };
       let last; for (let i = 0; i < 3 && (last = await wrong()); i++); if (last) say(`${name}: ${last}`);
     }
     // Where she walks is chance.
     if (style === 'ice' && known.includes('stroll')) {
-      const ways = []; for (let i = 0; i < 2; i++) { await rested(page); const all = (await play(page, 'stroll', 6000)).filter(onStore), xs = all.map(one => Math.round(one.x / 10)); ways.push([Math.min(...xs), Math.max(...xs), ...stops(all)]); }
+      const ways = []; for (let i = 0; i < 2; i++) { await rested(page); const all = (await play(page, 'stroll', 6000)).filter(onIt), xs = all.map(one => Math.round(one.x / 10)); ways.push([Math.min(...xs), Math.max(...xs), ...stops(all)]); }
       if (process.env.SAY) console.log(size, 'stroll stops at', ways.join(' and '));
       if (ways[0].join() === ways[1].join()) say(`stroll: twice she walks to the same places (left, right, stops: ${ways[0].join(', ')})`);
     }
-    // One that is not for this button, or for none, does nothing.
-    // Only what is called in the same turn as the name counts, so nothing of her own can slip in. A way begins with a call of hurry, and walks
-    // only when she is free for it.
-    await rested(page); for (const name of ['pace', 'fly']) {
-      const more = await page.evaluate(name => { const many = did.length, ways = window.hurried || 0; CFPerch.act(name); return [...(window.hurried || 0) > ways ? ['a way'] : [], ...did.slice(many).map(one => one.slice(1).join(' ').trim())]; }, name);
-      if (more.length) say(`${name}, which she doesn't know, makes her do ${more.join(', ')}`);
+    // One that is not for any button does nothing.
+    for (const name of [...GONE, 'fly']) {
+      await rested(page); await clear(page);
+      const [more, x] = await page.evaluate(name => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => { const many = did.length, x = film.at(-1).x; CFPerch.act(name); done([did.slice(many).map(one => one.slice(1).join(' ').trim()), x]); }))), name);
+      await clear(page); await wait(500); const moved = Math.max(0, ...(await frames(page)).filter(onIt).map(one => Math.abs(one.x - x)));
+      if (more.length || moved > 8) say(`${name}, which she doesn't know, makes her do ${more.join(', ') || `a way of ${moved.toFixed(0)} px`}`);
     }
     if (await page.evaluate(() => window.unspied)) say('the spy did not find CFPup in pup.js');
   });
-  for (const style of ['ice', 'light-snow', 'snow', 'wet']) part(`on Top she stays in the middle, ${style}`, async (page, say) => {
-    await spied(page); await page.clock.install(); await open(page, '?style=' + style); await page.evaluate(() => document.querySelector('#more h2').scrollIntoView({ block: 'center', behavior: 'instant' }));
+  // On the sign, and on Top, she stays in the middle. The clock is the test's own, so half a minute passes in seconds.
+  for (const [where, after, to] of [...wide ? [] : [['the small button of the motion', 'pause', null]], ['Top', 'top', '#more h2']]) for (const style of ['ice', 'light-snow', 'snow', 'wet']) part(`on ${where} she stays in the middle, ${style}`, async (page, say) => {
+    await spied(page); await page.clock.install(); await open(page, '?style=' + style); if (to) await page.evaluate(to => document.querySelector(to).scrollIntoView({ block: 'center', behavior: 'instant' }), to);
     await page.evaluate(() => new Promise(done => new IntersectionObserver(done).observe(document.body))); await wait(600); await page.clock.runFor(5000);
-    const onTop = () => page.evaluate(() => { const one = film.at(-1); return !!one?.on && one.after === 'top' && one.over > 15; });
-    if (!await onTop()) await page.clock.runFor(4000); if (!await onTop()) return say('she is not on Top');
-    const known = await acts(page), big = known.filter(name => BIG.includes(name) || name === 'pace'); if (big.length) say(`on Top she knows ${big.join(', ')}`);
-    await clear(page); await page.clock.runFor(30000); const all = (await frames(page)).filter(one => one.on && one.after === 'top');
+    const here = () => page.evaluate(after => { const one = film.at(-1); return !!one?.on && one.after === after && one.over > 15; }, after);
+    if (!await here()) await page.clock.runFor(4000); if (!await here()) return say(`she is not on ${where}`);
+    const known = await acts(page), big = known.filter(name => WAYS.includes(name) || GONE.includes(name)); if (big.length) say(`there she knows ${big.join(', ')}`);
+    await clear(page); await page.clock.runFor(30000); const all = (await frames(page)).filter(one => one.on && one.after === after);
     const off = all.filter(one => !(Math.abs(one.x - one.wide / 2) <= 4)), worst = Math.max(0, ...all.map(one => Math.abs(one.x - one.wide / 2)));
-    if (all.length < 300) say(`only ${all.length} frames of her on Top`); if (process.env.SAY) console.log(size, style, `on Top at most ${worst.toFixed(1)} px from the middle of ${all[0]?.wide}`);
-    if (off.length) say(`she goes ${worst.toFixed(1)} px from the middle of Top (${off.length} of ${all.length} frames)`);
+    if (all.length < 300) say(`only ${all.length} frames of her there`); if (process.env.SAY) console.log(size, style, `on ${where} at most ${worst.toFixed(1)} px from the middle of ${all[0]?.wide}`);
+    if (off.length) say(`she goes ${worst.toFixed(1)} px from the middle (${off.length} of ${all.length} frames)`);
+    if (after === 'pause') inside(all, say, '');
     // Each that is not for it does nothing, right after one of her own.
     const many = await page.evaluate(() => (window.did ||= []).length); for (let i = 0; i < 80 && !await page.evaluate(many => did.length > many && did.at(-1)[1] === 'act', many); i++) await page.clock.runFor(250);
-    await page.clock.runFor(400); const before = await page.evaluate(() => did.length); await clear(page); for (const name of [...BIG, 'pace', 'fly']) { await page.evaluate(name => CFPerch.act(name), name); await page.clock.runFor(300); }
-    const more = await page.evaluate(before => did.slice(before), before), after = (await frames(page)).filter(one => one.on);
-    if (more.length) say(`an act that is not for Top makes her do ${more.map(one => one.slice(1).join(' ').trim()).join(', ')}`);
-    if (after.some(one => Math.abs(one.x - one.wide / 2) > 4)) say('an act that is not for Top moves her');
+    await page.clock.runFor(400); const before = await page.evaluate(() => did.length); await clear(page); for (const name of [...WAYS, ...GONE, 'fly']) { await page.evaluate(name => CFPerch.act(name), name); await page.clock.runFor(300); }
+    const more = await page.evaluate(before => did.slice(before), before), later = (await frames(page)).filter(one => one.on);
+    if (more.length) say(`an act that is not for it makes her do ${more.map(one => one.slice(1).join(' ').trim()).join(', ')}`);
+    if (later.some(one => Math.abs(one.x - one.wide / 2) > 4)) say('an act that is not for it moves her');
     if (await page.evaluate(() => window.unspied)) say('the spy did not find CFPup in pup.js');
   });
-  // Point 13: chance in what she does, and she does not stand on one spot. The clock is the test's own, so half a minute passes in seconds.
-  for (const style of ['ice', 'snow']) part(`no two visits alike, and she changes her place, ${style}`, async (page, say) => {
+  // Chance in what she does, and where there's room she does not stand on one spot.
+  for (const style of ['ice', 'snow']) part(`no two visits alike, ${style}`, async (page, say) => {
     await spied(page); await page.clock.install(); const visits = [];
     for (let i = 0; i < 2; i++) {
       await page.goto('about:blank'); await open(page, '?style=' + style); await page.evaluate(() => new Promise(done => new IntersectionObserver(done).observe(document.body))); await wait(600);
-      await page.clock.runFor(5000); if (!await page.evaluate(() => film.at(-1)?.on && film.at(-1).after === 'store')) return say('she is not on the first button');
-      await clear(page); await page.clock.runFor(24000); const all = (await frames(page)).filter(onStore);
+      await page.clock.runFor(5000); if (!await page.evaluate(() => film.at(-1)?.on && film.at(-1).after === 'pause')) return say('she is not on the button of the motion');
+      await clear(page); await page.clock.runFor(24000); const all = (await frames(page)).filter(onIt);
       visits.push(await page.evaluate(() => (window.did || []).map(one => one.slice(1).join(' ').trim())));
       if (process.env.SAY) console.log(size, style, `visit ${i + 1}: ${visits[i].join(', ')}`);
       inside(all, say, `visit ${i + 1}: `);
-      for (let from = 0; all.length && from <= 12000; from += 2000) { const xs = all.filter(one => one.t >= all[0].t + from && one.t < all[0].t + from + 12000).map(one => one.x); if (Math.max(...xs) - Math.min(...xs) < 8) { say(`visit ${i + 1}: from second ${from / 1000} to ${from / 1000 + 12} she stays where she is`); break; } }
+      for (let from = 0; wide && all.length && from <= 12000; from += 2000) { const xs = all.filter(one => one.t >= all[0].t + from && one.t < all[0].t + from + 12000).map(one => one.x); if (Math.max(...xs) - Math.min(...xs) < 8) { say(`visit ${i + 1}: from second ${from / 1000} to ${from / 1000 + 12} she stays where she is`); break; } }
     }
     if (visits[0].length < 4) say(`she does only ${visits[0].length} things in half a minute`);
     const many = Math.min(12, ...visits.map(one => one.length)), [a, b] = visits.map(one => one.slice(0, many).join()); if (a === b) say(`two visits show the same order: ${a}`);
@@ -1189,119 +1246,165 @@ async function store(browser, size, bad) {
   });
   part('her small things', async (page, say) => {
     await open(page, '?date=07-01'); if (!await there(page, say, '')) return; await wait(1000);
-    const acts = await page.evaluate(() => CFPerch.acts); if (acts.length < 8) say(`she knows ${acts.length} things to do there`);
-    for (const name of acts) {
-      const all = (await play(page, name, 1700)).filter(onStore); if (!all.length) { say(`${name}: she is gone`); continue; }
+    const known = await acts(page); if (known.length < 8) say(`she knows ${known.length} things to do there`);
+    for (const name of known) {
+      const all = (await play(page, name, 1700)).filter(onIt); if (!all.length) { say(`${name}: she is gone`); continue; }
       const over = Math.max(...all.map(one => Math.max(one.left, one.right))); if (over > 14) say(`${name}: she reaches ${over.toFixed(0)} px over an end of the button`);
-      const stands = all.filter(one => Math.abs(one.feet) <= 3), lead = lasts(stands, one => one.onLead), words = lasts(stands, one => one.onWords);
-      if (lead > 100) say(`${name}: she covers the lead for ${lead.toFixed(0)} ms, ${Math.max(...stands.map(one => one.onLead)).toFixed(0)} px into its line`); if (words > 100) say(`${name}: she covers the words of the button for ${words.toFixed(0)} ms`);
     }
   });
-  // Rule 6
+  // Rule 4: the button is pressed by itself here, so no pointer warms it. In thaw nothing freezes, and she still feels it.
+  for (const season of ['frost', 'winter', 'thaw']) part(`cold when paused, warm when it plays, ${season}`, async (page, say) => {
+    await spied(page); await open(page, `?season=${season}`); if (!await there(page, say, '')) return; await wait(3000);
+    const press = () => page.evaluate(spot => document.querySelector(spot).click(), SPOT), called = () => page.evaluate(() => (window.did ||= []).filter(one => one[1] === 'act' && /^(chill|bask)$/.test(one[2])).map(one => one[2]));
+    const frost = () => page.evaluate(spot => { const canvas = document.querySelector(spot).querySelector('canvas:not(.cap)'); if (!canvas?.width) return 0; const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height); let n = 0; for (let i = 3; i < data.length; i += 4) n += data[i] > 40; return n / data.length * 4; }, SPOT);
+    await page.evaluate(() => { window.did = []; }); await press(); await wait(3500);
+    const cold = await called(); if (cold.join() !== 'chill') say(`at Pause she does ${cold.join(', ') || 'neither chill nor bask'}, not chill`);
+    if (season !== 'thaw' && !(await frost() > .06)) say('the button does not freeze at Pause');
+    if (!onIt((await frames(page)).at(-1))) say('after Pause she is not on the button');
+    await page.evaluate(() => { window.did = []; }); await clear(page); await press(); await wait(8000);
+    const hot = await called(), all = (await frames(page)).filter(onIt), bliss = lasts(all, one => one.shut), flat = Math.min(...all.map(one => one.over));
+    if (hot.join() !== 'bask') say(`at Play she does ${hot.join(', ') || 'neither chill nor bask'}, not bask`);
+    if (season !== 'thaw' && await frost() > .03) say('the button does not melt at Play');
+    if (bliss < 1500 || flat > 21) say(`she doesn't enjoy the warmth: her eyes are shut for ${bliss.toFixed(0)} ms, and at her lowest she is ${flat.toFixed(0)} px high`);
+    if (await page.evaluate(() => window.unspied)) say('the spy did not find CFPup in pup.js');
+  });
+  // Rule 5. In every picture: she stays inside the window to the right, and the page gets no wider.
+  const kept = (all, say, when) => {
+    const out = Math.max(0, ...all.map(one => one.out || 0)), wider = Math.max(0, ...all.map(one => one.wider || 0)), jump = all.filter(one => one.on && one.open && one.below > 14), pale = Math.min(1, ...jump.map(one => one.dim));
+    if (out > 1) say(`${when}she leaves the window to the right by ${out.toFixed(0)} px`); if (wider > 0) say(`${when}the page is ${wider.toFixed(0)} px wider than the window`);
+    if (pale < .99) say(`${when}she fades while she jumps down, to ${pale.toFixed(2)}`);
+    never(all, say, when); if (all.some(one => one.perches > 1)) say(`${when}there are two .perch elements`);
+    const two = lasts(all, one => one.foxes > 1); if (two > 60) say(`${when}there are two foxes for ${two.toFixed(0)} ms`);
+    return jump.length;
+  };
   part('one small fox', async (page, say) => {
     await open(page, '?date=07-01'); if (!await there(page, say, '')) return; await wait(1500);
-    const one = async when => { const all = await frames(page), two = lasts(all, one => one.foxes > 1); if (two > 60) say(`${when}there are two foxes for ${two.toFixed(0)} ms`); if (all.some(one => one.perches > 1)) say(`${when}there are two .perch elements`); if (all.some(one => one.on && one.after === 'elsewhere')) say(`${when}she shows at neither the store button nor Top`); return all; };
     await clear(page); await page.evaluate(() => document.querySelector('.line a[href="#filter"]').click()); await wait(3000);
-    const down = await one('when the tour begins, '), jumps = down.filter(one => (one.after === 'store' || one.after === 'free') && one.on && one.open && one.below > 14).length;
+    const down = await frames(page), jumps = kept(down, say, 'when the tour begins, ');
     if (jumps < 4) say(`when the tour begins she doesn't jump down from the button (${jumps} pictures of her in front of it)`);
-    if (onStore(down.at(-1)) || !down.at(-1).line) say(`in the tour she is ${onStore(down.at(-1)) ? 'still on the button' : 'not on the line'}`);
+    if (onIt(down.at(-1)) || !down.at(-1).line) say(`in the tour she is ${onIt(down.at(-1)) ? 'still on the button' : 'not on the line'}`);
     await clear(page); await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
     if (!await there(page, say, 'back at the top, ', 12000)) return;
-    const up = await one('back at the top, '); if (lasts(up, one => onStore(one) && one.over > 2 && one.over < 19) < 500) say('back at the top she doesn\'t climb up again');
+    const up = await frames(page); kept(up, say, 'back at the top, '); if (lasts(up, one => onIt(one) && one.over > 2 && one.over < 19) < 500) say('back at the top she doesn\'t climb up again');
     for (const to of ['.ice', '#more h2', 'footer', '#top']) { await page.evaluate(to => document.querySelector(to).scrollIntoView({ block: to === '#top' ? 'start' : 'center', behavior: 'instant' }), to); await wait(to === '#top' ? 5000 : 3500); const now = (await frames(page)).at(-1);
-      if (to === '#more h2' && !(now.on && now.after === 'top') && !await page.waitForFunction(() => film.at(-1).on && film.at(-1).after === 'top', null, { timeout: 6000 }).then(() => true, () => false)) say('at What else it does she is not on Top'); if (to === 'footer' && await page.evaluate(() => !!document.querySelector('.app .store + .perch'))) say('she is on the store button at the end of the page'); }
-    await one('down the page and back, '); await there(page, say, 'after the whole page, ', 4000);
+      if (to === '#more h2' && !(now.on && now.after === 'top') && !await page.waitForFunction(() => film.at(-1).on && film.at(-1).after === 'top', null, { timeout: 6000 }).then(() => true, () => false)) say('at What else it does she is not on Top'); }
+    kept(await frames(page), say, 'down the page and back, '); await there(page, say, 'after the whole page, ', 4000);
   });
-  part('a reload below, and a turned screen', async (page, say, phone) => {
+  part('she jumps off when the page scrolls on, and comes back after Top', async (page, say, phone) => {
+    await open(page, '?date=07-01'); if (!await there(page, say, '')) return; await wait(1500);
+    await clear(page); if (phone || engine === 'firefox') await page.evaluate(() => scrollBy({ top: 300, behavior: 'smooth' })); else { await page.mouse.move(width / 2, height / 3); await page.mouse.wheel(0, 300); } await wait(3000);
+    const jumps = kept(await frames(page), say, 'at a scroll, '); if (jumps < 4) say(`at a scroll she doesn't jump down from the button (${jumps} pictures of her in front of it)`);
+    await page.evaluate(() => document.querySelector('#more h2').scrollIntoView({ block: 'center', behavior: 'instant' }));
+    if (!await page.waitForFunction(() => { const one = film.at(-1); return one.on && one.after === 'top' && one.over >= 18; }, null, { timeout: 9000 }).then(() => true, () => false)) return say('at What else it does she is not on Top');
+    await clear(page); await page.evaluate(() => document.querySelector('.to-top').click());
+    if (!await there(page, say, 'after Top, ', 12000)) return;
+    kept(await frames(page), say, 'after Top, ');
+  });
+  part('a reload below, and a turned screen', async (page, say) => {
     await open(page, '?date=07-01'); await page.evaluate(() => document.querySelector('.ice').scrollIntoView({ block: 'center', behavior: 'instant' })); await wait(800); await page.reload(); await wait(4000);
     if (await page.evaluate(() => scrollY < 200)) return;
-    if ((await frames(page)).some(onStore)) say('after a reload below she shows on the store button'); await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+    if ((await frames(page)).some(onIt)) say('after a reload below she shows on the button of the motion'); await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
     if (!await there(page, say, 'after a reload below and back up, ', 12000)) return;
-    const { width, height } = page.viewportSize(); await page.setViewportSize({ width: height, height: width }); await wait(1500); await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' })); await wait(2500);
-    const now = (await frames(page)).at(-1), button = await page.locator(SPOT).boundingBox(); if (button.y > 0 && button.y < width && !(onStore(now) && now.mid > -14 && now.mid < now.wide + 14)) say('after the screen is turned she is not on the button');
+    await page.setViewportSize({ width: height, height: width }); await wait(1500); await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' })); await wait(2500); await clear(page); await wait(1000);
+    const all = await frames(page), now = all.at(-1), button = await page.locator(SPOT).boundingBox(); if (button.y > 0 && button.y < width && !(onIt(now) && now.mid > -14 && now.mid < now.wide + 14)) say('after the screen is turned she is not on the button');
+    never(all, say, 'after the screen is turned, '); if (Math.max(0, ...all.map(one => one.out || 0)) > 1 || all.some(one => one.wider > 0)) say('after the screen is turned something sticks out to the right');
+  });
+  // Rule 6: the Tab key brings the line of the tour, and the button of the motion leaves its place.
+  part('the Tab key takes the button away, and her with it', async (page, say) => {
+    await open(page, '?date=07-01'); if (!await there(page, say, '')) return; await wait(1500);
+    const inLine = () => page.evaluate(() => !!document.activeElement.closest('.line'));
+    for (let i = 0; i < 20 && !await inLine(); i++) await page.keyboard.press('Tab');
+    if (!await inLine()) return say('the Tab key does not reach the line');
+    await wait(1500); if (await page.evaluate(spot => +getComputedStyle(document.querySelector(spot)).opacity, SPOT) > .05) say('with the line shown the button of the motion is still there, so this says nothing');
+    await clear(page); await wait(2500); const shown = (await frames(page)).filter(one => one.on && (one.after !== 'pause' || one.dim > .05));
+    if (shown.length) say(`with the line shown there is still a fox, ${shown[0].after === 'store' ? 'on the App Store button' : 'on ' + shown[0].after} (${shown.length} pictures)`);
+    await page.keyboard.press('Shift+Tab'); await page.evaluate(() => document.activeElement.blur()); await wait(2500);
+    const now = (await frames(page)).at(-1); if (!(onIt(now) && now.dim > .95)) say('when the line is gone she does not come back with the button');
   });
   // Rule 7
-  part('frost and warmth', async (page, say) => {
-    await open(page, '?date=07-01'); if (!await there(page, say, '')) return; await wait(2500);
-    await clear(page); await warm(page, true); await wait(8000); const hot = (await frames(page)).filter(onStore), bliss = lasts(hot, one => one.shut), flat = Math.min(...hot.map(one => one.over));
-    if (bliss < 1500 || flat > 21) say(`she doesn't enjoy the warmth: her eyes are shut for ${bliss.toFixed(0)} ms, and at her lowest she is ${flat.toFixed(0)} px high`);
-    await clear(page); await warm(page, false); await wait(5000); const up = (await frames(page)).filter(onStore).at(-1)?.over; if (!(up >= 22)) say(`when it gets cold she stays lying, ${up?.toFixed(0)} px high`);
+  const gaps = GAPS[size.replace('t', '')];
+  if (gaps) part('the words of the first screen stand as on dev', async (page, say) => {
+    await open(page, '?season=frost'); await wait(1500);
+    const now = await page.evaluate(() => { const box = at => document.querySelector(at).getBoundingClientRect(), lead = box('.hero .lead'), button = box('.hero .store'), fine = box('.hero .fine'); return { gaps: [button.top - lead.bottom, fine.height ? fine.top - button.bottom : null], end: fine.height ? fine.bottom : null, high: document.documentElement.clientHeight }; });
+    if (process.env.SAY) console.log(size, 'gaps', now.gaps.map(px => px?.toFixed(1)).join(' and '), 'the last line ends at', now.end?.toFixed(1), 'of', now.high);
+    for (const [i, what] of ['the lead and the App Store button', 'the button and the last line'].entries()) if (gaps[i] === null ? now.gaps[i] !== null : !(Math.abs(now.gaps[i] - gaps[i]) <= 1.5)) say(`between ${what} are ${now.gaps[i]?.toFixed(1) ?? 'no'} px, ${gaps[i] ?? 'no'} on dev`);
+    if (WHOLE.includes(size.replace('t', '')) && !(now.end <= now.high + .5)) say(now.end === null ? 'the last line is not shown' : `the last line ends ${(now.end - now.high).toFixed(1)} px below the window`);
   });
+  // Rule 8: what lies on her button gives way, and what lies on the App Store button is left as it is.
   for (const thin of [false, true]) part(`the snow under her paws, ${thin ? 'light-snow' : 'snow'}`, async (page, say) => {
-    const query = thin ? '?style=light-snow' : '?style=snow', mean = list => list.reduce((sum, v) => sum + v, 0) / (list.length || 1), now = () => page.evaluate(snowOn, SPOT);
-    await page.route('**/perch.js', route => route.abort()); await open(page, query); await wait(4000); const rest = await now(); await page.unroute('**/perch.js');
+    const query = thin ? '?style=light-snow' : '?style=snow', mean = list => list.reduce((sum, v) => sum + v, 0) / (list.length || 1), now = (at = SPOT) => page.evaluate(snowOn, at), middle = list => mean(list.slice(list.length / 3 | 0, Math.ceil(list.length * 2 / 3)));
+    const trench = (list, from) => list.filter((v, i) => v < from[i] * .62).length / list.length;
+    await page.route('**/perch.js', route => route.abort()); await open(page, query); await wait(5000); const rest = await now(), app = await now(APP); await page.unroute('**/perch.js');
     if (!(mean(rest) > (thin ? .5 : 3))) say(`only ${mean(rest).toFixed(1)} px of snow lie on the button without her`);
-    await page.goto('about:blank'); await open(page, query); if (!await there(page, say, '')) return; await wait(3500);
-    if (!await page.evaluate(spot => typeof CFCaps === 'object' && !!CFCaps.get(document.querySelector(spot)), SPOT)) say('CFCaps has nothing of the store button');
-    await play(page, 'romp', 3200); const walked = await now(), trench = walked.filter((v, i) => v < rest[i] * .62).length;
-    if (trench < walked.length * (thin ? .2 : .25)) say(`her walk leaves a trench of only ${trench} px in ${walked.length} px of snow`);
-    const runs = (await play(page, 'romp', 2000)).filter(onStore); if (!thin && runs.filter(one => one.lift > .5 && one.lift < 8).length < runs.length * .7) say('she doesn\'t stand on the snow');
-    await warm(page, true); await wait(1500); const gone = mean(await now()); if (gone > (thin ? .05 : .3)) say(`on the warm button lie ${gone.toFixed(1)} px of snow`);
-    await warm(page, false); await wait(6500); const back = Math.max(...await now()); if (!(back >= (thin ? 1 : 4))) say(`the snow doesn't come back, at most ${back.toFixed(1)} px`);
+    await page.goto('about:blank'); await open(page, query); if (!await there(page, say, '')) { if (trench(await now(APP), app) > .1) say('the snow on the App Store button gives way'); return; } await wait(3500);
+    if (!await page.evaluate(spot => typeof CFCaps === 'object' && !!CFCaps.get(document.querySelector(spot)), SPOT)) say('CFCaps has nothing of the button of the motion');
+    for (let i = 0; i < 2; i++) await play(page, wide ? 'stroll' : 'bounce', wide ? 2500 : 1600); const walked = await now();
+    if (process.env.SAY) console.log(size, query, `trench ${(trench(walked, rest) * 100).toFixed(0)} %, middle ${middle(walked).toFixed(2)} of ${middle(rest).toFixed(2)}, App Store trench ${(trench(await now(APP), app) * 100).toFixed(0)} %`);
+    // The small button is short and she stands in its middle.
+    if (wide ? trench(walked, rest) < (thin ? .2 : .25) : !(middle(walked) < middle(rest) * .85)) say(`she hardly treads the snow: a trench in ${(trench(walked, rest) * 100).toFixed(0)} % of it, ${middle(walked).toFixed(1)} px in the middle and ${middle(rest).toFixed(1)} without her`);
+    if (trench(await now(APP), app) > .1) say('the snow on the App Store button gives way');
+    const stands = (await play(page, 'yawn', 1500)).filter(onIt); if (!thin && stands.filter(one => one.lift > .5 && one.lift < 8).length < stands.length * .7) say('she doesn\'t stand on the snow');
+    await warm(page, true); await wait(3500); const gone = mean(await now()); if (gone > (thin ? .05 : .3)) say(`on the warm button lie ${gone.toFixed(1)} px of snow`);
+    await warm(page, false); await wait(6500); const back = Math.max(...await now(wide ? SPOT : [SPOT, 3])); if (!(back >= (thin ? 1 : 4))) say(`the snow doesn't come back, at most ${back.toFixed(1)} px`);
   });
   part('the water under her paws', async (page, say) => {
     await open(page, '?style=wet'); if (!await there(page, say, '')) return; await wait(3000);
-    if (!await page.evaluate(spot => typeof CFCaps === 'object' && !!CFCaps.get(document.querySelector(spot)), SPOT)) return say('CFCaps has nothing of the store button');
-    const own = await page.evaluate(() => CFPerch.acts), most = async name => { let most = 0; await page.evaluate(name => CFPerch.act(name), name); for (let i = 0; i < 30; i++) { most = Math.max(most, await page.evaluate(flying, SPOT)); await wait(40); } return most; };
+    if (!await page.evaluate(spot => typeof CFCaps === 'object' && !!CFCaps.get(document.querySelector(spot)), SPOT)) return say('CFCaps has nothing of the button of the motion');
+    const own = await acts(page), name = ['plop', 'hops', 'bounce'].find(name => own.includes(name)), most = async () => { let most = 0; await page.evaluate(name => CFPerch.act(name), name); for (let i = 0; i < 30; i++) { most = Math.max(most, await page.evaluate(flying, SPOT)); await wait(40); } return most; };
     // She may be playing in it already, so the calmest of some moments counts.
-    let calm = 99; for (let i = 0; i < 20; i++) { calm = Math.min(calm, await page.evaluate(flying, SPOT)); await wait(60); } const thrown = await most(own.includes('plop') ? 'plop' : 'romp'); if (!(thrown > calm + 3)) say(`no water flies over the button when she plays in it (${thrown} points, ${calm} before)`);
+    let calm = 99; for (let i = 0; i < 20; i++) { calm = Math.min(calm, await page.evaluate(flying, SPOT)); await wait(60); } const thrown = await most(); if (!(thrown > calm + 3)) say(`no water flies over the button when she does ${name} in it (${thrown} points, ${calm} before)`);
   });
   part('a change of season', async (page, say) => {
     await open(page, '?date=07-01'); if (!await there(page, say, '')) return;
     for (const [style, over] of [['light-snow', true], ['snow', true], ['wet', true], ['ice', false], ['light-snow', true]]) {
-      const was = await page.evaluate(() => document.documentElement.dataset.season); if (style === 'snow') await page.evaluate(() => CFPerch.act('romp'));
+      const was = await page.evaluate(() => document.documentElement.dataset.season); if (style === 'snow') await page.evaluate(() => CFPerch.act('hops'));
       await page.evaluate(() => document.querySelector('.season-button').click()); await page.waitForFunction(was => document.documentElement.dataset.season !== was, was); await wait(3500);
       // Over 2 s, because she may just be in one of her jumps.
       const season = await page.evaluate(() => document.documentElement.dataset.season), all = await frames(page), late = all.filter(one => one.t > all.at(-1).t - 2000);
-      const off = late.filter(one => !onStore(one) || Math.abs(one.feet) > 6 || Math.max(one.left, one.right) > 14), gone = late.find(one => !onStore(one));
+      const off = late.filter(one => !onIt(one) || Math.abs(one.feet) > 6 || Math.max(one.left, one.right) > 14), gone = late.find(one => !onIt(one));
       if (gone || off.length > late.length / 2) { const { pose, ...frame } = gone || off.at(-1); say(`in ${season} she is not on the button in ${off.length} of ${late.length} frames, such as ${JSON.stringify(frame, (key, value) => typeof value === 'number' ? Math.round(value) : value)}`); }
-      const has = await page.evaluate(spot => typeof CFCaps === 'object' && !!CFCaps.get(document.querySelector(spot)), SPOT); if (has !== over) say(`in ${season} CFCaps ${has ? 'still has' : 'has nothing of'} the store button`);
+      const has = await page.evaluate(spot => typeof CFCaps === 'object' && !!CFCaps.get(document.querySelector(spot)), SPOT); if (has !== over) say(`in ${season} CFCaps ${has ? 'still has' : 'has nothing of'} the button of the motion`);
     }
     const two = lasts(await frames(page), one => one.foxes > 1); if (two > 60) say('there are two foxes');
   });
-  // Rule 8
+  // Reduced motion
   part('reduced motion', async (page, say) => {
     await open(page, '?date=07-01'); if (!await there(page, say, '')) return; await wait(800); await clear(page); await wait(4000);
-    const all = await frames(page); if (new Set(all.map(one => one.pose)).size !== 1 || !all.every(onStore)) say('she doesn\'t stand still on the button');
-    if (all.some(one => one.foxes > 1)) say('there are two foxes');
+    const all = await frames(page); if (new Set(all.map(one => one.pose)).size !== 1 || !all.every(onIt)) say('she doesn\'t sit still on the button');
+    never(all, say, ''); if (all.some(one => one.foxes > 1)) say('there are two foxes');
   }, { reducedMotion: 'reduce' });
   part('the simplified page', async (page, say) => {
     await open(page, '?style=simplify&date=07-01', false); await wait(3000);
-    const all = await frames(page); if (all.some(one => one.on)) say('there is a fox on the button'); if (!await page.locator(SPOT).isVisible()) say('the store button is missing');
+    const all = await frames(page); if (all.some(one => one.on)) say('there is a fox on the button'); if (!await page.locator(APP).isVisible()) say('the App Store button is missing');
   });
-  for (const file of ['perch.js', 'pup.js']) part(`without ${file}`, async (page, say) => {
+  for (const file of ['perch.js', 'pup.js', 'opening.js']) part(`without ${file}`, async (page, say) => {
     await page.route('**/' + file, route => route.abort()); await open(page, '?date=07-01', false); await wait(4000);
-    if ((await frames(page)).some(one => one.on)) say('there is a fox on the button');
-    if (!await page.evaluate(() => { const button = document.querySelector('.hero .store'), b = button.getBoundingClientRect(); return button.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)); })) say('the store button is missing or covered');
+    if ((await frames(page)).some(one => one.on)) say('there is a fox');
+    // Without opening.js there is no button of the motion, and so no place for her.
+    const lost = await page.evaluate(spots => spots.filter(at => { const button = document.querySelector(at), b = button.getBoundingClientRect(); return !button.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)); }), file === 'opening.js' ? [APP] : [APP, SPOT]);
+    if (lost.length) say(`missing or covered: ${lost.join(', ')}`);
   });
-  // Her ears and the letters above the button. over: how far the highest of her drawing reaches above the baseline of the last line, in px.
-  const VIEWS = [['1440x900', 'frost', { width: 1440, height: 900 }], ['390x844t', 'winter', { width: 390, height: 844 }], ['820x1180t', 'winter', { width: 820, height: 1180 }]];
-  // Her jumps, and how long each is watched.
-  const LEAPS = { vault: 1800, hops: 3200, joy: 1400, bounce: 1300, hop: 900 };
-  for (const [view, season, viewport] of VIEWS) part(`her ears stay off the letters when she jumps, ${view} in ${season}`, async (page, say) => {
-    await spied(page); await open(page, `?season=${season}`); if (!await there(page, say, '')) return; await wait(2500);
-    for (const [act, ms] of Object.entries(LEAPS)) {
-      let worst = { over: -99, did: [] }, rose = 0;
+  // Rules 9 and 10: her highest jumps are whole, and no point of her lies on a word, wherever she is in them. Her jumps, how long each is watched, and how high it takes her.
+  const LEAPS = { vault: [1800, 18], hops: [3200, 8], joy: [1500, 14], bounce: [1300, 12], hop: [900, 10], stroll: [2500, 0] };
+  for (const [view, season, viewport] of [['1440x900', 'frost', { width: 1440, height: 900 }], ['820x1180t', 'winter', { width: 820, height: 1180 }], ['390x844t', 'winter', { width: 390, height: 844 }], ['360x740t', 'winter', { width: 360, height: 740 }], ['320x568t', 'winter', { width: 320, height: 568 }]]) part(`whole jumps and no words under her, ${view} in ${season}`, async (page, say) => {
+    await open(page, `?season=${season}`); if (!await there(page, say, '')) return; await wait(2500);
+    const known = await acts(page), covered = new Set();
+    for (const [act, [ms, least]] of Object.entries(LEAPS).filter(([act]) => known.includes(act) || !WAYS.includes(act))) {
+      let rose = 0, most = 0;
       for (let turn = 0; turn < 2; turn++) {
-        await there(page, say, `before ${act}, `);
-        const one = await page.evaluate(([spot, act, ms]) => new Promise(done => {
-          const words = document.querySelector(spot).parentNode.previousElementSibling, style = getComputedStyle(words), range = document.createRange(); range.selectNodeContents(words);
-          const pen = document.createElement('canvas').getContext('2d'); pen.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`; const descent = pen.measureText('p').fontBoundingBoxDescent;
-          let over = -99, lifted = 0; const many = (window.did ||= []).length, from = performance.now(), look = () => {
-            const boxes = [...document.querySelectorAll('.perch .pup svg *')].map(el => el.getBoundingClientRect()).filter(box => box.width && box.height);
-            if (boxes.length) { const top = Math.min(...boxes.map(box => box.top)), left = Math.min(...boxes.map(box => box.left)), right = Math.max(...boxes.map(box => box.right)); lifted = Math.max(lifted, -(+document.querySelector('.perch .pup').style.transform.match(/translate\([-\d.]+px,\s*([-\d.]+)px/)?.[1] || 0));
-              const lines = [...range.getClientRects()], low = Math.max(...lines.map(line => line.bottom));
-              if (lines.some(line => line.bottom > low - 2 && line.right > left && line.left < right)) over = Math.max(over, low - descent - top); }
-            if (performance.now() - from < ms) requestAnimationFrame(look); else done({ over, lifted, did: did.slice(many).map(one => one.slice(1).join(' ').trim()) });
-          };
-          CFPerch.act(act); look();
-        }), [SPOT, act, ms]);
-        if (one.over > worst.over) worst = one; rose = Math.max(rose, one.lifted);
+        await there(page, say, `before ${act}, `); await clear(page);
+        const one = await page.evaluate(([act, ms, onInk]) => new Promise(done => { const look = eval(onInk), from = performance.now(), found = []; let most = 0; const next = () => { const now = look(); most = Math.max(most, now.n); found.push(...now.words); if (performance.now() - from < ms) requestAnimationFrame(next); else done({ most, found: [...new Set(found)] }); }; CFPerch.act(act); next(); }), [act, ms, `(${onInk})`]);
+        most = Math.max(most, one.most); one.found.forEach(word => covered.add(word)); rose = Math.max(rose, ...(await frames(page)).filter(onIt).map(one => -one.y));
       }
-      if (process.env.SAY) console.log(view, act, `${worst.over.toFixed(1)} px above the baseline, rises ${rose.toFixed(0)}`);
-      if (rose <= 3.5) say(`${act}: she doesn't leap, so this says nothing`);
-      if (worst.over > 3) say(`${act}: her ears reach ${worst.over.toFixed(1)} px above the baseline of the line over the button, 3 at most (called in that time: ${worst.did.join(', ') || 'nothing'})`);
+      if (process.env.SAY) console.log(view, act, `rises ${rose.toFixed(0)} px, ${most} points on words`);
+      if (rose < least) say(`${act}: she rises ${rose.toFixed(0)} px, ${least} at least`);
+      if (most) say(`${act}: ${most} points of her lie on words`);
     }
+    if (covered.size) say(`she covers the words ${[...covered].join(', ')}`);
+    // So that a pass means something: a word that stands where she is is found.
+    await there(page, say, 'at the end, ');
+    const seen = await page.evaluate(([onInk]) => { const a = document.querySelector('.perch .turn').getBoundingClientRect(), word = Object.assign(document.createElement('span'), { textContent: 'WWWWWW' }); word.style.cssText = `position:fixed;z-index:1;left:${a.left}px;top:${a.top + a.height / 4}px;font:700 20px/1 sans-serif;color:#fff`; document.body.append(word); const n = eval(onInk)().n; word.remove(); return n; }, [`(${onInk})`]);
+    if (!(seen > 20)) say(`a word put where she stands is not found (${seen} points), so this says nothing`);
   }, { viewport, hasTouch: viewport.width < 1100, isMobile: viewport.width < 1100 && engine !== 'firefox' });
   await parts(browser, size, bad, list);
 }
@@ -1444,9 +1547,10 @@ async function melt(browser, size, bad) {
     const { before, all } = await record(page, click(page, 'winter'), 4300); if (before.high > light * .9) say(`the light snow has come already (${before.high.toFixed(1)} of ${light.toFixed(1)} px), so this says nothing`);
     deeper(page, say, before, all, target);
   });
+  // Where she stands: the button of the motion. On the small one she has no way to go, and treads where she stands.
   part('deeper where she has trodden it', async (page, say) => {
-    const spot = MELTS[0]; await ready(page); await open(page, 'first-snow', spot, { fox: true });
-    await page.waitForFunction(() => document.querySelector('.hero .store + .perch .pup')?.checkVisibility(), null, { timeout: 9000 }); await wait(2500); await page.evaluate(() => CFPerch.act('romp')); await wait(3000);
+    const spot = ['.hero .pause']; await ready(page); await open(page, 'first-snow', spot, { fox: true });
+    await page.waitForFunction(() => document.querySelector('.hero .pause + .perch .pup')?.checkVisibility(), null, { timeout: 9000 }); await wait(2500); await page.evaluate(() => CFPerch.act('stroll')); await wait(3000);
     const { before, all } = await record(page, click(page, 'winter'), 4300); await arrived(page, say, 'winter'); deeper(page, say, before, all, 0);
     const end = all.at(-1).high; if (!(end > before.high * 1.2)) say(`the snow gets no deeper: ${end.toFixed(1)} px, ${before.high.toFixed(1)} before`);
   });
@@ -2279,7 +2383,7 @@ async function run(browser, size, what) {
         control.style.marginTop = `${b.top - 9 - control.getBoundingClientRect().top}px`; return [b.left + b.width / 2, edge - 8]; });
       await page.mouse.click(...spot); if (!await page.evaluate(() => { const control = document.querySelector('#behind'); control.remove(); return control.dataset.got; })) bad('she takes the click from what lies behind her');
       await wait(600); const was = await page.evaluate(() => document.querySelector('.perch .pup').style.transform); await page.mouse.click(...spot); if (!await page.waitForFunction(was => document.querySelector('.perch .pup').style.transform !== was, was, { timeout: 2000 }).then(() => true, () => false)) bad('a click on her does nothing');
-      await click('.to-top'); await page.waitForFunction(() => document.querySelector('#top').classList.contains('here')); if (!await page.waitForSelector('.hero .store + .perch', { state: 'attached', timeout: 9000 }).then(() => true, () => false)) bad('back on the first screen she is not at the store button');
+      await click('.to-top'); await page.waitForFunction(() => document.querySelector('#top').classList.contains('here')); if (!await page.waitForSelector('.hero .pause + .perch', { state: 'attached', timeout: 9000 }).then(() => true, () => false)) bad('back on the first screen she is not at the button of the motion');
       await page.goto('about:blank'); await page.goto(address + '?style=simplify&date=07-01'); await wait(2500); await go('footer'); await wait(1500); if (await there()) bad('on the simplified page there is a fox');
       // What she does only in the light snow and in the water fits there, too.
       for (const style of ['light-snow', 'wet']) {

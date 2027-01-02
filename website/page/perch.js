@@ -42,7 +42,7 @@ const CFPerch = (() => {
     here = true; way.classList.remove('free'); lay(); temper(); pup.show(true); left = MANY; bag = []; path = []; pause = roams() ? .6 : 2.2; next = 'greet';
     if (calm.matches) return pup.place(middle(), 0);
     // She looks into the page.
-    climbs = true; pup.face(-1); pup.climb(middle() + 2, LOW, came++ % 3 === 1, () => { climbs = false; act(next); });
+    climbs = true; pup.face(-1); pup.climb(middle() + 1, LOW, came++ % 3 === 1, () => { climbs = false; act(next); });
   }
   function leave() {
     // The next one waits until she's gone (pup.css, stairs.js), so there is one small fox at a time.
