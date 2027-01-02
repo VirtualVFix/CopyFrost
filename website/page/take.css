@@ -153,7 +153,7 @@ h1{font-size:clamp(38px,min(4vw,9vh),86px);line-height:1.04;max-width:8.2em}
 h1 span,.privacy h2 span,.last span{display:block}
 .lead{font-size:clamp(17.5px,1.3vw,22px);line-height:1.52;color:#dce9fb}
 .hero .lead{margin-top:1.2em;width:min(33vw,560px)}
-.doors{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:12px 26px;margin:26px 0 16px;width:min(38vw,640px)}
+.doors{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:12px 26px;margin:32px 0 16px;width:min(38vw,640px)}
 .play{display:grid;justify-items:center;gap:7px}
 /* Under the words, not under the mark before them */
 .play .hint{margin-left:1.6em}
@@ -424,7 +424,7 @@ html:not(.touring) .pointer{visibility:hidden}
   .moves #customize .pick span{display:none}
 }
 @media (min-width:700px) and (min-height:1000px) and (max-aspect-ratio:1079/1000){
-  .doors{margin-top:28px}
+  .doors{margin:34px 0 6px}
   .take{--low:.63;--words:504px}
   .hero .say,.moves .take .say{font-size:21px}
   .hero .lead{font-size:23px}

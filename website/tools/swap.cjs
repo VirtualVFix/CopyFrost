@@ -920,7 +920,7 @@ const painted = () => {
   const seen = el => { const box = el.getBoundingClientRect(); return box.width && box.top >= 0 && box.bottom <= innerHeight && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }); };
   const all = {};
   for (const button of [...document.querySelectorAll('.store,.go,.to-top,.onward,.pause,.show [role=tab]')].filter(seen)) {
-    const on = [...button.querySelectorAll('canvas')].map(canvas => canvas.className === 'cap' ? ink(canvas) > .012 && 'snow or water' : !button.classList.contains('thaws') && ink(canvas) > .06 && 'frost').filter(Boolean);
+    const on = [...button.querySelectorAll('canvas')].map(canvas => canvas.classList.contains('cap') ? ink(canvas) > .012 && 'snow or water' : !button.classList.contains('thaws') && ink(canvas) > .06 && 'frost').filter(Boolean);
     all[`on "${button.textContent.trim().slice(0, 24) || button.className}"`] = on.sort().join(' and ') || 'nothing';
   }
   for (const [i, row] of [...document.querySelectorAll('.ice>div')].entries()) if (seen(row)) all[`on row ${i + 1}`] = [...row.querySelectorAll('canvas')].filter(canvas => ink(canvas) > .06).length;
@@ -1050,11 +1050,12 @@ const foxFilm = () => {
 const spied = async page => page.route('**/pup.js', async route => {
   const answer = await route.fetch(), text = await answer.text(), at = 'const CFPup = (way,';
   await route.fulfill({ response: answer, body: !text.includes(at) ? 'window.unspied = true;' + text : text.replace(at, 'const CFPupReal = (way,') + `
-const CFPup = (way, options) => { const pup = CFPupReal(way, options); let fast = false; if (way.classList.contains('perch')) { const hurry = pup.hurry.bind(pup); pup.hurry = is => { fast = !!is; return hurry(is); }; } if (way.classList.contains('perch')) for (const name of ['act', 'go', 'leap']) { const real = pup[name].bind(pup); pup[name] = (...its) => { if (name !== 'act' || pup.acts.includes(its[0])) (window.did ||= []).push([performance.now(), name, typeof its[0] === 'string' ? its[0] : name === 'go' && fast ? 'fast' : '']); return real(...its); }; } return pup; };` });
+const CFPup = (way, options) => { const pup = CFPupReal(way, options); let fast = false; if (way.classList.contains('perch')) { const hurry = pup.hurry.bind(pup); pup.hurry = is => { fast = !!is; window.hurried = (window.hurried || 0) + 1; return hurry(is); }; } if (way.classList.contains('perch')) for (const name of ['act', 'go', 'leap']) { const real = pup[name].bind(pup); pup[name] = (...its) => { if (name !== 'act' || pup.acts.includes(its[0])) (window.did ||= []).push([performance.now(), name, typeof its[0] === 'string' ? its[0] : name === 'go' && fast ? 'fast' : '']); return real(...its); }; } return pup; };` });
 });
 const BIG = ['stroll', 'romp', 'hops', 'vault'];
-// How far she goes in each of her jumps, in px. Of the frames of foxFilm: a jump takes her place up, and a step of a run only by 3 px.
-const jumps = all => { const out = []; let from = null, to; for (const one of all) { if (one.y < -6) { from ??= one.x; to = one.x; } else if (from !== null) { out.push(Math.abs(to - from)); from = null; } } return out; };
+// How far she goes in each of her jumps, in px: from where she leaves the ground to where she lands. Of the frames of foxFilm: a jump takes her
+// place up by 5 px at the least, and a step of a run only by 3, so what stays that low isn't counted.
+const jumps = all => { const out = []; let from = null, high = false, ground = null; for (const one of all) { if (one.y < -1) { from ??= ground; high ||= one.y < -3.5; } else { if (high && from !== null) out.push(Math.abs(one.x - from)); from = null; high = false; ground = one.x; } } return out; };
 // Where she comes to rest, rounded to 5 px: her place does not change for 0.4 s.
 const stops = all => { const out = []; let from = 0; for (let i = 1; i < all.length; i++) { if (Math.abs(all[i].x - all[from].x) > .5) from = i; else if (all[i].t - all[from].t > 400) { const at = Math.round(all[from].x / 5) * 5; if (out.at(-1) !== at) out.push(at); } } return out; };
 // Runs in the page: the water or snow that is painted above the upper edge of a button, in points.
@@ -1131,7 +1132,8 @@ async function store(browser, size, bad) {
         inside(all, say, `${name}: `);
         if (name === 'stroll') return far < 25 && `she moves only ${far.toFixed(0)} px`;
         if (name === 'romp') return !(turns >= 2 && far > wide * .35) && `she turns ${turns} times and covers ${far.toFixed(0)} px of ${wide.toFixed(0)}, not to and fro`;
-        if (name === 'hops') return !(high.length >= 2) && `${high.length} jumps, not several`;
+        // A bounce of her own stays in its place, and a long leap is no hop.
+        if (name === 'hops') return !(high.filter(px => px > 15).length >= 2 && high.every(px => px <= 50)) && `jumps of ${high.map(px => px.toFixed(0)).join(', ') || 'none'} px, not several short ones`;
         return !(high.filter(px => px > 50).length === 1) && `jumps of ${high.map(px => px.toFixed(0)).join(', ') || 'none'} px, not one long one`;
       };
       let last; for (let i = 0; i < 3 && (last = await wrong()); i++); if (last) say(`${name}: ${last}`);
@@ -1143,8 +1145,12 @@ async function store(browser, size, bad) {
       if (ways[0].join() === ways[1].join()) say(`stroll: twice she walks to the same places (left, right, stops: ${ways[0].join(', ')})`);
     }
     // One that is not for this button, or for none, does nothing.
-    await rested(page); const many = await page.evaluate(() => did.length); for (const name of ['pace', 'fly']) { await page.evaluate(name => CFPerch.act(name), name); await wait(700); }
-    const more = await page.evaluate(many => did.slice(many), many); if (more.length) say(`pace or fly, which she doesn't know, makes her do ${more.map(one => one.slice(1).join(' ')).join(', ')}`);
+    // Only what is called in the same turn as the name counts, so nothing of her own can slip in. A way begins with a call of hurry, and walks
+    // only when she is free for it.
+    await rested(page); for (const name of ['pace', 'fly']) {
+      const more = await page.evaluate(name => { const many = did.length, ways = window.hurried || 0; CFPerch.act(name); return [...(window.hurried || 0) > ways ? ['a way'] : [], ...did.slice(many).map(one => one.slice(1).join(' ').trim())]; }, name);
+      if (more.length) say(`${name}, which she doesn't know, makes her do ${more.join(', ')}`);
+    }
     if (await page.evaluate(() => window.unspied)) say('the spy did not find CFPup in pup.js');
   });
   for (const style of ['ice', 'light-snow', 'snow', 'wet']) part(`on Top she stays in the middle, ${style}`, async (page, say) => {
@@ -1268,29 +1274,35 @@ async function store(browser, size, bad) {
     if ((await frames(page)).some(one => one.on)) say('there is a fox on the button');
     if (!await page.evaluate(() => { const button = document.querySelector('.hero .store'), b = button.getBoundingClientRect(); return button.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)); })) say('the store button is missing or covered');
   });
-  // Her ears and the words above the button. over: how far the highest of her drawing reaches into a line of those words, in px.
-  for (const [view, season, most, options] of [['1440x900', 'frost', 8, { viewport: { width: 1440, height: 900 }, hasTouch: false, isMobile: false }], ['390x844t', 'winter', 14, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: engine !== 'firefox' }]]) part(`her ears stay off the words when she leaps, ${view} in ${season}`, async (page, say) => {
-    await open(page, `?season=${season}`); if (!await there(page, say, '')) return; await wait(2500);
-    for (const act of ['vault', 'hops']) {
-      let worst = { over: -99 }, rose = 0;
-      for (let turn = 0; turn < 3; turn++) {
+  // Her ears and the letters above the button. over: how far the highest of her drawing reaches above the baseline of the last line, in px.
+  const VIEWS = [['1440x900', 'frost', { width: 1440, height: 900 }], ['390x844t', 'winter', { width: 390, height: 844 }], ['820x1180t', 'winter', { width: 820, height: 1180 }]];
+  // Her jumps, and how long each is watched.
+  const LEAPS = { vault: 1800, hops: 3200, joy: 1400, bounce: 1300, hop: 900 };
+  for (const [view, season, viewport] of VIEWS) part(`her ears stay off the letters when she jumps, ${view} in ${season}`, async (page, say) => {
+    await spied(page); await open(page, `?season=${season}`); if (!await there(page, say, '')) return; await wait(2500);
+    for (const [act, ms] of Object.entries(LEAPS)) {
+      let worst = { over: -99, did: [] }, rose = 0;
+      for (let turn = 0; turn < 2; turn++) {
         await there(page, say, `before ${act}, `);
-        const one = await page.evaluate(([spot, act]) => new Promise(done => {
-          const words = document.querySelector(spot).parentNode.previousElementSibling, range = document.createRange(); range.selectNodeContents(words);
-          let over = -99, first, highest = 1e9; const from = performance.now(), look = () => {
+        const one = await page.evaluate(([spot, act, ms]) => new Promise(done => {
+          const words = document.querySelector(spot).parentNode.previousElementSibling, style = getComputedStyle(words), range = document.createRange(); range.selectNodeContents(words);
+          const pen = document.createElement('canvas').getContext('2d'); pen.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`; const descent = pen.measureText('p').fontBoundingBoxDescent;
+          let over = -99, lifted = 0; const many = (window.did ||= []).length, from = performance.now(), look = () => {
             const boxes = [...document.querySelectorAll('.perch .pup svg *')].map(el => el.getBoundingClientRect()).filter(box => box.width && box.height);
-            if (boxes.length) { const top = Math.min(...boxes.map(box => box.top)), left = Math.min(...boxes.map(box => box.left)), right = Math.max(...boxes.map(box => box.right)); first ??= top; highest = Math.min(highest, top);
-              for (const line of range.getClientRects()) if (line.right > left && line.left < right) over = Math.max(over, line.bottom - top); }
-            if (performance.now() - from < 2600) requestAnimationFrame(look); else done({ over, rose: first - highest });
+            if (boxes.length) { const top = Math.min(...boxes.map(box => box.top)), left = Math.min(...boxes.map(box => box.left)), right = Math.max(...boxes.map(box => box.right)); lifted = Math.max(lifted, -(+document.querySelector('.perch .pup').style.transform.match(/translate\([-\d.]+px,\s*([-\d.]+)px/)?.[1] || 0));
+              const lines = [...range.getClientRects()], low = Math.max(...lines.map(line => line.bottom));
+              if (lines.some(line => line.bottom > low - 2 && line.right > left && line.left < right)) over = Math.max(over, low - descent - top); }
+            if (performance.now() - from < ms) requestAnimationFrame(look); else done({ over, lifted, did: did.slice(many).map(one => one.slice(1).join(' ').trim()) });
           };
           CFPerch.act(act); look();
-        }), [SPOT, act]);
-        if (one.over > worst.over) worst = one; rose = Math.max(rose, one.rose);
+        }), [SPOT, act, ms]);
+        if (one.over > worst.over) worst = one; rose = Math.max(rose, one.lifted);
       }
-      if (rose < 6) say(`${act}: she doesn't leap, so this says nothing`);
-      if (worst.over > most) say(`${act}: her ears reach ${worst.over.toFixed(1)} px into the words above the button, ${most} at most`);
+      if (process.env.SAY) console.log(view, act, `${worst.over.toFixed(1)} px above the baseline, rises ${rose.toFixed(0)}`);
+      if (rose <= 3.5) say(`${act}: she doesn't leap, so this says nothing`);
+      if (worst.over > 3) say(`${act}: her ears reach ${worst.over.toFixed(1)} px above the baseline of the line over the button, 3 at most (called in that time: ${worst.did.join(', ') || 'nothing'})`);
     }
-  }, options);
+  }, { viewport, hasTouch: viewport.width < 1100, isMobile: viewport.width < 1100 && engine !== 'firefox' });
   await parts(browser, size, bad, list);
 }
 // Runs in the page: how the snow lies on the two upper corners of a button. gap: the air between the round corner and the snow above it. bare: how much
@@ -1448,11 +1460,13 @@ async function melt(browser, size, bad) {
     const face = Math.max(...all.filter(one => one.s <= 3.5).map(one => one.face)); if (face > 60) say(`the snow slides down over the button, ${face.toFixed(0)} px² of it below the edge`);
     const late = all.filter(one => one.s >= 3.05 && one.s <= 3.6), left = Math.max(...late.map(one => one.all)); if (left > 30) say(`3 s after the change ${left.toFixed(0)} px² of snow are still there`);
   };
-  // No frame of the button in which both are painted again.
+  // Frames of the button in which both are painted again.
   const together = page => page.evaluate(() => { const button = document.querySelector('[data-looked]'), frames = new Map(); for (const one of painted) if (one.on === button && one.t >= changed) frames.set(one.frame, (frames.get(one.frame) || 0) | (one.dew ? 2 : 1)); return [...frames.values()].filter(which => which === 3).length; });
   const waterAfter = async (page, say, all) => {
     const both = all.find(one => one.water > 0 && one.all > 30); if (both) say(`the water is there ${both.s.toFixed(2)} s after the change, while ${both.all.toFixed(0)} px² of snow still are`);
-    const frames = await together(page); if (frames) say(`in ${frames} frames both the snow and the water are painted again`);
+    // One frame is the hand-over: the snow clears its canvas for the last time, and a timer may draw the first water before the next frame begins,
+    // so both are counted in one. From two on they are painted together.
+    const frames = await together(page); if (frames > 1) say(`in ${frames} frames both the snow and the water are painted again`);
     if (!all.some(one => one.water > 0)) say('the water never comes');
   };
   for (const spot of MELTS) part(`melts, winter to thaw, ${named(spot)}`, async (page, say) => {
@@ -1556,6 +1570,14 @@ async function melt(browser, size, bad) {
     await armed(page); await open(page, 'thaw', MELTS[0]); const [{ water: before }] = await seenOn(page, MELTS[0][0]);
     await click(page, 'frost')(); await page.waitForFunction(() => document.documentElement.dataset.season === 'frost'); await wait(500); await click(page, 'thaw')(); await wait(6000); if (!await arrived(page, say, 'thaw')) return;
     const [{ water: after }] = await seenOn(page, MELTS[0][0]); if (!(before > 0 && after > before * .5)) say(`6 s after it is thaw again ${after} pixels of water are on the button, ${before} before`);
+  });
+  for (const [spot, which] of [[MELTS[0], 'the first button'], [MELTS[2], 'the tabs']]) part(`freezes, turned back and out of view while it does, ${which}`, async (page, say) => {
+    await armed(page); await open(page, 'thaw', spot); const before = await seenOn(page, spot[0]);
+    await click(page, 'frost')(); await page.waitForFunction(() => document.documentElement.dataset.season === 'frost'); await wait(150);
+    await onChange(page, 'thaw', () => { const was = scrollY; setTimeout(() => scrollTo({ top: was + 800, behavior: 'instant' }), 50); setTimeout(() => scrollTo({ top: was, behavior: 'instant' }), 200); });
+    await wait(9000); if (!await arrived(page, say, 'thaw')) return;
+    const dry = (await seenOn(page, spot[0])).filter(one => !(one.water > (before.find(was => was.name === one.name)?.water || 0) * .5));
+    if (!before.every(one => one.water > 0)) say('no water is there before, so this says nothing'); else if (dry.length) say(`9 s after it is thaw again there is no water on ${dry.map(one => `"${one.name}" (${one.water} pixels)`).join(', ')}`);
   });
   part('freezes, a button leaves the view and comes back, thaw to frost', async (page, say) => {
     await armed(page); await open(page, 'thaw', MELTS[2]); await page.evaluate(() => { painted.length = 0; });

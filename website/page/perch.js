@@ -12,8 +12,8 @@ const CFPerch = (() => {
   // ROOM: so much she needs between the button and the words above it. END: so far from its ends she stops, so nothing of her hangs over. WIDE: from there on she has room to go.
   const ROOM = 25, END = 28, WIDE = 160, snow = () => window.CFCaps?.get(button), long = () => button === store, roams = () => button.offsetWidth > WIDE;
   const between = (least, most) => least + Math.random() * (most - least), shuffle = list => list.map(it => [Math.random(), it]).sort(([a], [b]) => a - b).map(([, it]) => it);
-  // Places to go to one after the other, each so far from the one before. She turns around where the button ends. lift: she leaps there, so high, but not into the words above. Their letters end some px higher than their line.
-  const places = (many, least, most, lift, turns) => { const last = button.offsetWidth - END, list = []; let at = pup.x, to = at > middle() ? -1 : 1; for (; many-- > 0; list.push([at, lift && Math.max(8, Math.min(lift, free() + 2 - high))])) { const far = between(least, most); if (turns && Math.random() < .4 || at + to * far < END || at + to * far > last) to = -to; at = Math.min(last, Math.max(END, at + to * far)); } return list; };
+  // Places to go to one after the other, each so far from the one before. She turns around where the button ends. lift: she leaps there, so high.
+  const places = (many, least, most, lift, turns) => { const last = button.offsetWidth - END, list = []; let at = pup.x, to = at > middle() ? -1 : 1; for (; many-- > 0; list.push([at, lift])) { const far = between(least, most); if (turns && Math.random() < .4 || at + to * far < END || at + to * far > last) to = -to; at = Math.min(last, Math.max(END, at + to * far)); } return list; };
   // Up to 70 px she walks, further than that she runs (pup.js).
   const WAYS = { stroll: () => places(between(2, 5), 26, 66, 0, true).flatMap(it => Math.random() < .3 ? [it, 'sniff'] : [it]), romp: () => places(between(2, 5), 90, 200), hops: () => places(between(2, 5), 24, 42, 11), vault: () => places(1, 76, 116, 22) };
   const way = Object.assign(document.createElement('i'), { className: 'perch' }); way.setAttribute('aria-hidden', 'true'); top.after(way);
@@ -34,9 +34,11 @@ const CFPerch = (() => {
     const to = here && snow()?.(touches, dt, dt && (pup.x - at) / dt, pup.hangs, how) || 0; at = pup.x;
     if (touches.length && Math.abs(high - to) > .02) way.style.translate = `0 ${-(high += (to - high) * (1 - Math.exp(-dt * 16))).toFixed(2)}px`;
     return high > .5 || root.dataset.style === 'wet';
-  } });
+    // Her ears stay below the letters above the long button, however she jumps.
+  }, roof: () => long() ? Math.max(5, free() - 3 - high) : 99 });
   const middle = () => button.offsetWidth / 2, temper = () => pup.on({ temper: long() && root.dataset.chase ? 'chase' : 'hunt' });
-  const lay = () => { const wide = button.offsetWidth; pup.zone(long() ? [END - 36, wide - END + 20, -84, 46] : [-26, wide + 8, -84, 46]); Object.assign(way.style, { width: wide + 'px', left: long() ? button.offsetLeft + 'px' : '', top: long() ? button.offsetTop + 'px' : '' }); };
+  // On Top she feels the pointer as far around her as anywhere (pup.js).
+  const lay = () => { const wide = button.offsetWidth; pup.zone(long() && [-8, wide - 8, -84, 46]); Object.assign(way.style, { width: wide + 'px', left: long() ? button.offsetLeft + 'px' : '', top: long() ? button.offsetTop + 'px' : '' }); };
   function come(to) {
     button = to; if (button.nextElementSibling !== way) button.after(way);
     here = true; way.classList.remove('free'); lay(); temper(); pup.show(true); left = MANY; bag = []; path = []; pause = long() ? .6 : 2.2; next = 'greet';

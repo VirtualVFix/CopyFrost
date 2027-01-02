@@ -53,6 +53,8 @@ window.CFCaps ||= new Map();
       c.save(); c.clip(shape); c.drawImage(art || snow, 0, 0, w + 2 * SIDE, OVER + HANG); c.strokeStyle = 'rgb(96 138 204/.6)'; c.lineWidth = 1.8; c.stroke(floor); c.restore();
     }
     function draw() {
+      // The water waits until nothing lies or falls there any more (dew.js).
+      canvas.classList.toggle('lies', lies || flakes.length + slices.length > 0);
       c.setTransform(sharp, 0, 0, sharp, 0, 0); c.clearRect(0, 0, w + 2 * SIDE, h + OVER + FALL);
       if (lies) if (trodden || share < 1) worn(); else c.drawImage(snow, 0, 0, w + 2 * SIDE, OVER + HANG);
       // It slides off in thin slices. Those beside each other go nearly together, so they look like one piece.
@@ -65,8 +67,8 @@ window.CFCaps ||= new Map();
       const dt = Math.min(.04, (time - last) / 1000 || .016); last = time; frame = 0;
       if (share < 1) {
         share = Math.min(1, share + dt / SETTLE); if (rises && Math.random() < dt * w / 9) fly();
-        // Where it melts a drop falls now and then.
-        if (melts && Math.random() < dt * w / 60) { const x = Math.floor(SIDE + Math.random() * w), below = reach(x, 1); if (below > .6) fly({ x, y: edge[x] + below, g: 300, end: h + OVER + 16, r: 1, tone: '#9fd0fb' }); }
+        // Where it melts a drop falls now and then. The last one is down when the snow is gone.
+        if (melts && share < .6 && Math.random() < dt * w / 60) { const x = Math.floor(SIDE + Math.random() * w), below = reach(x, 1); if (below > .6) fly({ x, y: edge[x] + below, g: 300, end: h + OVER + 16, r: 1, tone: '#9fd0fb' }); }
         if (share === 1) { art = null; if (melts) none(); }
       }
       for (const l of slices) if ((l.wait -= dt) < 0) { l.v += 420 * dt; l.y += l.v * dt; if (Math.random() < dt * 1.7) fly({ x: l.x, y: l.y + OVER, vx: (Math.random() - .5) * 40, vy: l.v * .5, g: 260, end: 999, t: .5 }); }
@@ -81,9 +83,7 @@ window.CFCaps ||= new Map();
     const go = () => { frame ||= requestAnimationFrame(tick); };
     // A flake. If nothing else is said, it comes down from the sky and ends on the button.
     const fly = flake => flakes.push({ x: SIDE + Math.random() * w, y: 0, vx: 0, vy: 28, g: 0, end: OVER - 2, r: .5 + Math.random() * .7, t: 1, ...flake });
-    // The water waits until nothing lies there any more (dew.js).
-    const lay = on => { lies = on; canvas.classList.toggle('lies', on); };
-    const none = () => { lay(false); melts = false; share = 1; art = null; own(); };
+    const none = () => { lies = melts = false; share = 1; art = null; own(); };
     // x: where it was touched. The snow there goes first.
     function shake(x = w / 2) {
       clearTimeout(wait); if (!lies) return;
@@ -95,7 +95,7 @@ window.CFCaps ||= new Map();
       // Its group may be closed by now. Then it comes when the button does.
       if (!button.offsetWidth) { none(); return draw(); }
       const old = snow, deep = !thin, now = [0, 1].map(side => high.map((_, x) => lies ? reach(x, side) : 0)); melts = !FALLS;
-      if (FALLS) { measure(); level(); } lay(true); was = now[0].length === high.length ? now : [0, 1].map(() => high.map(() => 0)); rises = FALLS && !(THIN && deep && now[0].some(up => up)); art = rises ? snow : old;
+      if (FALLS) { measure(); level(); } lies = true; was = now[0].length === high.length ? now : [0, 1].map(() => high.map(() => 0)); rises = FALLS && !(THIN && deep && now[0].some(up => up)); art = rises ? snow : old;
       // Nobody sees the button, or nobody wants to see it move.
       if (calm.matches || button.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) === false) { if (melts) none(); share = 1; art = null; return draw(); }
       // At once, because measure() has drawn it as it will be.

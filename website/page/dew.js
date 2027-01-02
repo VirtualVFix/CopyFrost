@@ -90,9 +90,10 @@ if (typeof CFWater === 'undefined') document.currentScript.onerror?.(); else {
       }, 1500 + Math.random() * 4200);
     }
     function settle(after) {
-      clearTimeout(wait); if (!mild() || warm || !seen || button.getAttribute('aria-selected') === 'true') return;
-      // It waits until the last snow has melted (snow-caps.js), and until the old water is gone.
-      wait = setTimeout(() => { if (!button.offsetWidth) return; if (iced || button.querySelector('.lies')) return settle(99); measure(); if (gone) fog = gone = 0; wet = true; dry = false; own(); fill(); if (calm.matches) { fog = full = 1; for (const one of beads) one.r = one.full; return draw(); } go(); rain(); }, calm.matches ? 0 : after);
+      // While the old water fades nothing new comes. Then it begins by itself (clear).
+      clearTimeout(wait); if (!mild() || iced || warm || !seen || button.getAttribute('aria-selected') === 'true') return;
+      // It waits until the last snow has melted (snow-caps.js).
+      wait = setTimeout(() => { if (!button.offsetWidth) return; if (button.querySelector('.lies')) return settle(99); measure(); if (gone) fog = gone = 0; wet = true; dry = false; own(); fill(); if (calm.matches) { fog = full = 1; for (const one of beads) one.r = one.full; return draw(); } go(); rain(); }, calm.matches ? 0 : after);
     }
     // She stands at touches (pup.js) and moves with speed. She stands in the water, not on it, so she's never lifted.
     function press(touches, dt, speed, hangs, how) {
@@ -120,7 +121,7 @@ if (typeof CFWater === 'undefined') document.currentScript.onerror?.(); else {
     // Another season
     return after => {
       clearTimeout(wait); if (mild()) return settle(after); own(); if (iced || !wet && !drops.any) return;
-      const clear = () => { iced = wet = dry = false; fog = gone = full = 0; beads = []; hang = []; paths = []; drops.clear(); draw(); };
+      const clear = () => { iced = wet = dry = false; fog = gone = full = 0; beads = []; hang = []; paths = []; drops.clear(); draw(); settle(0); };
       if (!near || calm.matches) return clear(); cancelAnimationFrame(frame); frame = 0; iced = true; canvas.animate([{}, { opacity: 0 }], FADES).finished.then(clear, clear);
     };
   }
